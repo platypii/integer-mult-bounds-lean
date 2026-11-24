@@ -2221,7 +2221,7 @@ noncomputable def moveRecordSeed [M8.Machine.Net] (w W : ℕ) (record destL dest
   ⟨[],[],left,right⟩
 
 open Cover.Fallback in
-private theorem moveRecordStacks [M8.Machine.Net] {w W : ℕ} (record : List (Fin (prime+4))) (dest : ℤ → Fin 4) (q : ℤ)
+theorem moveRecordStacks [M8.Machine.Net] {w W : ℕ} (record : List (Fin (prime+4))) (dest : ℤ → Fin 4) (q : ℤ)
     (destL destR : List (Fin (prime+4)))
     (readDest : ∀ z, readAt blank destL destR (z-q) = RadixToBinary.binaryEncoding.encode (dest z)) :
     let M := prime^(w+1)
