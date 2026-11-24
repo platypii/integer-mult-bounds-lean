@@ -10,7 +10,7 @@ open IntegerMultBounds.Machine IntegerMultBounds.Networks Stack Host Cover.Fallb
 open M8.RevMachine RecursiveInterchangeLayout Certificates.PR589
 open Shared50ModularControl (prime)
 
-private theorem scalarOnFan {k T Q V rate : ℕ} {P U : Type} (fan : Fin (k+2) ↪ Fin T)
+theorem scalarOnFan {k T Q V rate : ℕ} {P U : Type} (fan : Fin (k+2) ↪ Fin T)
     (body : P → Pr P T Q prime U) (code : Pr Empty (k+2) Q prime U)
     {x y : Fin k → Fin V → ZMod 2}
     (run : ∀ u S, HelperFan (Function.Embedding.refl _) x S →

@@ -532,25 +532,14 @@ theorem selectedOwnerBasis (afterCopy : Bool) (j : Fin (selectedPhaseSchedule af
   simp only [copyAddress_index,selectedWord,selectedRaw,shape]
   exact read s h
 
-/-- The basis programs and the routed worker execute consecutively on the
-same host. The middle call pays the recursive price once. -/
-theorem basisRoutedMove {T k : ℕ} (stage : Fin 9) (run : StageRun) (afterCopy : Bool)
+def ScalarMoveBlock {T H Q : ℕ} {P U : Type} (stage : Fin 9) (run : StageRun) (afterCopy : Bool)
     (j : Fin (selectedPhaseSchedule afterCopy).1.length) (fits : rowSwapBlock.tapes+35 ≤ T)
-    (owners : Fin 661 ↪ Fin k) :
+    (A B : List (FlatCoordinateSchedule.Op 16)) (place : Fin T ↪ Fin H) (fan : Fin (142081+2) ↪ Fin H)
+    (a : Fin (FlatCoordinateCleanSchedule.tapeCount A) ↪ Fin H) (b : Fin (FlatCoordinateCleanSchedule.tapeCount B) ↪ Fin H)
+    (host : P → Pr P H Q prime U) (code : Pr P H Q prime U)
+    (p : CutoffNodeInput) (D leafRate : ℝ) (rate base swaps : ℕ) : Prop :=
+    let _ := BinaryRadixEqualShared.supplierNet
     let bank := scheduledRecordPorts (Fin.castLEEmb fits)
-    ∃ (A B : List (FlatCoordinateSchedule.Op 16)) (H : ℕ) (place : Fin T ↪ Fin H)
-      (fan : Fin (k+2) ↪ Fin H) (a : Fin (FlatCoordinateCleanSchedule.tapeCount A) ↪ Fin H)
-      (b : Fin (FlatCoordinateCleanSchedule.tapeCount B) ↪ Fin H) (localRate : ℕ),
-    ∀ {P U : Type} {Q : ℕ} (body : P → Pr P T Q prime U) (entry : P)
-      (capA : _ ≤ Q) (capB : _ ≤ Q),
-    let host := embTab place body
-    let enter := embProg a (Empty.elim : Empty → P) (foreign (U := U) (liftQ (FlatCoordinateCleanSchedule.program A) capA))
-    let leave := embProg b (Empty.elim : Empty → P) (foreign (U := U) (liftQ (FlatCoordinateCleanSchedule.program B) capB))
-    let mid := embProg place id ((Prog.call entry).seq (compactOwner (bank 24) (bank 0) (bank 1)))
-    ∀ (p : CutoffNodeInput) blocks D leafRate rate base swaps,
-    RoutedPhaseMove stage run afterCopy j fits body entry D leafRate rate base swaps p blocks →
-    p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
-    p.root.beforeH = blocks*prime^(64*p.root.width) → 49*(p.w+1) ≤ 64*p.cutoff →
     let V := (prime^(p.w+1))^16*p.stageWidth
     let stored := RecordReady (b := prime) (w := p.w) (W := p.stageWidth) (d := 16) bank
       (prime^(p.w+1)).size p.stageWidth.size (binSyms p.root.width.size p.cutoff) SparseRoleCircuit.encode
@@ -560,27 +549,87 @@ theorem basisRoutedMove {T k : ℕ} (stage : Fin 9) (run : StageRun) (afterCopy 
     let work := fun stages (ports : Fin (FlatCoordinateCleanSchedule.tapeCount stages) ↪ Fin H) (S : Stacks H prime) =>
       let seed := phaseBasisTapes (w := p.w+1) (W := p.stageWidth) stages (fun _ => 0)
       ∀ i, i ≠ segmentSource stages → ∀ h, seed.tape i h = readAt blank (S.L (ports i)) (S.R (ports i)) (h-seed.head i)
-    ∀ (data : Fin k → Fin V → ZMod 2) u S, HelperFan fan data S →
+    ∀ (data : Fin 142081 → Fin V → ZMod 2) u S, HelperFan fan data S →
       (∃ old, stored old (embStk place S)) → (∀ i, 35 ≤ i.val → S.L (place i) = [] ∧ S.R (place i) = []) →
       work A a S → work B b S →
-      ∃ z F t, Exec host (enter.seq (mid.seq leave)) (mk u S) t (mk z F) ∧ z.user = u.user ∧
+      ∃ z F t, Exec host code (mk u S) t (mk z F) ∧ z.user = u.user ∧
         CleanupBound S F (t+tapeCharge cleanupWeight (frameSlots fan) F)
-          (price+(rate+localRate)*V+(base+swaps*swapVolumeRate p.w)*V+341+tapeCharge cleanupWeight (frameSlots fan) S) ∧
-        HelperFan fan (moveOwnerEffect owners data (selectedPhaseIndex afterCopy j).val (selectedMoveEdge afterCopy j)) F := by
-  intro bank
+          (price+rate*V+(base+swaps*swapVolumeRate p.w)*V+341+tapeCharge cleanupWeight (frameSlots fan) S) ∧
+        HelperFan fan (selectedMoveOutput (w := p.w+1) (W := p.stageWidth) stage run afterCopy j data) F
+
+/-- Execute the scalar gates, both basis passes and the routed worker on
+one host. The middle call pays the recursive price once. -/
+theorem scalarRoutedMove (stage : Fin 9) (run : StageRun) (afterCopy : Bool)
+    (j : Fin (selectedPhaseSchedule afterCopy).1.length) :
+    ∃ states : ℕ, ∀ {T : ℕ} (fits : rowSwapBlock.tapes+35 ≤ T),
+    ∃ (A B : List (FlatCoordinateSchedule.Op 16)) (H : ℕ) (place : Fin T ↪ Fin H)
+      (fan : Fin (142081+2) ↪ Fin H) (a : Fin (FlatCoordinateCleanSchedule.tapeCount A) ↪ Fin H)
+      (b : Fin (FlatCoordinateCleanSchedule.tapeCount B) ↪ Fin H),
+    ∀ {P U : Type} {Q : ℕ} (body : P → Pr P T Q prime U) (entry : P), states ≤ Q →
+    let host := embTab place body
+    ∃ (code : Pr P H Q prime U) (localRate : ℕ),
+    ∀ (p : CutoffNodeInput) blocks D leafRate rate base swaps,
+    RoutedPhaseMove stage run afterCopy j fits body entry D leafRate rate base swaps p blocks →
+    p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
+    p.root.beforeH = blocks*prime^(64*p.root.width) → 49*(p.w+1) ≤ 64*p.cutoff →
+    ScalarMoveBlock stage run afterCopy j fits A B place fan a b host code p D leafRate (rate+localRate) base swaps := by
+  let owners : Fin 661 ↪ Fin 142081 := ⟨ownerTape stage run.1 run.2,ownerTape_injective ..⟩
   let owner := owners (paidRegister (selectedPhaseIndex afterCopy j).val)
   obtain ⟨C,rev,fwd,basis⟩ := selectedOwnerBasis afterCopy j
   let A := M8.Machine.Segments.description _ rev.good
   let B := M8.Machine.Segments.description _ fwd.good
-  obtain ⟨H,place,fan,a,b,shared,sa,sb,off,pre,post⟩ := phaseMoveBanks (bank 24) owner A B
   let coeff (stages : List (FlatCoordinateSchedule.Op 16)) := 26*(FlatCoordinateCleanSchedule.constant stages*(FlatCoordinateCleanSchedule.tapeCount stages+5))
-  refine ⟨A,B,H,place,fan,a,b,coeff A+16+coeff B,?_⟩
-  intro P U Q body entry capA capB host enter leave mid p blocks D leafRate rate base swaps move root rows label band V stored child price work data u S live old free readyA readyB
+  obtain ⟨gateStates,gates⟩ := scalarOwnerLinear owners
+  let states := max gateStates (max (stateCount (FlatCoordinateCleanSchedule.program A))
+    (stateCount (FlatCoordinateCleanSchedule.program B)))
+  refine ⟨states,?_⟩
+  intro T fits
+  let bank := scheduledRecordPorts (Fin.castLEEmb fits)
+  obtain ⟨H,place,fan,a,b,shared,sa,sb,off,pre,post⟩ := phaseMoveBanks (bank 24) owner A B
+  refine ⟨A,B,H,place,fan,a,b,?_⟩
+  intro P U Q body entry capacity host
+  obtain ⟨enough,room⟩ := max_le_iff.mp capacity
+  obtain ⟨capA,capB⟩ := max_le_iff.mp room
+  let schedule := selectedPhaseSchedule afterCopy
+  let prefixGates := schedule.1[j.val].1
+  let suffix := if j.val+1 = schedule.1.length then schedule.2 else []
+  obtain ⟨allowed,tailAllowed⟩ := selectedPhaseGates afterCopy j
+  obtain ⟨g,gr,firstGates⟩ := gates (U := U) enough prefixGates allowed
+  obtain ⟨h,hr,lastGates⟩ := gates (U := U) enough suffix tailAllowed
+  let enter := embProg a (Empty.elim : Empty → P) (foreign (U := U) (liftQ (FlatCoordinateCleanSchedule.program A) capA))
+  let leave := embProg b (Empty.elim : Empty → P) (foreign (U := U) (liftQ (FlatCoordinateCleanSchedule.program B) capB))
+  let mid : Pr P H Q prime U := embProg place id ((Prog.call entry).seq (compactOwner (bank 24) (bank 0) (bank 1)))
+  refine ⟨(embProg fan Empty.elim g).seq ((enter.seq (mid.seq leave)).seq (embProg fan Empty.elim h)),
+    2*gr+(coeff A+16+coeff B)+2*hr,?_⟩
+  intro p blocks D leafRate rate base swaps move root rows label band
+  unfold ScalarMoveBlock
+  intro inst recordBank V stored child price work data u S live old free readyA readyB
+  have pos : 0 < V := by
+    rw [show V = p.cells from p.stageCells]
+    exact Nat.mul_pos (pow_pos (pow_pos Shared50ModularControl.prime_prime.pos _) _) (Nat.mul_pos p.idlePositive (by decide))
+  obtain ⟨v0,S0,t0,exec0,user0,bill0,live0,frame0⟩ := scalarOnFan fan host g (firstGates pos data) u S live
+  have outside {l : Fin H} (ne : l ≠ fan (owner.castAdd 2))
+      (rest : ∀ i, i ≠ owner.castAdd 2 → l ≠ fan i) := frame0 l (fun i => by
+    by_cases hi : i = owner.castAdd 2
+    · subst i; exact ne.symm
+    · exact (rest i hi).symm)
+  have keepP (l : Fin T) (ne : l ≠ bank 24) := outside
+    (shared ▸ place.injective.ne ne) (fun i hi => (off i hi).1 l)
+  have keepA l (ne : l ≠ segmentSource A) := outside
+    (sa ▸ a.injective.ne ne) (fun i hi => (off i hi).2.1 l)
+  have keepB l (ne : l ≠ segmentSource B) := outside
+    (sb ▸ b.injective.ne ne) (fun i hi => (off i hi).2.2 l)
+  let start := prefixGates.foldl (scalarOwnerEffect owners) data
   obtain ⟨size,call⟩ := move.ownerCall root rows label band owner place fan shared (fun i ne => (off i ne).1)
-  obtain ⟨loaded,y,first,last,effect⟩ := basis p k owners data size
+  obtain ⟨loaded,y,first,last,effect⟩ := basis p 142081 owners start size
   obtain ⟨v,E,l,runA,userA,billA,liveA,_,frameA⟩ :=
-    phaseBasisOwnerPass A a fan owner sa (fun i ne => (off i ne).2.1) host capA data loaded first u S live readyA
-  have keep i (ne : i ≠ bank 24) := frameA (place i) (pre i ne)
+    phaseBasisOwnerPass A a fan owner sa (fun i ne => (off i ne).2.1) host capA start loaded first v0 S0 live0 (by
+      intro i ne z
+      rw [(keepA i ne).1,(keepA i ne).2]
+      exact readyA i ne z)
+  have keep i (ne : i ≠ bank 24) : E.L (place i) = S.L (place i) ∧ E.R (place i) = S.R (place i) := by
+    obtain ⟨l,r⟩ := frameA (place i) (pre i ne)
+    exact ⟨l.trans (keepP i ne).1,r.trans (keepP i ne).2⟩
   have record : stored loaded (embStk place E) := by
     obtain ⟨x,hx⟩ := old
     apply hx.returnPayload (outBank := bank) (fun i ne => keep _ (bank.injective.ne ne))
@@ -601,24 +650,69 @@ theorem basisRoutedMove {T k : ℕ} (stage : Fin 9) (run : StageRun) (afterCopy 
         obtain ⟨ha,hp⟩ := post i ne
         obtain ⟨lm,rm⟩ := frameM _ hp
         obtain ⟨la,ra⟩ := frameA _ ha
-        rw [lm,rm,la,ra]
+        rw [lm,rm,la,ra,(keepB i ne).1,(keepB i ne).2]
         exact readyB i ne h)
-  refine ⟨z,F,_,runA.seq (runM.seq runB),userB.trans (userM.trans userA),?_,?_⟩
+  have moved : HelperFan fan (moveOwnerEffect owners start (selectedPhaseIndex afterCopy j).val (selectedMoveEdge afterCopy j)) F := by
+    simpa only [Function.update_idem,← effect] using out
+  obtain ⟨z1,F1,t1,exec1,user1,bill1,result,_⟩ := scalarOnFan fan host h (lastGates pos _) z F moved
+  refine ⟨z1,F1,_,exec0.seq ((runA.seq (runM.seq runB)).seq exec1),
+    user1.trans (userB.trans (userM.trans (userA.trans user0))),?_,?_⟩
   · intro js nd
     have hA := billA js nd
     have hM := billM js nd
     have hB := billB js nd
     let stock := fun X => tapeCharge cleanupWeight (frameSlots fan) X
     let charge := fun X => tapeCharge cleanupWeight js X
-    change l+stock E+charge E ≤ charge S+(coeff A*V+156+stock S) at hA
+    have inCost := bill0 js nd
+    have outCost := bill1 js nd
+    change t0+stock S0+charge S0 ≤ charge S+(2*(gr*V)+stock S) at inCost
+    change t1+stock F1+charge F1 ≤ charge F+(2*(hr*V)+stock F) at outCost
+    change l+stock E+charge E ≤ charge S0+(coeff A*V+156+stock S0) at hA
     change m+stock G+charge G ≤ charge E+(price+rate*p.cells+6+(base+swaps*swapVolumeRate p.w)*V+16*V+23+stock E) at hM
     change n+stock F+charge F ≤ charge G+(coeff B*V+156+stock G) at hB
-    change l+(m+n)+stock F+charge F ≤ charge S+_
+    change t0+((l+(m+n))+t1)+stock F1+charge F1 ≤ charge S+_
     rw [← p.stageCells] at hM
     change m+stock G+charge G ≤ charge E+(price+rate*V+6+(base+swaps*swapVolumeRate p.w)*V+16*V+23+stock E) at hM
-    change _ ≤ charge S+(price+(rate+(coeff A+16+coeff B))*V+(base+swaps*swapVolumeRate p.w)*V+341+stock S)
-    simp only [Nat.add_mul] at hM ⊢
+    change _ ≤ charge S+(price+(rate+(2*gr+(coeff A+16+coeff B)+2*hr))*V+(base+swaps*swapVolumeRate p.w)*V+341+stock S)
+    simp only [Nat.add_mul,Nat.mul_assoc] at hM inCost outCost ⊢
     omega
-  · simpa only [Function.update_idem,← effect] using out
+  · have facts := selectedPhaseIndex_spec afterCopy j
+    dsimp only [selectedMoveOutput]
+    rw [← facts.1,← facts.2]
+    exact result
+
+
+/-- A common state capacity compiles every scalar block of the phase together
+with its actual stopped recursive worker. -/
+theorem selectedScalarBandMoves {U : Type} (stage : Fin 9) (run : StageRun) (afterCopy : Bool) :
+    let J := Fin (selectedPhaseSchedule afterCopy).1.length
+    ∃ states : ℕ, ∀ {Q : ℕ}, states ≤ Q → ∃ minimum leafRate : ℝ, ∀ D, minimum ≤ D →
+      ∃ (T : ℕ) (fits : rowSwapBlock.tapes+35 ≤ T) (A B : J → List (FlatCoordinateSchedule.Op 16))
+        (H : J → ℕ) (place : ∀ j, Fin T ↪ Fin (H j)) (fan : ∀ j, Fin (142081+2) ↪ Fin (H j))
+        (a : ∀ j, Fin (FlatCoordinateCleanSchedule.tapeCount (A j)) ↪ Fin (H j))
+        (b : ∀ j, Fin (FlatCoordinateCleanSchedule.tapeCount (B j)) ↪ Fin (H j))
+        (P : J → Type) (host : ∀ j, P j → Pr (P j) (H j) Q prime U)
+        (code : ∀ j, Pr (P j) (H j) Q prime U) (rate base swaps : J → ℕ),
+      ∀ (p : CutoffNodeInput) blocks (j : J), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
+        p.root.beforeH = blocks*prime^(64*p.root.width) → 49*(p.w+1) ≤ 64*p.cutoff →
+        ScalarMoveBlock stage run afterCopy j fits (A j) (B j) (place j) (fan j) (a j) (b j)
+          (host j) (code j) p D leafRate (rate j) (base j) (swaps j) := by
+  intro J
+  classical
+  obtain ⟨core,compile⟩ := selectedRoutedBandMoves (U := U) stage run afterCopy
+  choose need layout using fun j : J => scalarRoutedMove stage run afterCopy j
+  refine ⟨max core (Finset.univ.sup need),?_⟩
+  intro Q room
+  obtain ⟨minimum,leaf,build⟩ := compile ((le_max_left ..).trans room)
+  refine ⟨minimum,leaf,?_⟩
+  intro D large
+  obtain ⟨T,fits,P,table,rate,base,swaps,worker⟩ := build D large
+  choose A B H place fan a b install using fun j => layout j fits
+  have enough (j : J) : need j ≤ Q :=
+    (Finset.le_sup (s := Finset.univ) (f := need) (Finset.mem_univ j)).trans ((le_max_right ..).trans room)
+  choose code localRate block using fun j => install j (table j) none (enough j)
+  exact ⟨T,fits,A,B,H,place,fan,a,b,fun j => Option (P j),fun j => embTab (place j) (table j),
+    code,fun j => rate+localRate j,base,swaps,fun p blocks j =>
+      block j p blocks D leaf rate (base j) (swaps j) (worker p blocks j)⟩
 
 end IntegerMultBounds.MathlibTM2.M6.BitNode
