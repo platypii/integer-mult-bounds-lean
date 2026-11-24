@@ -141,20 +141,23 @@ theorem recursiveBandExecution_closed (U : Type) :
     (run D le_rfl x active (fun _ _ => trivial)).2 place label outer entry dispatch installed data u S fan fields cut len scratch bridge vacant
   exact ⟨z,F,t,y,exec,user,fun js nd => (paid js nd).trans (Nat.add_le_add_left fits _),result⟩
 
+noncomputable def recursiveBandDispatch {T Q : ℕ} {P U : Type} (cmp : Fin 10 ↪ Fin T)
+    (wide band : Pr P T Q prime U) : Pr P T Q prime U :=
+  (shiftedCutoffTest cmp 49 6).seq (.cond (fun z => symBit (z.scan (cmp 7))) wide band)
+
 /-- Dispatch from the node clock and cutoff word. The test restores every
 stack before entering either continuation, with a uniform charge per cell. -/
 theorem dispatchRecursiveBand {T Q : ℕ} {P U : Type} (host : P → Pr P T Q prime U)
     (cmp : Fin 10 ↪ Fin T) (wide band : Pr P T Q prime U) :
-    ∃ code, ∀ (p : CutoffNodeInput) (u : HS T Q prime U) (S : Stacks T prime),
+    ∀ (p : CutoffNodeInput) (u : HS T Q prime U) (S : Stacks T prime),
       (S.R (cmp 0)).length = p.w → S.R (cmp 1) = binSyms p.root.width.size p.cutoff →
       (∀ j : Fin 10, 2 ≤ j.val → S.R (cmp j) = []) →
       ∀ (result : Stacks T prime → Prop) price,
       (∀ v : HS T Q prime U, v.user = u.user →
         ∃ z F n, Exec host (if 49*(p.w+1) ≤ 64*p.cutoff then band else wide) (mk v S) n (mk z F) ∧
           z.user = u.user ∧ CleanupBound S F n price ∧ result F) →
-      ∃ z F n, Exec host code (mk u S) n (mk z F) ∧ z.user = u.user ∧
+      ∃ z F n, Exec host (recursiveBandDispatch cmp wide band) (mk u S) n (mk z F) ∧ z.user = u.user ∧
         CleanupBound S F n (price+10000*p.cells) ∧ result F := by
-  refine ⟨(shiftedCutoffTest cmp 49 6).seq (.cond (fun z => symBit (z.scan (cmp 7))) wide band),?_⟩
   intro p u S clock word empty result price branch
   have inherited := directoryDigits_bound prime p.root p.path
   have width : p.node.width ≤ p.root.width := by unfold CutoffNodeInput.node; omega
@@ -171,5 +174,67 @@ theorem dispatchRecursiveBand {T Q : ℕ} {P U : Type} (host : P → Pr P T Q pr
   have h := paid js nd
   have setup := p.remainderSetup_le 1
   omega
+
+/-- The test and procedure call together fit one unit of the parent-local
+coefficient, since the parent volume contains 142080 packed lanes. -/
+theorem recursiveDispatchFee_le (p : CutoffNodeInput) :
+    10000*p.cells+2 ≤ ⌊(volume prime p.node : ℝ)*(p.node.width : ℝ)^M8.Machine.BudgetBound.tau⌋₊ := by
+  have cells : 0 < p.cells := Nat.mul_pos (pow_pos (pow_pos Shared50ModularControl.prime_prime.pos _) _)
+    (Nat.mul_pos p.idlePositive (by decide))
+  have small : 10000*p.cells+2 ≤ volume prime p.node := by rw [← p.cells_share]; omega
+  apply small.trans
+  apply Nat.le_floor
+  exact le_mul_of_one_le_right (by positivity) (Real.one_le_rpow
+    (by exact_mod_cast (show 1 ≤ p.node.width by rw [p.width]; omega)) M8.Machine.BudgetBound.exponent_range.1.le)
+
+/-- Install a single recursive entry. A wide worker may call it on any scheduled
+child using the same tape bank and procedure table at every depth. -/
+theorem recursiveDispatchCalls {T Q : ℕ} {P U X : Type} (cmp : Fin 10 ↪ Fin T)
+    (host : P → Pr P T Q prime U) (entry : P) (wide band : Pr P T Q prime U)
+    (installed : host entry = recursiveBandDispatch cmp wide band)
+    (input : X → CutoffNodeInput) (ready : X → Stacks T prime → Prop)
+    (result : X → Stacks T prime → Stacks T prime → Prop) (price : X → ℕ) :
+    let runs := fun (code : Pr P T Q prime U) x budget => ∀ u S, ready x S →
+      ∃ z F n, Exec host code (mk u S) n (mk z F) ∧ z.user = u.user ∧
+        CleanupBound S F n budget ∧ result x S F
+    let call := fun x => runs (.call entry) x (price x)
+    let work := fun x => price x-(10000*(input x).cells+2)
+    (∀ x, 10000*(input x).cells+2 ≤ price x) →
+    (∀ x S, ready x S → (S.R (cmp 0)).length = (input x).w ∧
+      S.R (cmp 1) = binSyms (input x).root.width.size (input x).cutoff ∧
+      ∀ j : Fin 10, 2 ≤ j.val → S.R (cmp j) = []) →
+    (∀ x, 49*((input x).w+1) ≤ 64*(input x).cutoff → runs band x (work x)) →
+    (∀ x, 64*(input x).cutoff < 49*((input x).w+1) →
+      (∀ i : Fin nodeChildren5.length, ∀ y, (input y).node = scheduledChild prime (input x).node i → call y) →
+      runs wide x (work x)) →
+    ∀ x, call x := by
+  intro runs call work room headers base step x
+  generalize eq : (input x).node.width = width
+  induction width using Nat.strong_induction_on generalizing x with
+  | h width ih =>
+    intro u S valid
+    obtain ⟨clock,word,empty⟩ := headers x S valid
+    obtain ⟨z,F,n,exec,user,bill,out⟩ := dispatchRecursiveBand host cmp wide band (input x) u S
+      clock word empty (result x S) (work x) (by
+        intro v same
+        split
+        · rename_i fits
+          obtain ⟨z,F,n,exec,user,bill,out⟩ := base x fits v S valid
+          exact ⟨z,F,n,exec,user.trans same,bill,out⟩
+        · rename_i above
+          have run := step x (Nat.lt_of_not_ge above) (by
+            intro i y child
+            have shrink := scheduledPath_width_le prime (input x).node [i]
+            change (scheduledChild prime (input x).node i).width*64 ≤ (input x).node.width*42 at shrink
+            have positive : (input x).node.width = 64*((input x).w+1) := (input x).width
+            exact ih (input y).node.width (by rw [child]; omega) y rfl)
+          obtain ⟨z,F,n,exec,user,bill,out⟩ := run v S valid
+          exact ⟨z,F,n,exec,user.trans same,bill,out⟩)
+    refine ⟨z,F,n+2,Exec.call (installed ▸ exec),user,?_,out⟩
+    intro js nd
+    have paid := bill js nd
+    dsimp only [work] at paid
+    have enough := room x
+    omega
 
 end IntegerMultBounds.MathlibTM2.M6.BitNode
