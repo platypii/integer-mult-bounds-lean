@@ -60,7 +60,7 @@ theorem installedCopyInterval {U K : Type} {T : ℕ} (blocks : ℕ)
     embed src = fan (helper.castAdd 2) ∧
     (∀ k, k ≠ src → ∀ j, fan j ≠ embed k) ∧
     (∀ k, k ≠ segmentSource A → ∀ j, fan j ≠ a k) ∧
-    (∀ k, k ≠ segmentSource B' → ∀ j, fan j ≠ b k) ∧ (
+    (∀ k, k ≠ segmentSource B' → ∀ j, fan j ≠ b k) ∧ CopyBasisSeedLayout embed A B' a b ∧ (
     ∃ (code : Pr Label L Q prime U) (setup swaps rate basisRate : ℕ),
     ∀ (p : CutoffNodeInput), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
       p.root.beforeH = blocks*prime^(64*p.root.width) →
@@ -114,8 +114,8 @@ theorem installedCopyInterval {U K : Type} {T : ℕ} (blocks : ℕ)
   intro H worker ports owner share table stage phase j life src
   let i := copyChildPosition (stage,phase,j)
   obtain ⟨program,setup,swaps,rate,compile⟩ := copyPayloadBank worker (code i) (place payload) swapCapacity
-  obtain ⟨L,embed,fan,a,b,shared,privateBank,privateA,privateB,wrap⟩ := basis j src
-  refine ⟨A j,B' j,L,embed,fan,a,b,shared,privateBank,privateA,privateB,?_⟩
+  obtain ⟨L,embed,fan,a,b,shared,privateBank,privateA,privateB,seeds,wrap⟩ := basis j src
+  refine ⟨A j,B' j,L,embed,fan,a,b,shared,privateBank,privateA,privateB,seeds,?_⟩
   have fits : need j ≤ Q := (Finset.le_sup (f := need) (Finset.mem_univ j)).trans allFit
   obtain ⟨qa,qb⟩ := max_le_iff.mp fits
   obtain ⟨code,basisRate,convert⟩ := wrap table program qa qb

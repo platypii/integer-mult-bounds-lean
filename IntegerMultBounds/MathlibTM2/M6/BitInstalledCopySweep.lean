@@ -2,6 +2,7 @@ module
 
 public import IntegerMultBounds.MathlibTM2.M6.BitScalarMoveSequence
 public import IntegerMultBounds.MathlibTM2.M6.BitInstalledCopyInterval
+public import IntegerMultBounds.MathlibTM2.M6.BitParentControlSeed
 
 @[expose] public section
 namespace IntegerMultBounds.MathlibTM2.M6.BitNode
@@ -100,7 +101,6 @@ theorem installedCopySweep {U K : Type} {T : ℕ} (blocks : ℕ)
     let buf := caller buffer
     let r := (Fin.castLEEmb (by decide : 38 ≤ 39)).trans regs
     let cut := regs 38
-    let place := Fin.castAddEmb 10 (n := T+N)
     let Label := Option (P ⊕ K)
     let Prog := Pr Label (T+N) Q prime U
     (∀ j k, fields j ≠ r k) → (∀ k, count 2 ≠ regs k) → (∀ j, fields j ≠ count 2) →
@@ -113,53 +113,25 @@ theorem installedCopySweep {U K : Type} {T : ℕ} (blocks : ℕ)
     rowSwapBlock.states ≤ Q →
     ∀ (wide : Prog) (workers : K → Prog), ∃ (host : Label → Prog),
     (∀ k, host (some (.inr k)) = workers k) ∧
-    let H := (T+N)+10
-    let ports := Fin.castAddEmb H (n := B)
-    let owner := (scheduledRecordPorts (Function.Embedding.refl (Fin B))) 24
-    let share := Record.payloadBank owner (place payload)
-
     ∀ (stage : Fin 9) (phase : StageRun),
     let J := Fin Copy.lifecycles.length
-    ∃ (A B' : J → List (FlatCoordinateSchedule.Op 16)) (L : J → ℕ)
-      (embed : ∀ j, Fin (B+H) ↪ Fin (L j))
-      (a : ∀ j, Fin (FlatCoordinateCleanSchedule.tapeCount (A j)) ↪ Fin (L j))
-      (b : ∀ j, Fin (FlatCoordinateCleanSchedule.tapeCount (B' j)) ↪ Fin (L j))
-      (G : ℕ) (fan : Fin (142081+2) ↪ Fin G) (F : Type) (body : F → Pr F G Q prime U)
+    ∃ (G : ℕ) (fan : Fin (142081+2) ↪ Fin G) (F : Type) (body : F → Pr F G Q prime U)
       (code : Pr F G Q prime U) (setup swaps rate basisRate : J → ℕ),
-    ∀ (localSeed : ∀ j, Stacks (L j+2) prime) shared,
-    ∃ prepared : Stacks G prime, embStk fan prepared = shared ∧
     ∀ (p : CutoffNodeInput), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
       p.root.beforeH = blocks*prime^(64*p.root.width) →
       (∀ k j, bank k ≠ moveSeedHeaders r fields cut j) →
       let child := fun j : J => scheduledChild prime p.node (copyChildPosition (stage,phase,j))
       (∀ j, p.cutoff < (child j).width) → 49*(7*(p.w+1)) ≤ 4096*p.cutoff →
-      let valid := fun S : Stacks H prime =>
-        MoveControls p r fields cut count tmp buf (embStk place S) ∧
-        (∀ j, S.L (place (bank j)) = [] ∧ S.R (place (bank j)) = []) ∧
-        (∀ j : Fin N, S.L (place (j.natAdd T)) = [] ∧ S.R (place (j.natAdd T)) = []) ∧
-        ∀ j : Fin 10, S.L (j.natAdd (T+N)) = [] ∧ S.R (j.natAdd (T+N)) = []
       let W := p.stageWidth
       let M := prime^(p.w+1)
       let _ : NeZero M := ⟨pow_ne_zero _ Shared50ModularControl.prime_prime.ne_zero⟩
-      let ready := fun record dest q => RecordReady (b := prime) (w := p.w) (W := W) (d := 16)
-        (scheduledRecordPorts ports) M.size W.size record SparseRoleCircuit.encode (fun _ => blank) dest 0 q
-      let clean := fun S : Stacks (B+H) prime => ∀ k : Fin B, 35 ≤ k.val → S.L (ports k) = [] ∧ S.R (ports k) = []
       let V := M^16*W
-      let work := fun {l : ℕ} stages (ports : Fin (FlatCoordinateCleanSchedule.tapeCount stages) ↪ Fin l)
-        (S : Stacks l prime) => ∀ i, i ≠ segmentSource stages → ∀ h,
-          (phaseBasisTapes stages (fun _ => 0 : Fin V → ZMod 2)).tape i h =
-            readAt blank (S.L (ports i)) (S.R (ports i))
-              (h-(phaseBasisTapes stages (fun _ => 0 : Fin V → ZMod 2)).head i)
       let bill := fun j : J =>
         cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (child j)+
         2000001100*p.cells+4*(N+intervalSplitTapes+1)+2+
         rate j*(1+(setup j+swaps j*swapVolumeRate p.w)*p.cells)+basisRate j*V+390+
         39*(75*V*142088+6)+13*(76*(Copy.lifecycles[j.val].targets.length+2)*V*142088+12)+22*V+35
-      (∀ j, let S := embStk (Fin.castAddEmb 2) (localSeed j)
-            let seed := embStk (embed j) S
-            (∀ k : Fin 2, (localSeed j).L (k.natAdd (L j)) = [] ∧ (localSeed j).R (k.natAdd (L j)) = []) ∧
-            (∃ record dest q initial, ready record dest q initial seed) ∧ clean seed ∧ valid (embStk share seed) ∧
-            work (A j) (a j) S ∧ work (B' j) (b j) S) →
+      ∀ shared, ∃ prepared : Stacks G prime, embStk fan prepared = shared ∧
       let helper := fan ((Fin.last 142080).castAdd 2)
       ∀ (x : Fin 142081 → Fin V → ZMod 2) u S, HelperFan fan x S →
         (∀ l, (∀ i, fan i ≠ l) → S.L l = prepared.L l ∧ S.R l = prepared.R l) →
@@ -174,27 +146,105 @@ theorem installedCopySweep {U K : Type} {T : ℕ} (blocks : ℕ)
   intro Q enough
   obtain ⟨N,P,D,R,install⟩ := build enough
   refine ⟨N,P,D,R,?_⟩
-  intro caller regs fields count bank payload tmp buf r cut place Label Prog fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity wide workers
+  intro caller regs fields count bank payload tmp buf r cut Label Prog fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity wide workers
   obtain ⟨host,labels,make⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity wide workers
   refine ⟨host,labels,?_⟩
-  intro H ports owner share stage phase J
+  intro stage phase J
+  let place := Fin.castAddEmb 10 (n := T+N)
+  let H := (T+N)+10
+  let ports := Fin.castAddEmb H (n := B)
+  let owner := (scheduledRecordPorts (Function.Embedding.refl (Fin B))) 24
+  let share := Record.payloadBank owner (place payload)
   let table := fun j => embProg share id (embProg place id (host j))
-  choose A B' L embed owners a b code setup swaps rate basisRate execute using make stage phase
+  choose A B' L embed owners a b layout compile using make stage phase
+  choose code setup swaps rate basisRate execute using compile
   let ext := fun j : J => Fin.castAddEmb 2 (n := L j)
   let full := fun j => (owners j).trans (ext j)
   let localBody := fun (j : J) i => embProg (ext j) id (embProg (embed j) id (table i))
   obtain ⟨G,fan,F,body,program,sweep⟩ := sharedCompactCopyWindows stage phase (fun j => L j+2)
     full (fun _ => Label) localBody code
-  refine ⟨A,B',L,embed,a,b,G,fan,F,body,program,setup,swaps,rate,basisRate,?_⟩
-  intro localSeed shared
+  refine ⟨G,fan,F,body,program,setup,swaps,rate,basisRate,?_⟩
+  intro p pos rows label headers child active band W M inst V bill shared
+  let valid := fun S : Stacks H prime =>
+    MoveControls p r fields cut count tmp buf (embStk place S) ∧
+    (∀ j, S.L (place (bank j)) = [] ∧ S.R (place (bank j)) = []) ∧
+    (∀ j : Fin N, S.L (place (j.natAdd T)) = [] ∧ S.R (place (j.natAdd T)) = []) ∧
+    ∀ j : Fin 10, S.L (j.natAdd (T+N)) = [] ∧ S.R (j.natAdd (T+N)) = []
+  let reset := parentMoveReset r fields cut count tmp buf
+  have resetMap : (parentMoveReset ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers) directory
+      (registers 38) counters temp buffer).map caller = reset := by
+    simp only [reset,parentMoveReset,parentMoveScratch,List.map_append,List.map_ofFn,List.map_cons,List.map_nil]
+    rfl
+  have separate {n m : ℕ} (j : Fin n) (k : Fin m) : k.natAdd n ≠ j.castAdd m := by
+    intro eq
+    have e := congrArg Fin.val eq
+    change n+k.val = j.val at e
+    omega
+  have resetND : reset.Nodup := resetMap ▸ unique.map caller.injective
+  obtain ⟨baseSeed,baseReady,offHeader⟩ := parentControlSeed p r fields cut count tmp buf resetND
+  let privateSeed : Stacks H prime :=
+    ⟨baseSeed.inp,baseSeed.out,Fin.addCases baseSeed.L (fun _ => []),Fin.addCases baseSeed.R (fun _ => [])⟩
+  have baseView : embStk place privateSeed = baseSeed := by
+    apply Stacks.ext
+    · rfl
+    · rfl
+    · funext i; simp [embStk,place,privateSeed]
+    · funext i; simp [embStk,place,privateSeed]
+  have controls : valid privateSeed := by
+    refine ⟨baseView ▸ baseReady,?_,?_,fun j => by simp [privateSeed]⟩
+    · intro k
+      have off (j : Fin 8) : parentMoveHeaders r fields cut j ≠ bank k := by
+        fin_cases j <;> first | exact (bankOff k 0).symm | exact (bankOff k 1).symm |
+          exact (bankOff k 2).symm | exact (bankOff k 38).symm | exact (headers k 1).symm |
+          exact (headers k 2).symm | exact (headers k 3).symm | exact (headers k 6).symm
+      simpa only [privateSeed,place,Fin.castAddEmb_apply,Fin.addCases_left] using offHeader (bank k) off
+    · intro k
+      have off (j : Fin 8) : parentMoveHeaders r fields cut j ≠ k.natAdd T := by
+        fin_cases j <;> exact (separate _ k).symm
+      simpa only [privateSeed,place,Fin.castAddEmb_apply,Fin.addCases_left] using offHeader (k.natAdd T) off
+  let record := binSyms (A := prime) p.root.width.size p.cutoff
+  let X := moveRecordSeed p.w W record [] []
+  let workerSeed : Stacks (B+H) prime :=
+    ⟨privateSeed.inp,privateSeed.out,Fin.addCases X.L privateSeed.L,Fin.addCases X.R privateSeed.R⟩
+  have old := moveRecordStacks (w := p.w) (W := W) record (fun _ => blank) 0 [] []
+    (fun z => by simp [readAt_nil_left,wordTape_nil]; rfl)
+  have onRecord k : workerSeed.L (ports k) = X.L k ∧ workerSeed.R (ports k) = X.R k := by
+    simp [workerSeed,ports]
+  have stored := old.1.returnPayload (outBank := scheduledRecordPorts ports) (F := workerSeed)
+    (output := fun _ => 0) (fun i _ => onRecord _) (fun z => by
+      change _ = readAt blank (workerSeed.L (ports owner)) (workerSeed.R (ports owner)) _
+      rw [(onRecord owner).1,(onRecord owner).2]
+      exact (old.1.src z).symm)
+  have free k (hk : 35 ≤ k.val) := And.intro ((onRecord k).1.trans (old.2 k hk).1)
+    ((onRecord k).2.trans (old.2 k hk).2)
+  have agree k (ne : k ≠ place payload) :
+      (embStk share workerSeed).L k = privateSeed.L k ∧ (embStk share workerSeed).R k = privateSeed.R k := by
+    simp only [embStk,Function.comp_apply,share,Record.payloadBank_private _ _ _ ne,workerSeed,Fin.addCases_right]
+    trivial
+  have ctrl : valid (embStk share workerSeed) := by
+    refine ⟨controls.1.restore (fun k hk => agree _ (place.injective.ne ?_)),?_,?_,?_⟩
+    · rintro rfl
+      change payload ∈ reset at hk
+      rw [← resetMap] at hk
+      obtain ⟨i,hi,e⟩ := List.mem_map.mp hk
+      exact sourceOff (caller.injective e ▸ hi)
+    · intro j
+      obtain ⟨l,r⟩ := agree _ (place.injective.ne (payloadBank j).symm)
+      exact ⟨l.trans (controls.2.1 j).1,r.trans (controls.2.1 j).2⟩
+    · intro j
+      obtain ⟨l,r⟩ := agree _ (place.injective.ne (separate source j))
+      exact ⟨l.trans (controls.2.2.1 j).1,r.trans (controls.2.2.1 j).2⟩
+    · intro j
+      obtain ⟨l,r⟩ := agree _ (separate payload j)
+      exact ⟨l.trans (controls.2.2.2 j).1,r.trans (controls.2.2.2 j).2⟩
+  choose localSeed seeds using fun j : J => layout j (p.w+1) W workerSeed
   obtain ⟨prepared,view,windows⟩ := sweep localSeed shared
   refine ⟨prepared,view,?_⟩
-  intro p pos rows label headers child active band valid W M inst ready clean V work bill seeds
   apply windows (p.w+1) ((prime^(p.w+1))^112*p.B) p.stageFactor bill
   intro j x u S live frame compact
-  obtain ⟨empty,⟨record,dest,q,initial,stored⟩,free,controls,pre,post⟩ := seeds j
+  obtain ⟨workerView,pre,post,empty⟩ := seeds j
   obtain ⟨z,F,n,y,exec,user,paid,out,stock,_,effect⟩ := execute j p pos rows label headers (active j) band
-    record dest q initial x u S (localSeed j) empty stored free controls pre post live frame compact
+    record (fun _ => blank) 0 (fun _ => 0) x u S (localSeed j) empty (workerView ▸ stored) (workerView ▸ free) (workerView ▸ ctrl) pre post live frame compact
   exact ⟨z,F,n,y,exec,user,paid,out,stock.le,effect⟩
 
 end IntegerMultBounds.MathlibTM2.M6.BitNode

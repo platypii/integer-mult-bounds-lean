@@ -82,6 +82,23 @@ theorem copyBasisInterval (life : Copy.Lifecycle) (scheduled : life ∈ Copy.lif
   rw [Nat.add_mul (4*coeff A) (coeff B),Nat.mul_assoc 4]
   omega
 
+/-- The private header tapes of one COPY basis pass. -/
+def CopyBasisWorkspace {H : ℕ} (w W : ℕ) [NeZero (prime^w)]
+    (ops : List (FlatCoordinateSchedule.Op 16)) (ports : Fin (FlatCoordinateCleanSchedule.tapeCount ops) ↪ Fin H)
+    (S : Stacks H prime) : Prop :=
+  let tapes := phaseBasisTapes ops (fun _ => 0 : Fin ((prime^w)^16*W) → ZMod 2)
+  ∀ i, i ≠ segmentSource ops → ∀ h, tapes.tape i h =
+    readAt blank (S.L (ports i)) (S.R (ports i)) (h-tapes.head i)
+
+/-- Both basis banks can be seeded around any given interval worker image. -/
+def CopyBasisSeedLayout {T H : ℕ} (place : Fin T ↪ Fin H) (A B : List (FlatCoordinateSchedule.Op 16))
+    (a : Fin (FlatCoordinateCleanSchedule.tapeCount A) ↪ Fin H)
+    (b : Fin (FlatCoordinateCleanSchedule.tapeCount B) ↪ Fin H) : Prop :=
+  ∀ w W [NeZero (prime^w)] (worker : Stacks T prime), ∃ S : Stacks (H+2) prime,
+    let D := embStk (Fin.castAddEmb 2) S
+    embStk place D = worker ∧ CopyBasisWorkspace w W A a D ∧ CopyBasisWorkspace w W B b D ∧
+    ∀ j : Fin 2, S.L (j.natAdd H) = [] ∧ S.R (j.natAdd H) = []
+
 /-- Allocate the two basis banks and the interval worker around the shared
 COPY helper. The worker runs on its original tape count and procedure table.
 Every other owner and both fan control tapes survive the conversion. -/
@@ -95,6 +112,7 @@ theorem placedCopyBasisInterval (life : Copy.Lifecycle) (scheduled : life ∈ Co
       (∀ k, k ≠ src → ∀ j, fan j ≠ place k) ∧
       (∀ k, k ≠ segmentSource A → ∀ j, fan j ≠ a k) ∧
       (∀ k, k ≠ segmentSource B → ∀ j, fan j ≠ b k) ∧
+      CopyBasisSeedLayout place A B a b ∧
       ∀ {P U : Type} {Q : ℕ} (body : P → Pr P T Q prime U) (interval : Pr P T Q prime U),
       stateCount (FlatCoordinateCleanSchedule.program A) ≤ Q →
       stateCount (FlatCoordinateCleanSchedule.program B) ≤ Q →
@@ -125,7 +143,7 @@ theorem placedCopyBasisInterval (life : Copy.Lifecycle) (scheduled : life ∈ Co
   refine ⟨A,B,?_⟩
   intro T src
   let owner := Fin.last 142080
-  obtain ⟨H,place,fan,a,b,srcAt,enterAt,leaveAt,other,pre,post,_⟩ := phaseMoveBanks src owner A B
+  obtain ⟨H,place,fan,a,b,srcAt,enterAt,leaveAt,other,pre,post,ra,rb,pa,pb,ab,_,_,sameA,sameB⟩ := phaseMoveBanks src owner A B
   have privatePort {m : ℕ} (ports : Fin m ↪ Fin H) (slot : Fin m)
       (shared : ports slot = fan (owner.castAdd 2))
       (apart : ∀ j, j ≠ owner.castAdd 2 → ∀ k, ports k ≠ fan j) :
@@ -137,7 +155,28 @@ theorem placedCopyBasisInterval (life : Copy.Lifecycle) (scheduled : life ∈ Co
     · exact (apart j eq k).symm
   refine ⟨H,place,fan,a,b,srcAt,privatePort place src srcAt (fun j ne => (other j ne).1),
     privatePort a _ enterAt (fun j ne => (other j ne).2.1),
-    privatePort b _ leaveAt (fun j ne => (other j ne).2.2),?_⟩
+    privatePort b _ leaveAt (fun j ne => (other j ne).2.2),?_,?_⟩
+  · intro w W inst worker
+    let X := recordBasisStacks place ra rb worker (basisHeaderStacks A w W) (basisHeaderStacks B w W)
+    let S : Stacks (H+2) prime := ⟨worker.inp,worker.out,Fin.addCases X.L (fun _ => []),Fin.addCases X.R (fun _ => [])⟩
+    obtain ⟨rec,left,right⟩ := recordBasisStacks_banks place ra rb pa pb ab worker
+      (basisHeaderStacks A w W) (basisHeaderStacks B w W)
+    have basis (ops : List (FlatCoordinateSchedule.Op 16)) (ports priv : Fin (FlatCoordinateCleanSchedule.tapeCount ops) ↪ Fin H)
+        (eq : ∀ i, i ≠ segmentSource ops → ports i = priv i)
+        (stored : ∀ i, X.L (priv i) = (basisHeaderStacks ops w W).L i ∧ X.R (priv i) = (basisHeaderStacks ops w W).R i) :
+        CopyBasisWorkspace w W ops ports (embStk (Fin.castAddEmb 2) S) := by
+      intro i ne h
+      simp only [embStk,S,Function.comp_apply,Fin.castAddEmb_apply,Fin.addCases_left,eq i ne,(stored i).1,(stored i).2]
+      simpa only [basisWorkspace,SharedPlacementAlphabet.setTape,Function.update_of_ne ne,phaseBasisTapes] using
+        basisHeaderStacks_rep (w := w) (W := W) ops (fun _ => 0) i h
+    refine ⟨S,?_,basis A a ra sameA left,basis B b rb sameB right,fun j => by simp [S]⟩
+    apply Stacks.ext
+    · rfl
+    · rfl
+    · funext i
+      simpa only [S,embStk,Function.comp_apply,Fin.castAddEmb_apply,Fin.addCases_left] using (rec i).1
+    · funext i
+      simpa only [S,embStk,Function.comp_apply,Fin.castAddEmb_apply,Fin.addCases_left] using (rec i).2
   intro P U Q body interval qa qb host
   obtain ⟨code,rate,run⟩ := build host (embProg place id interval) a b (enterAt.trans leaveAt.symm)
     (fun i ne => (post i ne).1) qa qb

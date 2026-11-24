@@ -55,6 +55,7 @@ theorem installedCopyFanout {U K : Type} {T : ℕ} (blocks : ℕ)
     ∃ (A B' : List (FlatCoordinateSchedule.Op 16)) (L : ℕ) (embed : Fin (B+H) ↪ Fin L)
       (fan : Fin (142081+2) ↪ Fin L) (a : Fin (FlatCoordinateCleanSchedule.tapeCount A) ↪ Fin L)
       (b : Fin (FlatCoordinateCleanSchedule.tapeCount B') ↪ Fin L),
+    CopyBasisSeedLayout embed A B' a b ∧ (
     let ext := Fin.castAddEmb 2 (n := L)
     let full := fan.trans ext
     let helper := Fin.last 142080
@@ -99,7 +100,7 @@ theorem installedCopyFanout {U K : Type} {T : ℕ} (blocks : ℕ)
             basisRate*V+390+39*loadCost+13*localCost+22*V+35) ∧
           HelperFan full out F ∧ cleanupWeight (F.L (full (helper.castAdd 2))) (F.R (full (helper.castAdd 2))) = 2*V+4 ∧
           (∀ j : Fin 2, F.L (j.natAdd L) = [] ∧ F.R (j.natAdd L) = []) ∧ CopyFanoutEffect stage phase.1 phase.2 life (List.getElem_mem ..)
-            (p.w+1) ((prime^(p.w+1))^112*p.B) p.stageFactor x out := by
+            (p.w+1) ((prime^(p.w+1))^112*p.B) p.stageFactor x out) := by
   obtain ⟨states,build⟩ := installedCopyInterval (U := U) (K := K) blocks registers directory counters split source temp buffer unique sourceOff
   classical
   let I := Fin 9 × (Fin 32 × Fin 5) × Fin Copy.lifecycles.length
@@ -116,11 +117,11 @@ theorem installedCopyFanout {U K : Type} {T : ℕ} (blocks : ℕ)
   refine ⟨host,labels,?_⟩
   intro H worker ports owner share table stage phase j life
   let src := (scheduledRecordPorts ports) 24
-  obtain ⟨A,B',L,embed,fan,a,b,shared,privateBank,privateA,privateB,wrap⟩ := make stage phase j
+  obtain ⟨A,B',L,embed,fan,a,b,shared,privateBank,privateA,privateB,seeds,wrap⟩ := make stage phase j
   let ix : I := (stage,phase,j)
   have fits : need ix ≤ Q := (Finset.le_sup (f := need) (Finset.mem_univ ix)).trans allFit
   obtain ⟨left,right⟩ := max_le_iff.mp fits
-  refine ⟨A,B',L,embed,fan,a,b,?_⟩
+  refine ⟨A,B',L,embed,fan,a,b,seeds,?_⟩
   intro ext full helper
   obtain ⟨convert,setup,swaps,rate,basisRate,run⟩ := wrap
   let window := (embProg fan Empty.elim (foreign (liftQ (load ix) left))).seq
