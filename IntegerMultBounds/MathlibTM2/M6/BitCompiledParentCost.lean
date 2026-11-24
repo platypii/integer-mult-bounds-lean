@@ -59,7 +59,7 @@ theorem compiledParentLocal_bound (work : Fin 9 → ℕ → ℕ → ℕ) (init f
     Fintype.card_fin,nsmul_eq_mul] at windows ⊢
   omega
 
-private theorem treeLocal_mono [M8.Machine.Net] {a b : ℝ} (ab : a ≤ b) (rate : ℝ)
+theorem treeLocal_mono [M8.Machine.Net] {a b : ℝ} (ab : a ≤ b) (rate : ℝ)
     (cutoff fuel : ℕ) (v : Descriptor) :
     cutoffTreeBudget a rate cutoff fuel v ≤ cutoffTreeBudget b rate cutoff fuel v := by
   induction fuel generalizing v with

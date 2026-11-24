@@ -106,6 +106,68 @@ theorem recursiveBandParentLocalBound (linear core setup : Fin 9 → ℕ) (chart
     (fun i => recursiveBandStageWork_bound (linear i) (core i) (chart i) (setup i)
       (stageBase i) (stageSwaps i) (pack i))
 
+/-- The stage ranges and remainder entries partition one parent directory.
+The parent coefficient may increase after its children have been compiled. -/
+theorem recursiveBandParentTreeBound (linear core setup : Fin 9 → ℕ) (chart pack : Fin 9 → ℝ)
+    (stageBase stageSwaps : Fin 9 → StageRun → ℕ) (init fixed base swaps : Fin 9 → ℕ)
+    (bridge : ℕ) (leaf : Fin 9 → ℝ) (childRate D R : ℝ) (childRateBound : childRate ≤ R)
+    (leafBound : ∀ i, leaf i ≤ R) :
+    ∃ A : ℝ, ∀ p : CutoffNodeInput, p.cutoff < p.node.width →
+      let fuel := p.depth-(p.path.length+1)
+      let child i j := scheduledChild prime p.node (idleDirectoryIndex (i,j))
+      let branch i j := if p.cutoff < (child i j).width then
+        idleRecordOverhead p (fixed i) (base i) (swaps i)+cutoffTreeBudget D childRate p.cutoff fuel (child i j)
+        else ⌊leaf i*((child i j).width : ℝ)^M8.Machine.BudgetBound.tau*volume prime (child i j)⌋₊
+      (∑ i, packedBandPrice i D R (linear i) (core i) (chart i) (setup i)
+        (stageBase i) (stageSwaps i) (pack i) p)+
+        (∑ i, (init i*p.cells+(735*p.cells+(∑ j, branch i j)+1)+(142081*(10*p.cells+10)+1)))+
+        bridge*p.cells+2 ≤ cutoffTreeBudget A R p.cutoff (p.depth-p.path.length) p.node := by
+  obtain ⟨C,localBound⟩ := recursiveBandParentLocalBound linear core setup chart pack stageBase stageSwaps
+    init fixed base swaps bridge
+  refine ⟨max D C,?_⟩
+  intro p active fuel child branch
+  let budget j := cutoffTreeBudget D R p.cutoff fuel (scheduledChild prime p.node j)
+  let time (i : ℕ) := if h : i < nodeChildren5.length then budget ⟨i,h⟩ else 0
+  let fee i (w : ℕ) := if p.cutoff < w then idleRecordOverhead p (fixed i) (base i) (swaps i) else 0
+  have each i j : branch i j ≤ fee i (child i j).width+budget (idleDirectoryIndex (i,j)) := by
+    dsimp only [branch,fee,budget]
+    split
+    · exact Nat.add_le_add_left (cutoffTreeBudget_leaf_mono D childRateBound _ _ _) _
+    · rename_i stopped
+      have eq : cutoffTreeBudget D R p.cutoff fuel (child i j) =
+          ⌊R*((child i j).width : ℝ)^M8.Machine.BudgetBound.tau*volume prime (child i j)⌋₊ := by
+        cases fuel <;> simp [cutoffTreeBudget,stopped]
+      change _ ≤ 0+cutoffTreeBudget D R p.cutoff fuel (child i j)
+      rw [Nat.zero_add,eq]
+      exact Nat.floor_mono (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right
+        (leafBound i) (by positivity)) (by positivity))
+  have window i := Finset.sum_le_sum (s := Finset.univ) (fun j _ => each i j)
+  simp only [Finset.sum_add_distrib] at window
+  let localFee i := init i*p.cells+735*p.cells+1+(142081*(10*p.cells+10)+1)+
+    160*((remainderRanks i).map (fun r => fee i (r*(p.w+1)))).sum
+  have combined := Finset.sum_le_sum (s := Finset.univ) (fun i _ =>
+    (show init i*p.cells+(735*p.cells+(∑ j, branch i j)+1)+(142081*(10*p.cells+10)+1) ≤
+      localFee i+∑ j, budget (idleDirectoryIndex (i,j)) by
+      have h := window i
+      change _ ≤ (∑ j, fee i (scheduledChild prime p.node (idleDirectoryIndex (i,j))).width)+_ at h
+      rw [idleWindowWidthSum] at h
+      dsimp only [localFee]
+      omega))
+  have partition := nodeChildDirectoryBill time
+  have lookup (j : Fin nodeChildren5.length) : time j.val = budget j := dite_eq_left j.isLt
+  simp only [lookup] at partition
+  have localBill := Nat.le_floor ((localBound p).trans
+    (mul_le_mul_of_nonneg_right (le_max_right D C) (by positivity)))
+  dsimp only [compiledParentLocal] at localBill
+  have children := Finset.sum_le_sum (s := Finset.univ) (fun j _ =>
+    treeLocal_mono (le_max_left D C) R p.cutoff fuel (scheduledChild prime p.node j))
+  rw [p.remainingDepth_eq active,cutoffTreeBudget,ite_eq_left active]
+  simp only [packedBandPrice_eq,Finset.sum_add_distrib]
+  dsimp only [localFee,fee] at combined
+  simp only [Finset.sum_add_distrib] at combined localBill
+  dsimp only [time,budget,fuel] at *
+  omega
+
 /-- The nine packed stages and their bridges compose with the nine remainder windows.
 Each stage retains its own chart costs and the shared rate for recursive children. -/
 theorem recursiveBandParent {U Config : Type} :
@@ -213,5 +275,48 @@ theorem recursiveBandParentWithRecords {U Config : Type} :
   intro i
   exact ⟨_,T i,table i,program i,src i,out i,seed i ∘ input,loadAtInput input (loader i),fun c =>
     run i D ((bound i).trans ((le_max_left ..).trans enough)) (input c) (blocks c) (root c) (rows c) (label c) (children c i)⟩
+
+/-- An installed child family suffices to run the packed parent at a single tree price. -/
+theorem budgetedRecursiveBandParent {U Config : Type} :
+    ∃ states : ℕ, ∀ {Q : ℕ}, states ≤ Q →
+    ∀ {P : Type} {N : ℕ} {body : P → Pr P N Q prime U} {dst : Fin (142081+2) ↪ Fin N} {leafRate : ℝ}
+      {Child : Type} {childInput : Child → CutoffNodeInput} {permits : Child → ℕ → ℕ → Prop},
+    RecordTreeFamily childInput body dst leafRate permits →
+    ∃ D A R : ℝ,
+    ∀ (input : Config → CutoffNodeInput) (blocks : Config → ℕ),
+      (∀ c, 49*((input c).w+1) ≤ 64*(input c).cutoff) →
+      (∀ c, (input c).root.Positive) → (∀ c, 142080^((input c).depth+1) ∣ (input c).root.rows) →
+      (∀ c, (input c).root.beforeH = blocks c*prime^(64*(input c).root.width)) →
+      let child c i j := scheduledChild prime (input c).node (idleDirectoryIndex (i,j))
+      (∀ c i j, (input c).cutoff < (child c i j).width →
+        ChildRecordAt childInput permits D leafRate (input c) (idleDirectoryIndex (i,j))) →
+      (∀ c, (input c).cutoff < (input c).node.width) →
+      ∃ (P : Type) (T : ℕ) (body : P → Pr P T Q prime U), ∃ code src dst, ∃ seed : Config → Stacks T prime,
+        LoadsPackedSeed (nodeSeedWords ∘ input) (CutoffNodeInput.cells ∘ input) seed ∧
+        ∀ c, let p := input c
+        PackedPieceHandoffWithReserve cleanupWeight (fun l r => ∑ j, cleanupWeight (l j) (r j)) p.cells
+          (packedChildOutput (p.w+1) p.cells) body code src dst (seed c)
+          (cutoffTreeBudget A R p.cutoff (p.depth-p.path.length) p.node) := by
+  obtain ⟨q,build⟩ := recursiveBandParentWithRecords (U := U) (Config := Config)
+  refine ⟨q,?_⟩
+  intro Q fits P N body dst leafRate Child childInput permits family
+  obtain ⟨D,stageLeaf,compile⟩ := build fits family
+  obtain ⟨bridge,linear,core,setup,chart,pack,stageBase,stageSwaps,init,fixed,base,swaps,leaf,run⟩ :=
+    compile D le_rfl
+  obtain ⟨L,bound⟩ := Finite.exists_le leaf
+  let R := max stageLeaf (max leafRate L)
+  obtain ⟨A,price⟩ := recursiveBandParentTreeBound linear core setup chart pack stageBase stageSwaps
+    init fixed base swaps bridge leaf leafRate D R ((le_max_left ..).trans (le_max_right ..))
+    (fun i => (bound i).trans ((le_max_right ..).trans (le_max_right ..)))
+  refine ⟨D,A,R,?_⟩
+  intro input blocks band root rows label child records active
+  obtain ⟨P,T,host,code,src,dst,seed,load,execute⟩ :=
+    run input blocks band root rows label records R (le_max_left ..)
+  refine ⟨P,T,host,code,src,dst,seed,load,?_⟩
+  intro c p x u S words fresh
+  obtain ⟨z,F,m,y,exec,bill,user,out,act⟩ := execute c x u S words fresh
+  refine ⟨z,F,m,y,exec,?_,user,out,act⟩
+  intro js nd
+  exact (bill js nd).trans (Nat.add_le_add_left (Nat.add_le_add_right (price p (active c)) _) _)
 
 end IntegerMultBounds.MathlibTM2.M6.BitNode
