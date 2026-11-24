@@ -1,0 +1,144 @@
+module
+
+public import IntegerMultBounds.MathlibTM2.M6.BitScheduledMoveSplit
+public import IntegerMultBounds.MathlibTM2.M6.BitHeaderBandBranch
+
+@[expose] public section
+namespace IntegerMultBounds.MathlibTM2.M6.BitNode
+open IntegerMultBounds.Machine IntegerMultBounds.Networks Stack Host Cover.Fallback M8.RevMachine
+open RecursiveInterchangeLayout
+open Shared50ModularControl (prime)
+
+/-- Test the child's band in the parent's units, using the actual scheduled rank. -/
+theorem scheduledChildBand_iff (p c : CutoffNodeInput) (i : Fin nodeChildren5.length)
+    (child : c.node = scheduledChild prime p.node i) (cut : c.cutoff = p.cutoff) :
+    49*(c.w+1) ≤ 64*c.cutoff ↔ 49*(nodeChildren5[i.val]*(p.w+1)) ≤ 4096*p.cutoff := by
+  have width := c.width
+  change c.node.width = _ at width
+  rw [child] at width
+  change nodeChildren5[i.val]*(p.node.width/64) = 64*(c.w+1) at width
+  rw [p.width,Nat.mul_div_cancel_left _ (by decide)] at width
+  rw [width,cut]
+  omega
+
+/-- One parent-width bound suffices for every scheduled rank. -/
+theorem scheduledChildBand (p c : CutoffNodeInput) (i : Fin nodeChildren5.length)
+    (child : c.node = scheduledChild prime p.node i) (cut : c.cutoff = p.cutoff)
+    (width : 49*(42*(p.w+1)) ≤ 4096*p.cutoff) : 49*(c.w+1) ≤ 64*c.cutoff :=
+  (scheduledChildBand_iff p c i child cut).2 ((Nat.mul_le_mul_left 49
+    (Nat.mul_le_mul_right _ (nodeChildren5_le i))).trans width)
+
+/-- Execute a scheduled MOVE through the common dispatcher when its child
+falls in the first band. The wide branch may be any program in the same table. -/
+theorem installedBandMove {U K : Type} {T : ℕ} (blocks : ℕ)
+    (registers : Fin 39 ↪ Fin T) (directory : Fin 6 → Fin T) (counters : Fin 9 ↪ Fin T)
+    (split : Fin (intervalSplitTapes+1) ↪ Fin T) (source temp buffer : Fin T) :
+    ∃ states : ℕ, ∀ {Q : ℕ}, states ≤ Q →
+    ∃ (N : ℕ) (P : Type) (D R : ℝ),
+    let caller := Fin.castAddEmb N (n := T)
+    let regs := registers.trans caller
+    let fields := caller ∘ directory
+    let count := counters.trans caller
+    let bank := split.trans caller
+    let payload := caller source
+    let tmp := caller temp
+    let buf := caller buffer
+    let r := (Fin.castLEEmb (by decide : 38 ≤ 39)).trans regs
+    let cut := regs 38
+    let Label := Option (P ⊕ K)
+    let Prog := Pr Label (T+N) Q prime U
+    (∀ j k, fields j ≠ r k) → (∀ k, count 2 ≠ regs k) → (∀ j, fields j ≠ count 2) →
+    (∀ j k, bank j ≠ regs k) → (∀ j, bank j ≠ count 2) →
+    (∀ j, bank j ≠ tmp) → (∀ j, bank j ≠ buf) → tmp ≠ buf →
+    (∀ k, tmp ≠ regs k ∧ buf ≠ regs k) → tmp ≠ count 2 → buf ≠ count 2 →
+    payload ≠ count 2 → (∀ k, payload ≠ regs k) →
+    [payload,tmp,count 0].Nodup → [payload,tmp,bank (Fin.succ 0)].Nodup →
+    (let q := 7+(CyclicRowCycle.states 142080+5)+4; q+q ≤ Q) →
+    ∃ code : Fin nodeChildren5.length → Prog, ∀ (wide : Prog) (workers : K → Prog), ∃ host : Label → Prog,
+    (∀ k, host (some (.inr k)) = workers k) ∧ ∀ (i : Fin nodeChildren5.length) (p c : CutoffNodeInput)
+      (child : c.node = scheduledChild prime p.node i),
+      p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
+      p.root.beforeH = blocks*prime^(64*p.root.width) → c.root = p.root → c.depth = p.depth →
+      c.path = p.path++[i] → c.cutoff = p.cutoff → c.cutoff < c.node.width →
+      49*(nodeChildren5[i.val]*(p.w+1)) ≤ 4096*p.cutoff →
+      ∀ x : Fin p.cells → ZMod 2, ∀ u (S : Stacks (T+N) prime),
+      RecordPayload payload (fun _ => blank) 0 x S →
+      (∀ j, S.L (bank j) = []) → (∀ j, S.R (bank j) = []) →
+      S.L tmp = [] → S.R tmp = [] → S.R buf = [] →
+      (∀ j, S.R (count j) = []) → (S.R (r 0)).length = p.w →
+      S.R (r 1) = binSyms (prime^(p.w+1)).size (prime^(p.w+1)) →
+      S.R (r 2) = (Routines.hdr p.node 4).map bitSymbol →
+      (∀ j : Fin 38, 3 ≤ j.val → S.R (r j) = []) →
+      (∀ j, j ≠ 3 → j ≠ 4 → S.R (fields j) = (Routines.hdr (role p.node 142080) j).map bitSymbol) →
+      S.R cut = binSyms c.root.width.size c.cutoff →
+      (∀ k j, bank k ≠ moveSeedHeaders r fields cut j) →
+      let record := packedDescriptor c.node.width (CopyChildLayout.spectators c.node)
+      let mass : volume prime record = p.cells := by
+        rw [← scheduledChildVolume p i, ← child]
+        simp only [record,volume,packedDescriptor,CopyChildLayout.spectators]
+        ring
+      (∀ j : Fin N, S.L (j.natAdd T) = [] ∧ S.R (j.natAdd T) = []) →
+      ∃ z F n, Exec host (code i) (mk u S) n (mk z F) ∧ z.user = u.user ∧
+        CleanupBound S F n (cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node i)+2000000000*p.cells+12+4*N+1) ∧
+        RecordPayload (bank (moveReturnPorts 0)) (fun _ => blank) 0
+          (Shared50RecursiveNodeRows.transpose (one_dvd record.rows) (fun j => x (j.cast mass))) F ∧
+        ∀ j : Fin N, F.L (j.natAdd T) = [] ∧ F.R (j.natAdd T) = [] := by
+  obtain ⟨q,build⟩ := installedHeaderRowDispatch (U := U) (K := K) (T := T) blocks
+  refine ⟨q,?_⟩
+  intro Q room
+  obtain ⟨N,P,D,R,install⟩ := build room
+  refine ⟨N,P,D,R,?_⟩
+  intro caller regs fields count bank payload tmp buf r cut Label Prog fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadCount payloadOff apart copyPorts capacity
+  let fan := (withHelperPort (intervalOwners 142080)).trans split
+  let localRegs := (Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers
+  let headers := moveSeedHeaders localRegs directory (registers 38)
+  let cmp := moveComparePorts.trans regs
+  obtain ⟨dst,away,table⟩ := install fan headers cmp
+  have disjoint j k : bank (moveReturnPorts j) ≠ childReturnFan dst k :=
+    (away _ (fun l => split.injective.ne (moveReturnPorts_disjoint j l).symm) _).symm
+  have prepare (i : Fin nodeChildren5.length) := scheduledMoveSplit (P := Label) (U := U) regs fields count bank payload tmp buf dst disjoint i
+    fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadCount payloadOff apart copyPorts capacity
+  choose prep merge execute using prepare
+  let work := (List.finRange N).map (Fin.natAddEmb T)
+  refine ⟨fun i => (((prep i).seq (.call none)).seq (merge i)).seq (clearWorkTapes work),?_⟩
+  intro wide workers
+  obtain ⟨host,labels,run⟩ := table wide workers
+  refine ⟨host,labels,?_⟩
+  intro i p c child positive rows label root depth path cutEq active width x u S data left free tl tr br empty clock radix middle fresh inherited cutoff off record mass vacant
+  let privateTape := Set.range (Fin.natAddEmb T (m := N))
+  have separate (j : Fin T) (k : Fin N) : caller j ≠ k.natAdd T := by
+    intro eq
+    have h := congrArg Fin.val eq
+    change j.val = T+k.val at h
+    omega
+  have h := (run D R le_rfl le_rfl).1 c ⟨root ▸ positive,by simpa only [depth,root] using rows,root ▸ label,active⟩ ((scheduledChildBand_iff p c i child cutEq).2 width)
+  have ports : moveSeedHeaders r fields cut = fun j => caller (headers j) := by
+    funext j
+    fin_cases j <;> rfl
+
+  obtain ⟨v,E,n,exec,user,bill,out⟩ := execute i host none p c child x u S data left free tl tr br empty clock radix middle fresh inherited cutoff off privateTape
+    (by rintro _ ⟨k,rfl⟩; exact ⟨fun j => separate _ _,(separate _ _).symm,fun j => (separate _ _).symm⟩)
+    (by rintro _ ⟨k,rfl⟩; exact vacant k) (cutoffTreeBudget D R c.cutoff (c.depth-c.path.length) c.node) (by rw [ports]; exact h)
+  have nd : work.Nodup := (List.nodup_finRange _).map (Fin.natAddEmb T).injective
+  obtain ⟨z,same,erase⟩ := clearWorkTapes_exec host work nd v E
+  let F := {E with L := fun j => if j ∈ work then [] else E.L j, R := fun j => if j ∈ work then [] else E.R j}
+  have clean j (hj : j ∈ work) : F.L j = [] ∧ F.R j = [] := by simp [F,hj]
+  have total := cleanupBound_clearBank work nd bill (Nat.le_refl (tapeCharge cleanupWeight work E+1))
+    (F := F) clean (fun j => by by_cases h : j ∈ work <;> simp [F,h])
+  have stock : tapeCharge cleanupWeight work S = 4*N := by
+    have eq := List.map_congr_left (l := work) (f := fun j => cleanupWeight (S.L j) (S.R j)) (g := fun _ => 4)
+      (by intro j hj; obtain ⟨k,_,rfl⟩ := List.mem_map.mp hj; simp [cleanupWeight,(vacant k).1,(vacant k).2])
+    unfold tapeCharge
+    rw [eq,List.map_const',List.sum_replicate_nat]
+    simp [work,Nat.mul_comm]
+  rw [stock] at total
+  simp only [cutEq,depth,path,List.length_append,List.length_cons,List.length_nil,Nat.zero_add,child] at total
+  have kept : bank (moveReturnPorts 0) ∉ work := by
+    intro mem
+    obtain ⟨k,_,eq⟩ := List.mem_map.mp mem
+    exact separate _ _ eq.symm
+  refine ⟨z,F,_,exec.seq erase,same.trans user,total,?_,fun j => clean _ (List.mem_map_of_mem (List.mem_finRange j))⟩
+  intro j
+  simpa only [F,ite_eq_right kept] using out j
+
+end IntegerMultBounds.MathlibTM2.M6.BitNode
