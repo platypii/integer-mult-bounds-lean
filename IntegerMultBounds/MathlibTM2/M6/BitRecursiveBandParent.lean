@@ -10,6 +10,102 @@ open Shared50ModularControl (prime)
 
 noncomputable local instance : M8.Machine.Net := BinaryRadixEqualShared.supplierNet
 
+/-- After six scheduled calls from the first recursive band, an aligned
+descendant is in the band already served by the cutoff machine. -/
+theorem recursiveBandDescendant (p c : CutoffNodeInput)
+    (band : 49*(p.w+1) ≤ 64*p.cutoff) (path : List (Fin nodeChildren5.length))
+    (length : path.length = 6) (node : c.node = path.foldl (scheduledChild prime) p.node)
+    (cutoff : c.cutoff = p.cutoff) : 7*(c.w+1) ≤ c.cutoff := by
+  have shrink := scheduledPath_width_le prime p.node path
+  rw [length,← node,c.width,p.width] at shrink
+  rw [cutoff]
+  omega
+
+/-- Eleven levels suffice to evaluate the entire first recursive band budget. -/
+theorem recursiveBandBudget (p : CutoffNodeInput) (band : 49*(p.w+1) ≤ 64*p.cutoff)
+    (D rate : ℝ) (fuel : ℕ) :
+    cutoffTreeBudget D rate p.cutoff fuel p.node =
+      cutoffTreeBudget D rate p.cutoff (min fuel 11) p.node := by
+  apply cutoffTreeBudget_prune
+  intro path length
+  apply Nat.le_of_not_gt
+  intro active
+  have short := scheduledPath_length_lt prime p.node 11 p.cutoff (by rw [p.width]; omega) path active
+  omega
+
+/-- Local stage work at a fixed atom width and stage volume. -/
+noncomputable def recursiveBandStageWork (r k : ℕ) (chart : ℝ) (setup : ℕ)
+    (base swaps : StageRun → ℕ) (pack : ℝ) (w V : ℕ) : ℕ :=
+  r*V+k*LeafCore.coreCost V w+⌈pack*((V : ℝ)*(w : ℝ)^M8.Machine.BudgetBound.tau)⌉₊+
+    setup*V+(stageRuns.map (fun j => (base j+swaps j*swapVolumeRate (w-1))*V)).sum+
+    ⌈chart*V*(w : ℝ)^M8.Machine.BudgetBound.tau⌉₊+(142081*(12*V+14)+1)
+
+/-- The execution price contains exactly one recursive budget per stage directory entry. -/
+theorem packedBandPrice_eq (n : Fin 9) (D R : ℝ) (r k : ℕ) (chart : ℝ) (setup : ℕ)
+    (base swaps : StageRun → ℕ) (pack : ℝ) (p : CutoffNodeInput) :
+    let price := fun i : ℕ => if h : i < nodeChildren5.length then
+      cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node ⟨i,h⟩) else 0
+    packedBandPrice n D R r k chart setup base swaps pack p =
+      recursiveBandStageWork r k chart setup base swaps pack (p.w+1) p.cells+
+      ((List.range' (stageChildStart n) (stageRuns.flatMap (fun _ => Geometry.Moves.localPaid)).length).map price).sum := by
+  intro price
+  simp only [packedBandPrice,bandStagePrice,recursiveBandStageWork,p.stageCells,Nat.add_sub_cancel]
+  ac_rfl
+
+/-- All local stage costs have one coefficient independent of width and volume. -/
+theorem recursiveBandStageWork_bound (r k : ℕ) (chart : ℝ) (setup : ℕ)
+    (base swaps : StageRun → ℕ) (pack : ℝ) :
+    ∃ C : ℝ, ∀ w V : ℕ, 0 < w → 0 < V →
+      (recursiveBandStageWork r k chart setup base swaps pack w V : ℝ) ≤
+        C*((V : ℝ)*(w : ℝ)^M8.Machine.BudgetBound.tau) := by
+  choose coeff run using fun j => borrowedWorkerCost (base j) (swaps j) 0 0
+  refine ⟨r+k*|LeafCore.C|+|pack|+setup+(stageRuns.map coeff).sum+|chart|+142081*26+3,?_⟩
+  intro w V hw hv
+  obtain ⟨w,rfl⟩ := Nat.exists_eq_succ_of_ne_zero hw.ne'
+  let scale := (V : ℝ)*((w+1 : ℕ) : ℝ)^M8.Machine.BudgetBound.tau
+  have vol : (V : ℝ) ≤ scale := le_mul_of_one_le_right (Nat.cast_nonneg _)
+    (Real.one_le_rpow (by exact_mod_cast Nat.le_add_left 1 w) M8.Machine.BudgetBound.exponent_range.1.le)
+  have unit : 1 ≤ scale := (show (1 : ℝ) ≤ V by exact_mod_cast hv).trans vol
+  have ceil (a : ℝ) : (⌈a*scale⌉₊ : ℝ) ≤ |a| *scale+1 := by
+    apply (Nat.cast_le.mpr (Nat.ceil_mono (mul_le_mul_of_nonneg_right (le_abs_self a) (zero_le_one.trans unit)))).trans
+    exact (Nat.ceil_lt_add_one (mul_nonneg (abs_nonneg _) (zero_le_one.trans unit))).le
+  have core := RevBudget.coreCost_le V (w+1) (L := ((w+1 : ℕ) : ℝ)^M8.Machine.BudgetBound.tau)
+    (by rw [max_eq_right (by omega : 1 ≤ w+1)])
+  have cost : (LeafCore.coreCost V (w+1) : ℝ) ≤ |LeafCore.C| *scale := by
+    simpa only [scale,mul_assoc] using core
+  have runs (js : List StageRun) :
+      ((js.map (fun j => (base j+swaps j*swapVolumeRate w)*V)).sum : ℝ) ≤ (js.map coeff).sum*scale := by
+    induction js with
+    | nil => simp
+    | cons j js ih =>
+      simp only [List.map_cons,List.sum_cons,Nat.cast_add]
+      rw [add_mul (coeff j)]
+      exact add_le_add (by simpa only [Nat.zero_mul,Nat.add_zero] using run j w V hv) ih
+  unfold recursiveBandStageWork
+  rw [mul_assoc chart]
+  simp only [Nat.succ_eq_add_one,Nat.add_sub_cancel,Nat.cast_add,Nat.cast_mul,Nat.cast_ofNat,Nat.cast_one]
+  have cp := ceil pack
+  have cc := ceil chart
+  dsimp only [scale] at cp cc
+  simp only [Nat.cast_add,Nat.cast_one] at cp cc
+  dsimp only [scale] at *
+  simp only [Nat.cast_add,Nat.cast_one] at *
+  linarith only [mul_le_mul_of_nonneg_left vol (Nat.cast_nonneg r : (0:ℝ) ≤ r),
+    mul_le_mul_of_nonneg_left cost (Nat.cast_nonneg k : (0:ℝ) ≤ k),
+    mul_le_mul_of_nonneg_left vol (Nat.cast_nonneg setup : (0:ℝ) ≤ setup),cp,cc,runs stageRuns,vol,unit]
+
+/-- The nine stage-local bills, remainder wrappers and bridges fit a single
+parent-local coefficient. Recursive child prices are accounted for separately. -/
+theorem recursiveBandParentLocalBound (linear core setup : Fin 9 → ℕ) (chart pack : Fin 9 → ℝ)
+    (stageBase stageSwaps : Fin 9 → StageRun → ℕ) (init fixed base swaps : Fin 9 → ℕ) (bridge : ℕ) :
+    let work := fun i => recursiveBandStageWork (linear i) (core i) (chart i) (setup i)
+      (stageBase i) (stageSwaps i) (pack i)
+    ∃ C : ℝ, ∀ p : CutoffNodeInput, (compiledParentLocal p work init fixed base swaps bridge : ℝ) ≤
+      C*((volume prime p.node : ℝ)*(p.node.width : ℝ)^M8.Machine.BudgetBound.tau) :=
+  compiledParentLocal_bound _ init fixed base swaps bridge
+    (fun i => recursiveBandStageWork_bound (linear i) (core i) (chart i) (setup i)
+      (stageBase i) (stageSwaps i) (pack i))
+
 /-- The nine packed stages and their bridges compose with the nine remainder windows.
 Each stage retains its own chart costs and the shared rate for recursive children. -/
 theorem recursiveBandParent {U Config : Type} :
