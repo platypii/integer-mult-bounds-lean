@@ -119,7 +119,7 @@ theorem installedCopyInterval {U K : Type} {T : ℕ} (blocks : ℕ)
   refine ⟨dst,host,labels,closure,?_⟩
   intro H worker ports owner share table stage phase j life src
   let i := copyChildPosition (stage,phase,j)
-  obtain ⟨program,setup,swaps,rate,compile⟩ := copyPayloadBank worker (code i) (place payload) swapCapacity
+  obtain ⟨program,setup,swaps,rate,compile⟩ := intervalPayloadBank worker (code i) (place payload) swapCapacity 0 7 (by decide) (by decide)
   obtain ⟨L,embed,fan,a,b,shared,privateBank,privateA,privateB,seeds,wrap⟩ := basis j src
   refine ⟨A j,B' j,L,embed,fan,a,b,shared,privateBank,privateA,privateB,seeds,?_⟩
   have fits : need j ≤ Q := (Finset.le_sup (f := need) (Finset.mem_univ j)).trans allFit
@@ -160,7 +160,7 @@ theorem installedCopyInterval {U K : Type} {T : ℕ} (blocks : ℕ)
     · intro j
       obtain ⟨l,r⟩ := same _ (separate payload j)
       exact ⟨l.symm.trans (h.2.2.2 j).1,r.symm.trans (h.2.2.2 j).2⟩
-  have execute := compile p stage phase j op atIndex record dest q price valid
+  have execute := compile p op (copyPackedWidth p stage phase j op atIndex) record dest q price valid
     (fun same => transfer (fun k h => ⟨(same k h).1.symm,(same k h).2.symm⟩))
   have runInterval := execute (by
     intro x u S data h

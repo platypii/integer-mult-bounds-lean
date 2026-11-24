@@ -10,38 +10,47 @@ open Shared50ModularControl (prime)
 
 local notation "N" => rowSwapBlock.tapes+35
 
-/-- The recursive COPY child shares exactly record tape 24 with the field
-permutations. Its caller's descriptor, destination, and swap scratch survive
-the call even when the child uses its whole private bank. -/
-theorem copyPayloadBank [M8.Machine.Net] {P U : Type} {T Q : ℕ}
+def PackedIntervalRun [M8.Machine.Net] {P U : Type} {T Q : ℕ}
     (body : P → Pr P T Q prime U) (worker : Pr P T Q prime U) (slot : Fin T)
-    (capacity : rowSwapBlock.states ≤ Q) :
+    (code : Pr P (N+T) Q prime U) (setup swaps rate lo hi : ℕ) (ordered : lo ≤ hi) (fits : hi ≤ 8)
+    (p : CutoffNodeInput) {eligible} (op : BandMoveAt p eligible) : Prop :=
     let ports := Fin.castAddEmb T (n := N)
     let source := (scheduledRecordPorts (Function.Embedding.refl (Fin N))) 24
     let place := Record.payloadBank source slot
     let host := fun j => embProg place id (body j)
-    ∃ (code : Pr P (N+T) Q prime U) (setup swaps rate : ℕ), ∀ (p : CutoffNodeInput) stage phase j {eligible : Fin nodeChildren5.length → Prop} (op : BandMoveAt p eligible),
-      op.index = copyChildPosition (stage,phase,j) →
-      let W := p.stageWidth
-      let M := prime^(p.w+1)
-      let lane := phaseIntervalChild 0 7 (p.w+1) W
-      let size := phaseIntervalChild_volume (by decide : 0 ≤ 7) (by decide : 7 ≤ 8) (p.w+1) W
-      let ready := fun record dest q => RecordReady (b := prime) (w := p.w) (W := W) (d := 16)
-        (scheduledRecordPorts ports) M.size W.size record SparseRoleCircuit.encode (fun _ => blank) dest 0 q
-      let clean := fun S : Stacks (N+T) prime => ∀ k : Fin N, 35 ≤ k.val → S.L (ports k) = [] ∧ S.R (ports k) = []
-      ∀ (record : List (Fin (prime+4))) (dest : ℤ → Fin 4) (q : ℤ) (price : ℕ) (valid : Stacks T prime → Prop),
-      (∀ {S F}, (∀ k, k ≠ slot → F.L k = S.L k ∧ F.R k = S.R k) → valid S → valid F) →
-      (∀ (x : Fin p.cells → ZMod 2) (u : HS T Q prime U) (S : Stacks T prime), RecordPayload slot (fun _ => blank) 0 x S → valid S →
-        ∃ z F n, Exec body worker (mk u S) n (mk z F) ∧ z.user = u.user ∧ CleanupBound S F n (price+3*cleanupWeight (S.L slot) (S.R slot)) ∧
-          RecordPayload slot (fun _ => blank) 0 (op.apply x) F ∧ valid F) →
-      ∀ (input : Fin (volume prime lane) → ZMod 2) (u : HS (N+T) Q prime U) (S : Stacks (N+T) prime),
-      ready record dest q (fun i => input (i.cast size.symm)) S → clean S → valid (embStk place S) →
-      ∃ z F n, Exec host code (mk u S) n (mk z F) ∧ z.user = u.user ∧
-        CleanupBound S F n (price+3*cleanupWeight (S.L ((scheduledRecordPorts ports) 24)) (S.R ((scheduledRecordPorts ports) 24))+
-          rate*(1+(setup+swaps*swapVolumeRate p.w)*p.cells)) ∧
-        ready record dest q (fun i => Shared50RecursiveNodeRows.transpose (one_dvd lane.rows) input (i.cast size.symm)) F ∧
-        clean F ∧ valid (embStk place F) := by
-  intro ports source place host
+    let W := p.stageWidth
+    let M := prime^(p.w+1)
+    let lane := phaseIntervalChild lo hi (p.w+1) W
+    let size := phaseIntervalChild_volume ordered fits (p.w+1) W
+    let ready := fun record dest q => RecordReady (b := prime) (w := p.w) (W := W) (d := 16)
+      (scheduledRecordPorts ports) M.size W.size record SparseRoleCircuit.encode (fun _ => blank) dest 0 q
+    let clean := fun S : Stacks (N+T) prime => ∀ k : Fin N, 35 ≤ k.val → S.L (ports k) = [] ∧ S.R (ports k) = []
+    ∀ (record : List (Fin (prime+4))) (dest : ℤ → Fin 4) (q : ℤ) (price : ℕ) (valid : Stacks T prime → Prop),
+    (∀ {S F}, (∀ k, k ≠ slot → F.L k = S.L k ∧ F.R k = S.R k) → valid S → valid F) →
+    (∀ (x : Fin p.cells → ZMod 2) (u : HS T Q prime U) (S : Stacks T prime), RecordPayload slot (fun _ => blank) 0 x S → valid S →
+      ∃ z F n, Exec body worker (mk u S) n (mk z F) ∧ z.user = u.user ∧ CleanupBound S F n (price+3*cleanupWeight (S.L slot) (S.R slot)) ∧
+        RecordPayload slot (fun _ => blank) 0 (op.apply x) F ∧ valid F) →
+    ∀ (input : Fin (volume prime lane) → ZMod 2) (u : HS (N+T) Q prime U) (S : Stacks (N+T) prime),
+    ready record dest q (fun i => input (i.cast size.symm)) S → clean S → valid (embStk place S) →
+    ∃ z F n, Exec host code (mk u S) n (mk z F) ∧ z.user = u.user ∧
+      CleanupBound S F n (price+3*cleanupWeight (S.L ((scheduledRecordPorts ports) 24)) (S.R ((scheduledRecordPorts ports) 24))+
+        rate*(1+(setup+swaps*swapVolumeRate p.w)*p.cells)) ∧
+      ready record dest q (fun i => Shared50RecursiveNodeRows.transpose (one_dvd lane.rows) input (i.cast size.symm)) F ∧
+      clean F ∧ valid (embStk place F)
+
+/-- The recursive interval child shares exactly record tape 24 with the field
+permutations. Its caller's descriptor, destination, and swap scratch survive
+the call even when the child uses its whole private bank. -/
+theorem intervalPayloadBank [M8.Machine.Net] {P U : Type} {T Q : ℕ}
+    (body : P → Pr P T Q prime U) (worker : Pr P T Q prime U) (slot : Fin T)
+    (capacity : rowSwapBlock.states ≤ Q) (lo hi : ℕ) (ordered : lo ≤ hi) (fits : hi ≤ 8) :
+    ∃ (code : Pr P (N+T) Q prime U) (setup swaps rate : ℕ), ∀ (p : CutoffNodeInput) {eligible} (op : BandMoveAt p eligible),
+      op.record.width = (phaseIntervalChild lo hi (p.w+1) p.stageWidth).width →
+      PackedIntervalRun body worker slot code setup swaps rate lo hi ordered fits p op := by
+  let ports := Fin.castAddEmb T (n := N)
+  let source := (scheduledRecordPorts (Function.Embedding.refl (Fin N))) 24
+  let place := Record.payloadBank source slot
+  let host := fun j => embProg place id (body j)
   have shared : place slot = ports source := Record.payloadBank_shared ..
   have recordPort : (scheduledRecordPorts ports) 24 = ports source := rfl
   have apart (k : Fin T) (i : Fin N) : k.natAdd N ≠ ports i := by
@@ -50,11 +59,13 @@ theorem copyPayloadBank [M8.Machine.Net] {P U : Type} {T Q : ℕ}
     change N+k.val = i.val at h
     omega
   have priv k (h : k ≠ slot) : place k = k.natAdd N := Record.payloadBank_private _ _ _ h
-  obtain ⟨code,setup,swaps,rate,pack⟩ := scheduledCopyPack host (embProg place id worker) ports capacity
+  obtain ⟨code,setup,swaps,rate,pack⟩ := scheduledIntervalPack host (embProg place id worker) ports capacity lo hi ordered fits
   refine ⟨code,setup,swaps,rate,?_⟩
-  intro p stage phase j eligible op position W M lane size ready clean record dest q price valid transfer child
+  intro p eligible op width
+  unfold PackedIntervalRun
+  intro _ _ _ _ W M lane size ready clean record dest q price valid transfer child
   intro input start initial words clear available
-  refine pack p stage phase j op position record dest q price (fun S => valid (embStk place S)) ?_ ?_ input start initial words clear available
+  refine pack p op width record dest q price (fun S => valid (embStk place S)) ?_ ?_ input start initial words clear available
   · intro S F frame
     apply transfer
     intro k ne
