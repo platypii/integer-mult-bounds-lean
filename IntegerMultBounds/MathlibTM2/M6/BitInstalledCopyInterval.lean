@@ -55,6 +55,7 @@ theorem installedCopyFanout {U K : Type} {T : ℕ} (blocks : ℕ)
     ∃ (A B' : List (FlatCoordinateSchedule.Op 16)) (L : ℕ) (embed : Fin (B+H) ↪ Fin L)
       (fan : Fin (142081+2) ↪ Fin L) (a : Fin (FlatCoordinateCleanSchedule.tapeCount A) ↪ Fin L)
       (b : Fin (FlatCoordinateCleanSchedule.tapeCount B') ↪ Fin L),
+    (∀ k, k ≠ (scheduledRecordPorts ports) 24 → ∀ i, fan i ≠ embed k) ∧
     CopyBasisSeedLayout embed A B' a b ∧ (
     let ext := Fin.castAddEmb 2 (n := L)
     let full := fan.trans ext
@@ -121,7 +122,7 @@ theorem installedCopyFanout {U K : Type} {T : ℕ} (blocks : ℕ)
   let ix : I := (stage,phase,j)
   have fits : need ix ≤ Q := (Finset.le_sup (f := need) (Finset.mem_univ ix)).trans allFit
   obtain ⟨left,right⟩ := max_le_iff.mp fits
-  refine ⟨A,B',L,embed,fan,a,b,seeds,?_⟩
+  refine ⟨A,B',L,embed,fan,a,b,privateBank,seeds,?_⟩
   intro ext full helper
   obtain ⟨convert,setup,swaps,rate,basisRate,run⟩ := wrap
   let window := (embProg fan Empty.elim (foreign (liftQ (load ix) left))).seq
