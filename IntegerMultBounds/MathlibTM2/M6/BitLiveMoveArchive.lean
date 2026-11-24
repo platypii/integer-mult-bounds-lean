@@ -95,17 +95,15 @@ theorem liveMoveArchive {P U : Type} {T Q N : ℕ} (body : P → Pr P T Q prime 
 
 open Certificates.PR589 Certificates.PR589.Nine
 
-/-- Selected MOVE calls on the phase's cutoff-only record. The temporary
-register is supplied by the caller and restored by the frame guarantee. -/
-theorem selectedLiveBandMoves {U : Type} (stage : Fin 9) (run : StageRun) (afterCopy : Bool) :
+/-- Execution from a cutoff word, with the spectator count constructed on the host. -/
+abbrev LiveBandWorkers (U J : Type) (childIndex : J → Fin nodeChildren5.length) : Prop :=
     let _ := BinaryRadixEqualShared.supplierNet
-    let J := Fin (selectedPhaseSchedule afterCopy).1.length
     ∃ states : ℕ, ∀ {Q : ℕ}, states ≤ Q → ∃ minimum leafRate : ℝ, ∀ D, minimum ≤ D →
       ∃ N : ℕ, ∀ {H : ℕ} (port : J → Fin (N+35) ↪ Fin H) (tmp : Fin H),
       (∀ j i, port j i ≠ tmp) →
       ∃ (P : J → Type) (tables : ∀ j, P j → Pr (P j) H Q prime U) (codes : ∀ j, Pr (P j) H Q prime U) (rate : ℕ),
       ∀ (p : CutoffNodeInput) (blocks : ℕ) (j : J),
-        let i := phaseChildPositions.choose (stage,run,selectedPhaseIndex afterCopy j)
+        let i := childIndex j
         let ports := port j
         let table := tables j
         let code := codes j
@@ -127,10 +125,15 @@ theorem selectedLiveBandMoves {U : Type} (stage : Fin 9) (run : StageRun) (after
               CleanupBound S F t (price+rate*p.cells) ∧
               z.user = u.user ∧ stored y F ∧ clean F ∧
               (∀ j, (∀ k, ports k ≠ j) → F.L j = S.L j ∧ F.R j = S.R j) ∧
-              ∀ h, y (position h) = Shared50RecursiveNodeRows.transpose (one_dvd child.rows) (word ∘ position) h := by
-  intro inst J
+              ∀ h, y (position h) = Shared50RecursiveNodeRows.transpose (one_dvd child.rows) (word ∘ position) h
+
+private theorem liveBandWorkers {U J : Type} (childIndex : J → Fin nodeChildren5.length)
+    (fits : ∀ j, nodeChildren5[(childIndex j).val] ≤ 8)
+    (workers : PackedBandWorkers U J childIndex) : LiveBandWorkers U J childIndex := by
+  unfold LiveBandWorkers
+  intro inst
   classical
-  obtain ⟨states,compile⟩ := selectedBandMoves (U := U) stage run afterCopy
+  obtain ⟨states,compile⟩ := workers
   refine ⟨states,?_⟩
   intro Q enough
   obtain ⟨minimum,leaf,build⟩ := compile enough
@@ -140,8 +143,7 @@ theorem selectedLiveBandMoves {U : Type} (stage : Fin 9) (run : StageRun) (after
   refine ⟨N,?_⟩
   intro H port tmp apart
   obtain ⟨P,tables,codes,rate,call⟩ := place port
-  let rank (j : J) := nodeChildren5[(phaseChildPositions.choose (stage,run,selectedPhaseIndex afterCopy j)).val]
-  have fits (j : J) : rank j ≤ 8 := (phaseChildRank_le stage run (selectedPhaseIndex afterCopy j)).trans (by decide)
+  let rank (j : J) := nodeChildren5[(childIndex j).val]
   choose wrapped dispatch using fun j => liveMoveArchive (tables j) (codes j) (port j) tmp (apart j) (rank j) (fits j)
   refine ⟨P,tables,wrapped,rate+30100,?_⟩
   intro p blocks j i ports table code child V archive root rows label band
@@ -174,5 +176,16 @@ theorem selectedLiveBandMoves {U : Type} (stage : Fin 9) (run : StageRun) (after
             action,frame,fresh⟩)
   refine ⟨z,F,t,y,exec,?_,user,out,fresh,frame,action⟩
   simpa only [V,p.stageCells,Nat.add_mul,Nat.add_assoc] using paid
+
+theorem selectedLiveBandMoves {U : Type} (stage : Fin 9) (run : StageRun) (afterCopy : Bool) :
+    LiveBandWorkers U (Fin (selectedPhaseSchedule afterCopy).1.length)
+      (fun j => phaseChildPositions.choose (stage,run,selectedPhaseIndex afterCopy j)) :=
+  liveBandWorkers _ (fun j => (phaseChildRank_le stage run (selectedPhaseIndex afterCopy j)).trans (by decide))
+    (selectedBandMoves stage run afterCopy)
+
+theorem selectedLiveBandCopies {U : Type} (stage : Fin 9) (run : StageRun) :
+    LiveBandWorkers U (Fin Copy.lifecycles.length) (fun j => copyChildPosition (stage,run,j)) :=
+  liveBandWorkers _ (fun j => (copyChildPosition_rank stage run.1 run.2 j).le.trans (by decide))
+    (selectedBandCopies stage run)
 
 end IntegerMultBounds.MathlibTM2.M6.BitNode

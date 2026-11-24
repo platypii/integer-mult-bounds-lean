@@ -30,16 +30,14 @@ private theorem suffixClean {T : ℕ} (fits : rowSwapBlock.tapes+35 ≤ T) (S : 
     have h : rowSwapBlock.tapes+35 ≤ j.val := by simpa [phaseMoveSuffix] using hj
     exact free j (by omega)
 
-/-- Install each selected MOVE as a callable procedure on the phase routing
-bank. Its scratch suffix is blank at entry and is restored on return. -/
-theorem selectedScheduledBandMoves {U : Type} (stage : Fin 9) (run : StageRun) (afterCopy : Bool) :
+/-- A callable child on the shared routing bank with its scratch suffix restored. -/
+abbrev ScheduledBandWorkers (U J : Type) (childIndex : J → Fin nodeChildren5.length) : Prop :=
     let _ := BinaryRadixEqualShared.supplierNet
-    let J := Fin (selectedPhaseSchedule afterCopy).1.length
     ∃ states : ℕ, ∀ {Q : ℕ}, states ≤ Q → ∃ minimum leafRate : ℝ, ∀ D, minimum ≤ D →
       ∃ (T : ℕ) (fits : rowSwapBlock.tapes+35 ≤ T) (P : J → Type)
         (tables : ∀ j, Option (P j) → Pr (Option (P j)) T Q prime U) (rate : ℕ),
       ∀ (p : CutoffNodeInput) (blocks : ℕ) (j : J),
-        let i := phaseChildPositions.choose (stage,run,selectedPhaseIndex afterCopy j)
+        let i := childIndex j
         let child := scheduledChild prime p.node i
         let V := (prime^(p.w+1))^16*p.stageWidth
         p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
@@ -49,10 +47,14 @@ theorem selectedScheduledBandMoves {U : Type} (stage : Fin 9) (run : StageRun) (
           ScheduledChildExec p.node child p.w p.stageWidth (Fin.castLEEmb fits)
             (binSyms p.root.width.size p.cutoff) position (tables j) none
             (cutoffTreeBudget D leafRate p.cutoff (p.depth-(p.path.length+1)) child+rate*p.cells)
-            true (phaseMoveSuffix T) := by
-  intro inst J
+            true (phaseMoveSuffix T)
+
+private theorem scheduleBandWorkers {U J : Type} (childIndex : J → Fin nodeChildren5.length)
+    (workers : LiveBandWorkers U J childIndex) : ScheduledBandWorkers U J childIndex := by
+  unfold ScheduledBandWorkers
+  intro inst
   classical
-  obtain ⟨states,compile⟩ := selectedLiveBandMoves (U := U) stage run afterCopy
+  obtain ⟨states,compile⟩ := workers
   refine ⟨states,?_⟩
   intro Q enough
   obtain ⟨minimum,leaf,build⟩ := compile enough
@@ -97,19 +99,26 @@ theorem selectedScheduledBandMoves {U : Type} (stage : Fin 9) (run : StageRun) (
   exact ⟨(final k hk).1.trans (blanks k hk).1.symm,(final k hk).2.trans (blanks k hk).2.symm⟩
 
 
+theorem selectedScheduledBandMoves {U : Type} (stage : Fin 9) (run : StageRun) (afterCopy : Bool) :
+    ScheduledBandWorkers U (Fin (selectedPhaseSchedule afterCopy).1.length)
+      (fun j => phaseChildPositions.choose (stage,run,selectedPhaseIndex afterCopy j)) :=
+  scheduleBandWorkers _ (selectedLiveBandMoves stage run afterCopy)
+
+theorem selectedScheduledBandCopies {U : Type} (stage : Fin 9) (run : StageRun) :
+    ScheduledBandWorkers U (Fin Copy.lifecycles.length) (fun j => copyChildPosition (stage,run,j)) :=
+  scheduleBandWorkers _ (selectedLiveBandCopies stage run)
+
 noncomputable def selectedMoveEdge (afterCopy : Bool) (j : Fin (selectedPhaseSchedule afterCopy).1.length) : ℕ × ℕ :=
   (Geometry.Moves.phaseEdges.filter positiveMove)[(selectedPhaseIndex afterCopy j).val]'(selectedPhaseIndex afterCopy j).isLt
 
-def RoutedPhaseMove [M8.Machine.Net] {U P : Type} {T Q : ℕ}
-    (stage : Fin 9) (run : StageRun) (afterCopy : Bool)
-    (j : Fin (selectedPhaseSchedule afterCopy).1.length) (fits : rowSwapBlock.tapes+35 ≤ T)
+def RoutedBandChild [M8.Machine.Net] {U P : Type} {T Q : ℕ}
+    (i : Fin nodeChildren5.length) (edge : ℕ × ℕ) (fits : rowSwapBlock.tapes+35 ≤ T)
     (body : P → Pr P T Q prime U) (entry : P) (D leafRate : ℝ) (rate base swaps : ℕ)
     (p : CutoffNodeInput) (blocks : ℕ) : Prop :=
-  let i := phaseChildPositions.choose (stage,run,selectedPhaseIndex afterCopy j)
   let child := scheduledChild prime p.node i
   let V := (prime^(p.w+1))^16*p.stageWidth
-  let a := Geometry.Dimensions.value (selectedMoveEdge afterCopy j).1
-  let b := Geometry.Dimensions.value (selectedMoveEdge afterCopy j).2
+  let a := Geometry.Dimensions.value edge.1
+  let b := Geometry.Dimensions.value edge.2
   let lane := phaseIntervalChild (min a b) (max a b) (p.w+1) p.stageWidth 8
   p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
   p.root.beforeH = blocks*prime^(64*p.root.width) → 49*(p.w+1) ≤ 64*p.cutoff →
@@ -120,20 +129,30 @@ def RoutedPhaseMove [M8.Machine.Net] {U P : Type} {T Q : ℕ}
       (cutoffTreeBudget D leafRate p.cutoff (p.depth-(p.path.length+1)) child+rate*p.cells+
         4+(base+swaps*swapVolumeRate p.w)*V) true (phaseMoveSuffix T)
 
-/-- Each selected MOVE returns its transposition at the caller's inherited
-addresses, with both field permutations included in its recursive bill. -/
-theorem selectedRoutedBandMoves {U : Type} (stage : Fin 9) (run : StageRun) (afterCopy : Bool) :
+abbrev RoutedPhaseMove [M8.Machine.Net] {U P : Type} {T Q : ℕ}
+    (stage : Fin 9) (run : StageRun) (afterCopy : Bool)
+    (j : Fin (selectedPhaseSchedule afterCopy).1.length) (fits : rowSwapBlock.tapes+35 ≤ T)
+    (body : P → Pr P T Q prime U) (entry : P) (D leafRate : ℝ) (rate base swaps : ℕ)
+    (p : CutoffNodeInput) (blocks : ℕ) : Prop :=
+  RoutedBandChild (phaseChildPositions.choose (stage,run,selectedPhaseIndex afterCopy j)) (selectedMoveEdge afterCopy j) fits body entry D leafRate rate base swaps p blocks
+
+abbrev RoutedBandWorkers (U J : Type) (childIndex : J → Fin nodeChildren5.length) (edge : J → ℕ × ℕ) : Prop :=
     let _ := BinaryRadixEqualShared.supplierNet
-    let J := Fin (selectedPhaseSchedule afterCopy).1.length
     ∃ states : ℕ, ∀ {Q : ℕ}, states ≤ Q → ∃ minimum leafRate : ℝ, ∀ D, minimum ≤ D →
       ∃ (T : ℕ) (fits : rowSwapBlock.tapes+35 ≤ T) (P : J → Type)
         (tables : ∀ j, Option (P j) → Pr (Option (P j)) T Q prime U) (rate : ℕ) (base swaps : J → ℕ),
       ∀ (p : CutoffNodeInput) (blocks : ℕ) (j : J),
-        RoutedPhaseMove stage run afterCopy j fits (tables j) none D leafRate rate (base j) (swaps j) p blocks := by
-  intro inst J
+        RoutedBandChild (childIndex j) (edge j) fits (tables j) none D leafRate rate (base j) (swaps j) p blocks
+
+private theorem routeBandWorkers {U J : Type} (childIndex : J → Fin nodeChildren5.length) (edge : J → ℕ × ℕ)
+    (checked : ∀ j, Geometry.Moves.CheckedPair (edge j))
+    (rank : ∀ j, nodeChildren5[(childIndex j).val] = Geometry.moveRank (edge j).1 (edge j).2)
+    (positive : ∀ j, 0 < Geometry.moveRank (edge j).1 (edge j).2)
+    (workers : ScheduledBandWorkers U J childIndex) : RoutedBandWorkers U J childIndex edge := by
+  unfold RoutedBandWorkers
+  intro inst
   classical
-  let edge := selectedMoveEdge afterCopy
-  obtain ⟨states,compile⟩ := selectedScheduledBandMoves (U := U) stage run afterCopy
+  obtain ⟨states,compile⟩ := workers
   refine ⟨max states rowSwapBlock.states,?_⟩
   intro Q enough
   have capacity := (le_max_right states rowSwapBlock.states).trans enough
@@ -154,16 +173,16 @@ theorem selectedRoutedBandMoves {U : Type} (stage : Fin 9) (run : StageRun) (aft
     have h : rowSwapBlock.tapes+35 ≤ k.val := by simpa [phaseMoveSuffix] using hk
     intro eq
     exact (Nat.not_lt_of_ge h) (show k.val < _ from eq ▸ i.isLt)
-  have member (j : J) := List.mem_filter.mp (List.getElem_mem (l := Geometry.Moves.phaseEdges.filter positiveMove) (selectedPhaseIndex afterCopy j).isLt)
   choose base swaps adapt using fun j : J => packedPhaseChild capacity ports (table j) none (some none)
-    (edge j) (Geometry.Moves.phase_checked _ (member j).1) (Nat.pos_of_ne_zero (bne_iff_ne.mp (member j).2))
+    (edge j) (checked j) (positive j)
     (phaseMoveSuffix T) apart rfl
   refine ⟨T,fits,fun j => Option (P j),table,rate,base,swaps,?_⟩
   intro p blocks j
-  unfold RoutedPhaseMove
-  intro i child V a b lane root rows label band position size coords
+  unfold RoutedBandChild
+  let i := childIndex j
+  intro child V a b lane root rows label band position size coords
   obtain ⟨packed,addr,call⟩ := worker p blocks j root rows label band
-  obtain ⟨canonical,offset,route⟩ := adapt j p i (phaseChildPositions.choose_spec stage run (selectedPhaseIndex afterCopy j)).1
+  obtain ⟨canonical,offset,route⟩ := adapt j p i (rank j)
   have same : packed = canonical := Equiv.ext (fun k => Fin.ext ((addr k).trans (offset k).symm))
   subst canonical
   apply route position coords
@@ -172,6 +191,53 @@ theorem selectedRoutedBandMoves {U : Type} (stage : Fin 9) (run : StageRun) (aft
   exact ⟨z,F,t,y,stateMap_exec id id (fun _ => rfl) some (body' := table j) (fun _ => rfl) exec,
     paid,user,out,clean,frame,act⟩
 
+
+theorem selectedRoutedBandMoves {U : Type} (stage : Fin 9) (run : StageRun) (afterCopy : Bool) :
+    RoutedBandWorkers U (Fin (selectedPhaseSchedule afterCopy).1.length)
+      (fun j => phaseChildPositions.choose (stage,run,selectedPhaseIndex afterCopy j)) (selectedMoveEdge afterCopy) := by
+  have member (j : Fin (selectedPhaseSchedule afterCopy).1.length) := List.mem_filter.mp
+    (List.getElem_mem (l := Geometry.Moves.phaseEdges.filter positiveMove) (selectedPhaseIndex afterCopy j).isLt)
+  exact routeBandWorkers _ _ (fun j => Geometry.Moves.phase_checked _ (member j).1)
+    (fun j => (phaseChildPositions.choose_spec stage run (selectedPhaseIndex afterCopy j)).1)
+    (fun j => Nat.pos_of_ne_zero (bne_iff_ne.mp (member j).2)) (selectedScheduledBandMoves stage run afterCopy)
+
+/-- All COPY windows route the same two seven-atom fields across one spectator.
+The recursive price is charged once and the two permutations are local work. -/
+theorem selectedRoutedBandCopies {U : Type} (stage : Fin 9) (run : StageRun) :
+    RoutedBandWorkers U (Fin Copy.lifecycles.length) (fun j => copyChildPosition (stage,run,j))
+      (fun _ => (Copy.life0.sourceFrame,0)) := by
+  let edge := (Copy.life0.sourceFrame,0)
+  have checked : Geometry.Moves.CheckedPair edge :=
+    retainedCopy_checked.1 _ (copySource_mem _ (by simp [Copy.lifecycles]))
+  have seven : Geometry.moveRank edge.1 edge.2 = 7 := by
+    rw [Geometry.Moves.rank edge checked]
+    decide +kernel
+  exact routeBandWorkers _ _ (fun _ => checked)
+    (fun j => (copyChildPosition_rank stage run.1 run.2 j).trans seven.symm)
+    (fun _ => seven ▸ (by decide : 0 < 7)) (selectedScheduledBandCopies stage run)
+
+/-- Read the routed COPY result at the sweep's own interval positions. -/
+theorem routedCopyWindow [M8.Machine.Net] {U P : Type} {T Q : ℕ} {stage : Fin 9} {run : StageRun}
+    {j : Fin Copy.lifecycles.length} {fits : rowSwapBlock.tapes+35 ≤ T}
+    {body : P → Pr P T Q prime U} {entry : P} {D leafRate : ℝ} {rate base swaps : ℕ}
+    {p : CutoffNodeInput} {blocks : ℕ}
+    (worker : RoutedBandChild (copyChildPosition (stage,run,j)) (Copy.life0.sourceFrame,0)
+      fits body entry D leafRate rate base swaps p blocks)
+    (root : p.root.Positive) (rows : 142080^(p.depth+1) ∣ p.root.rows)
+    (label : p.root.beforeH = blocks*prime^(64*p.root.width)) (band : 49*(p.w+1) ≤ 64*p.cutoff) :
+    let child := scheduledChild prime p.node (copyChildPosition (stage,run,j))
+    let V := (prime^(p.w+1))^16*p.stageWidth
+    ∀ position : Fin (volume prime child) ≃ Fin V, CopyIntervalPositions child (p.w+1) p.stageWidth position →
+      ScheduledChildExec p.node child p.w p.stageWidth (Fin.castLEEmb fits)
+        (binSyms p.root.width.size p.cutoff) position body entry
+        (cutoffTreeBudget D leafRate p.cutoff (p.depth-(p.path.length+1)) child+rate*p.cells+
+          4+(base+swaps*swapVolumeRate p.w)*V) true (phaseMoveSuffix T) := by
+  intro child V position coords
+  have seven : Geometry.Dimensions.value Copy.life0.sourceFrame = 7 := by decide +kernel
+  have zero : Geometry.Dimensions.value 0 = 0 := rfl
+  have call := worker root rows label band position
+  simp only [seven,zero,Nat.min_zero,Nat.max_zero] at call
+  exact call (phaseIntervalChild_volume (by decide : 0 ≤ 7) (by decide : 7 ≤ 8) _ _) coords
 
 /-- A call from a scalar phase realizes the physical interval transposition
 on its record. The schedule determines both the child and its address map. -/

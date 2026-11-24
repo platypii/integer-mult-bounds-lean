@@ -9,16 +9,14 @@ open IntegerMultBounds.Machine IntegerMultBounds.Networks Stack Host Cover.Fallb
 open Certificates.PR589 Certificates.PR589.Nine
 open Shared50ModularControl (prime)
 
-/-- All selected MOVE positions share a tape count and a linear allowance.
-The procedure table and code at each position specialize to its certified rank. -/
-theorem selectedBandMoves {U : Type} (stage : Fin 9) (run : StageRun) (afterCopy : Bool) :
+/-- Packed-coordinate execution contract for a family of scheduled children. -/
+abbrev PackedBandWorkers (U J : Type) (childIndex : J → Fin nodeChildren5.length) : Prop :=
     let _ := BinaryRadixEqualShared.supplierNet
-    let J := Fin (selectedPhaseSchedule afterCopy).1.length
     ∃ states : ℕ, ∀ {Q : ℕ}, states ≤ Q → ∃ minimum leafRate : ℝ, ∀ D, minimum ≤ D →
       ∃ N : ℕ, ∀ {H : ℕ} (port : J → Fin (N+35) ↪ Fin H),
       ∃ (P : J → Type) (tables : ∀ j, P j → Pr (P j) H Q prime U) (codes : ∀ j, Pr (P j) H Q prime U) (rate : ℕ),
       ∀ (p : CutoffNodeInput) (blocks : ℕ) (j : J),
-        let i := phaseChildPositions.choose (stage,run,selectedPhaseIndex afterCopy j)
+        let i := childIndex j
         let ports := port j
         let table := tables j
         let code := codes j
@@ -41,8 +39,15 @@ theorem selectedBandMoves {U : Type} (stage : Fin 9) (run : StageRun) (afterCopy
               CleanupBound S F t (price+rate*p.cells) ∧
               z.user = u.user ∧ stored y F ∧ clean F ∧
               (∀ j, (∀ k, ports k ≠ j) → F.L j = S.L j ∧ F.R j = S.R j) ∧
-              ∀ h, y (position h) = Shared50RecursiveNodeRows.transpose (one_dvd child.rows) (word ∘ position) h := by
-  intro inst J
+              ∀ h, y (position h) = Shared50RecursiveNodeRows.transpose (one_dvd child.rows) (word ∘ position) h
+
+private theorem indexedBandMoves {U J : Type} [Fintype J]
+    (childIndex : J → Fin nodeChildren5.length)
+    (positive : ∀ j, 0 < nodeChildren5[(childIndex j).val])
+    (bound : ∀ j, nodeChildren5[(childIndex j).val] ≤ 7) :
+    PackedBandWorkers U J childIndex := by
+  unfold PackedBandWorkers
+  intro inst
   classical
   obtain ⟨q,compile⟩ := dispatchedBandMove (U := U)
   refine ⟨q,?_⟩
@@ -55,15 +60,8 @@ theorem selectedBandMoves {U : Type} (stage : Fin 9) (run : StageRun) (afterCopy
   obtain ⟨N,place⟩ := build D large
   refine ⟨N,?_⟩
   intro H port
-  let index (j : J) := selectedPhaseIndex afterCopy j
-  let childIndex (j : J) := phaseChildPositions.choose (stage,run,index j)
   let rank (j : J) := nodeChildren5[(childIndex j).val]
-  have positive (j : J) : 0 < rank j := by
-    dsimp only [rank,childIndex]
-    rw [(phaseChildPositions.choose_spec stage run (index j)).1]
-    have mem := List.mem_filter.mp (List.getElem_mem (l := Geometry.Moves.phaseEdges.filter positiveMove) (index j).isLt)
-    exact Nat.pos_of_ne_zero (bne_iff_ne.mp mem.2)
-  choose P table code rate call using fun j => place (port j) (rank j) (positive j) (phaseChildRank_le stage run (index j))
+  choose P table code rate call using fun j => place (port j) (rank j) (positive j) (bound j)
   refine ⟨P,table,code,Finset.univ.sup rate,?_⟩
   intro p blocks j i ports body worker child V n archive root rows label band
   have size : (prime^child.width*prime^child.width)*n = V := by
@@ -79,7 +77,7 @@ theorem selectedBandMoves {U : Type} (stage : Fin 9) (run : StageRun) (afterCopy
     have width : child.width = rank j*(p.w+1) := by
       change nodeChildren5[i.val]*(p.node.width/64) = _
       rw [p.width,Nat.mul_div_cancel_left _ (by decide)]
-    have bound : rank j ≤ 7 := phaseChildRank_le stage run (index j)
+    have bound : rank j ≤ 7 := bound j
     have span := Nat.mul_le_mul_right (p.w+1) bound
     rw [width,p.width]
     omega
@@ -95,5 +93,29 @@ theorem selectedBandMoves {U : Type} (stage : Fin 9) (run : StageRun) (afterCopy
   · rename_i stop
     dsimp only [price]
     cases p.depth-(p.path.length+1) <;> simp [cutoffTreeBudget,stop] <;> exact le_rfl
+
+/-- All selected MOVE positions share a tape count and a linear allowance.
+The procedure table and code at each position specialize to its certified rank. -/
+theorem selectedBandMoves {U : Type} (stage : Fin 9) (run : StageRun) (afterCopy : Bool) :
+    let J := Fin (selectedPhaseSchedule afterCopy).1.length
+    PackedBandWorkers U J (fun j => phaseChildPositions.choose (stage,run,selectedPhaseIndex afterCopy j)) := by
+  intro J
+  apply indexedBandMoves (J := J) (fun j => phaseChildPositions.choose (stage,run,selectedPhaseIndex afterCopy j))
+  · intro j
+    rw [(phaseChildPositions.choose_spec stage run (selectedPhaseIndex afterCopy j)).1]
+    have mem := List.mem_filter.mp (List.getElem_mem (l := Geometry.Moves.phaseEdges.filter positiveMove) (selectedPhaseIndex afterCopy j).isLt)
+    exact Nat.pos_of_ne_zero (bne_iff_ne.mp mem.2)
+  · exact fun j => phaseChildRank_le stage run (selectedPhaseIndex afterCopy j)
+
+/-- Each COPY lifecycle has a rank-seven worker on the packed active coordinates. -/
+theorem selectedBandCopies {U : Type} (stage : Fin 9) (run : StageRun) :
+    let J := Fin Copy.lifecycles.length
+    PackedBandWorkers U J (fun j => copyChildPosition (stage,run,j)) := by
+  intro J
+  apply indexedBandMoves (J := J) (fun j => copyChildPosition (stage,run,j))
+  · intro j
+    rw [copyChildPosition_rank stage run.1 run.2 j]
+    decide
+  · exact fun j => (copyChildPosition_rank stage run.1 run.2 j).le
 
 end IntegerMultBounds.MathlibTM2.M6.BitNode
