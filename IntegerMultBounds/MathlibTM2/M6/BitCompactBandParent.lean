@@ -11,7 +11,7 @@ open IntegerMultBounds.Machine IntegerMultBounds.Networks Stack Host Cover.Fallb
 open Certificates.PR589 RecursiveInterchangeLayout
 open Shared50ModularControl (prime)
 
-private theorem stageInParent {P U : Type} {T Q w W V Z price : ℕ} (n : Fin 9)
+theorem stageInParent {P U : Type} {T Q w W V Z price : ℕ} (n : Fin 9)
     (tailEq : W = Z) (size : (prime^w)^128*W = V)
     {body : P → Pr P T Q prime U} {code src dst seed}
     (run : PackedPieceHandoffWithReserve cleanupWeight (fun l r => ∑ j, cleanupWeight (l j) (r j)) V
@@ -23,7 +23,7 @@ private theorem stageInParent {P U : Type} {T Q w W V Z price : ℕ} (n : Fin 9)
   subst Z V
   exact run
 
-private theorem loadAtInput {Config : Type} {T : ℕ} (input : Config → CutoffNodeInput)
+theorem loadAtInput {Config : Type} {T : ℕ} (input : Config → CutoffNodeInput)
     {seed : CutoffNodeInput → Stacks T prime} (load : LoadsPackedSeed nodeSeedWords CutoffNodeInput.cells seed) :
     LoadsPackedSeed (nodeSeedWords ∘ input) (CutoffNodeInput.cells ∘ input) (seed ∘ input) := by
   obtain ⟨r,compile⟩ := load
