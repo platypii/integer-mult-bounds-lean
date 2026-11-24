@@ -531,6 +531,51 @@ theorem phaseBasisTapes_off {w W : ℕ} (stages : List (FlatCoordinateSchedule.O
   simpa only [basisWorkspace,SharedPlacementAlphabet.setTape,Function.update_of_ne other,phaseBasisTapes]
     using congrArg (fun (bank : Tapes _ prime) => bank.tape i) same
 
+/-- Execute a certified COPY or MOVE basis pass on a single payload tape. -/
+theorem phaseBasisPayloadPass {P U : Type} {T Q w W : ℕ} (stages : List (FlatCoordinateSchedule.Op 16))
+    (ports : Fin (FlatCoordinateCleanSchedule.tapeCount stages) ↪ Fin T)
+    (body : P → Pr P T Q prime U) (capacity : _ ≤ Q)
+    (x : Fin ((prime^w)^16*W) → ZMod 2) (y : Fin ((prime^w)^16*W) → ZMod 2)
+    (pass : HoareTime (FlatCoordinateCleanSchedule.program stages) (fun z => z = phaseBasisTapes stages x)
+      (fun z => z = phaseBasisTapes stages y) (FlatCoordinateCleanSchedule.constant stages*((prime^w)^16*W))) :
+    let code := embProg ports (Empty.elim : Empty → P) (foreign (U := U) (liftQ (FlatCoordinateCleanSchedule.program stages) capacity))
+    let rate := 13*(FlatCoordinateCleanSchedule.constant stages*(FlatCoordinateCleanSchedule.tapeCount stages+5))
+    ∀ u S, RecordPayload (ports (segmentSource stages)) (fun _ => blank) 0 x S →
+      (∀ i, i ≠ segmentSource stages → ∀ h, (phaseBasisTapes stages (fun _ => 0 : Fin ((prime^w)^16*W) → ZMod 2)).tape i h =
+        readAt blank (S.L (ports i)) (S.R (ports i)) (h-(phaseBasisTapes stages (fun _ => 0 : Fin ((prime^w)^16*W) → ZMod 2)).head i)) →
+      ∃ z F t, Exec body code (mk u S) t (mk z F) ∧ z.user = u.user ∧
+        CleanupBound S F t (rate*((prime^w)^16*W)+78) ∧
+        RecordPayload (ports (segmentSource stages)) (fun _ => blank) 0 y F ∧
+        RepT (phaseBasisTapes stages y) (embStk ports F).L (embStk ports F).R ∧
+        ∀ j, (∀ i, ports i ≠ j) → F.L j = S.L j ∧ F.R j = S.R j := by
+  intro code rate u S word work
+  have source (x : Fin ((prime^w)^16*W) → ZMod 2) (h : ℤ) :
+      (phaseBasisTapes stages x).tape (segmentSource stages) h =
+        RadixToBinary.binaryEncoding.encode (putWord (fun _ => blank) 0
+          ((List.ofFn x).map SparseRoleCircuit.encode) h) := by
+    rw [List.map_ofFn]
+    rfl
+  have input : RepT (phaseBasisTapes stages x) (embStk ports S).L (embStk ports S).R := by
+    intro i h
+    by_cases eq : i = segmentSource stages
+    · subst i
+      rw [source]
+      change _ = readAt blank (S.L (ports _)) (S.R (ports _)) (h-0)
+      exact (word h).symm
+    · obtain ⟨head,tape⟩ := phaseBasisTapes_off stages x (fun _ => 0) i eq
+      rw [head,tape]
+      exact work i eq h
+  obtain ⟨z,F,t,exec,time,user,out,frame⟩ := placedHoare_exec _ ports capacity body pass u S input
+  have payload : RecordPayload (ports (segmentSource stages)) (fun _ => blank) 0 y F := by
+    intro h
+    rw [← source]
+    exact (out (segmentSource stages) h).symm
+  refine ⟨z,F,t,exec,user,?_,payload,out,frame⟩
+  intro js nd
+  apply (foreignCleanupBound exec js nd).trans
+  apply Nat.add_le_add_left
+  exact (Nat.mul_le_mul_left 13 time).trans (by dsimp only [rate]; exact le_of_eq (by ring))
+
 /-- Execute a certified basis pass on one represented owner. Only the
 private registers need an entry representation distinct from the owner bank. -/
 theorem phaseBasisOwnerPass {P U : Type} {T Q k w W : ℕ} (stages : List (FlatCoordinateSchedule.Op 16))
@@ -554,40 +599,24 @@ theorem phaseBasisOwnerPass {P U : Type} {T Q k w W : ℕ} (stages : List (FlatC
         RepT (phaseBasisTapes stages y) (embStk ports F).L (embStk ports F).R ∧
         ∀ j, (∀ i, ports i ≠ j) → F.L j = S.L j ∧ F.R j = S.R j := by
   intro code rate u S live work
-  have source (x : Fin ((prime^w)^16*W) → ZMod 2) (h : ℤ) :
-      (phaseBasisTapes stages x).tape (segmentSource stages) h =
-        RadixToBinary.binaryEncoding.encode (putWord (fun _ => blank) 0
-          ((List.ofFn x).map SparseRoleCircuit.encode) h) := by
-    rw [List.map_ofFn]
-    rfl
-  have input : RepT (phaseBasisTapes stages (data owner)) (embStk ports S).L (embStk ports S).R := by
-    intro i h
-    by_cases eq : i = segmentSource stages
-    · subst i
-      rw [source]
-      change _ = readAt blank (S.L (ports _)) (S.R (ports _)) (h-0)
-      rw [shared]
-      exact (fanPayload live owner h).symm
-    · obtain ⟨head,tape⟩ := phaseBasisTapes_off stages (data owner) (fun _ => 0) i eq
-      rw [head,tape]
-      exact work i eq h
-  obtain ⟨z,F,t,exec,time,user,out,frame⟩ := placedHoare_exec _ ports capacity body pass u S input
-  have payload : RecordPayload (fan (owner.castAdd 2)) (fun _ => blank) 0 y F := by
+  have word : RecordPayload (ports (segmentSource stages)) (fun _ => blank) 0 (data owner) S := by
+    rw [shared]
     intro h
-    rw [← shared,← source]
-    exact (out (segmentSource stages) h).symm
-  refine ⟨z,F,t,exec,user,?_,fanUpdate owner y live payload (fun i ne => frame _ (apart i ne)),out,frame⟩
+    exact fanPayload live owner h
+  obtain ⟨z,F,t,exec,user,paid,out,rep,frame⟩ :=
+    phaseBasisPayloadPass stages ports body capacity (data owner) y pass u S word work
+  have payload := shared ▸ out
+  refine ⟨z,F,t,exec,user,?_,fanUpdate owner y live payload (fun i ne => frame _ (apart i ne)),rep,frame⟩
   intro js nd
-  have paid := foreignCleanupBound exec
   have h := paid js nd
   have stock := paid (frameSlots fan) (frameSlots_nodup fan)
-  have scaled : 26*t ≤ rate*((prime^w)^16*W)+156 := by
-    apply (Nat.mul_le_mul_left 26 time).trans
-    dsimp only [rate]
-    exact le_of_eq (by ring)
-  change t+tapeCharge cleanupWeight js F ≤ tapeCharge cleanupWeight js S+13*t at h
-  change t+tapeCharge cleanupWeight (frameSlots fan) F ≤ tapeCharge cleanupWeight (frameSlots fan) S+13*t at stock
+  let R := FlatCoordinateCleanSchedule.constant stages*(FlatCoordinateCleanSchedule.tapeCount stages+5)
+  change t+tapeCharge cleanupWeight js F ≤ tapeCharge cleanupWeight js S+(13*R)*_+78 at h
+  change t+tapeCharge cleanupWeight (frameSlots fan) F ≤ tapeCharge cleanupWeight (frameSlots fan) S+(13*R)*_+78 at stock
   change _+tapeCharge cleanupWeight js F ≤ tapeCharge cleanupWeight js S+_
+  dsimp only [rate]
+  change _ ≤ _+((26*R)*_+156+_)
+  simp only [Nat.mul_assoc] at h stock ⊢
   omega
 
 open M8.Machine.Segments in
