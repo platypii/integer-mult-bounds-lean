@@ -243,7 +243,7 @@ theorem packedMoveDispatch [M8.Machine.Net] {T Q N : ℕ} {P U : Type}
 
 /-- Count the return tapes even when the caller observes a different set of tapes.
 Only the initial stock of the missing return tapes is added to the budget. -/
-private theorem coverReturnCharge {T : ℕ} {S F : Stacks T prime} {t price bound : ℕ}
+theorem coverReturnCharge {T : ℕ} {S F : Stacks T prime} {t price bound : ℕ}
     (ports : Fin 3 ↪ Fin T) (stock : ∀ i, cleanupWeight (S.L (ports i)) (S.R (ports i)) ≤ bound)
     (run : ∀ js, js.Nodup → (∀ i, ports i ∈ js) →
       t+tapeCharge cleanupWeight js F ≤ tapeCharge cleanupWeight js S+price) :

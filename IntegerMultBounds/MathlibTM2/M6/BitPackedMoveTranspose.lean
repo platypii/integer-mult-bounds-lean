@@ -60,7 +60,7 @@ theorem splitBankForInput {T : ℕ} (src : Fin (142081+2) ↪ Fin T) (saved : Fi
     | left i => exact Or.inl ⟨i,by simp [physical,Fin.Embedding.append]⟩
     | right i => exact Or.inr ⟨i,by simp [physical,Fin.Embedding.append]⟩
 
-private theorem packedMovePayload (atom W : ℕ) {T : ℕ} (port : Fin T) (F : Stacks T prime) :
+theorem packedMovePayload (atom W : ℕ) {T : ℕ} (port : Fin T) (F : Stacks T prime) :
     let lane := packedDescriptor (64*atom) W
     let m := volume prime lane
     let wide := {lane with afterD := lane.afterD*142080}
