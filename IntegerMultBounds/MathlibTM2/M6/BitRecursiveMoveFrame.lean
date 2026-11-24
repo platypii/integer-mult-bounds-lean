@@ -112,4 +112,57 @@ theorem installedRecursiveMoveRows {T Q : ℕ} {P U : Type}
       exact ⟨z,F,n,exec,same,paid,out,fun _ h => h.elim⟩)
   exact ⟨z,F,n,exec,user,paid,out,fun j hj => frame j (Or.inl hj)⟩
 
+/-- Width induction on the row interface used by the MOVE splitter. The
+comparison reads the child's headers directly from its off-fan seed. -/
+theorem recursivePackedDispatch {T Q : ℕ} {P U X : Type} (cmp : Fin 10 ↪ Fin T)
+    (host : P → Pr P T Q prime U) (entry : P) (wide band : Pr P T Q prime U)
+    (installed : host entry = recursiveBandDispatch cmp wide band)
+    (input : X → CutoffNodeInput) (m price : X → ℕ)
+    (src dst : Fin (142081+2) ↪ Fin T) (seed : X → Stacks T prime)
+    (effect : ∀ x, (Fin 142081 → Fin (m x) → ZMod 2) → (Fin 142081 → Fin (m x) → ZMod 2) → Prop)
+    (apart : ∀ j i, src i ≠ cmp j)
+    (headers : ∀ x, ((seed x).R (cmp 0)).length = (input x).w ∧
+      (seed x).R (cmp 1) = binSyms (input x).root.width.size (input x).cutoff ∧
+      ∀ j : Fin 10, 2 ≤ j.val → (seed x).R (cmp j) = []) :
+    let run := fun code x budget => PackedPieceHandoffWithCharge cleanupWeight (m x)
+      (effect x) host code src dst (seed x) budget
+    let call := fun x => run (.call entry) x (price x)
+    let work := fun x => price x-(10000*(input x).cells+2)
+    (∀ x, 10000*(input x).cells+2 ≤ price x) →
+    (∀ x, 49*((input x).w+1) ≤ 64*(input x).cutoff → run band x (work x)) →
+    (∀ x, 64*(input x).cutoff < 49*((input x).w+1) →
+      (∀ i : Fin nodeChildren5.length, ∀ y, (input y).node = scheduledChild prime (input x).node i → call y) →
+      run wide x (work x)) →
+    ∀ x, call x := by
+  intro run call work fee base step
+  let Job := Σ x, Fin 142081 → Fin (m x) → ZMod 2
+  let ready := fun (a : Job) (S : Stacks T prime) =>
+    ParentStageWords (fun i => src (i.castAdd 2)) src (m a.1) a.2 S ∧
+    ∀ j, (∀ i, src i ≠ j) → S.L j = (seed a.1).L j ∧ S.R j = (seed a.1).R j
+  let result := fun (a : Job) (_ F : Stacks T prime) => ∃ y,
+    ParentStageWords (fun i => dst (i.castAdd 2)) dst (m a.1) y F ∧ effect a.1 a.2 y
+  have dispatch := recursiveDispatchCalls cmp host entry wide band installed
+    (fun a : Job => input a.1) ready result (fun a => price a.1) (fun a => fee a.1)
+    (by
+      intro a S valid
+      have same j := (valid.2 (cmp j) (apart j)).2
+      obtain ⟨clock,cut,empty⟩ := headers a.1
+      exact ⟨(congrArg List.length (same 0)).trans clock,(same 1).trans cut,
+        fun j h => (same j).trans (empty j h)⟩)
+    (by
+      intro a fits u S valid
+      obtain ⟨z,F,n,y,exec,paid,user,out⟩ := base a.1 fits a.2 u S valid.1 valid.2
+      exact ⟨z,F,n,exec,user,paid,y,out⟩)
+    (by
+      intro a above children u S valid
+      have recur := step a.1 above (by
+        intro i x child rows v D words stock
+        obtain ⟨z,F,n,exec,user,paid,y,out⟩ := children i ⟨x,rows⟩ child v D ⟨words,stock⟩
+        exact ⟨z,F,n,y,exec,paid,user,out⟩)
+      obtain ⟨z,F,n,y,exec,paid,user,out⟩ := recur a.2 u S valid.1 valid.2
+      exact ⟨z,F,n,exec,user,paid,y,out⟩)
+  intro x rows u S words stock
+  obtain ⟨z,F,n,exec,user,paid,y,out⟩ := dispatch ⟨x,rows⟩ u S ⟨words,stock⟩
+  exact ⟨z,F,n,y,exec,paid,user,out⟩
+
 end IntegerMultBounds.MathlibTM2.M6.BitNode

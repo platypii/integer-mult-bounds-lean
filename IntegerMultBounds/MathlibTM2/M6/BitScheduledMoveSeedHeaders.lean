@@ -172,4 +172,32 @@ theorem scheduledMovePayloadHeaders {P U : Type} {T Q : ℕ} (body : P → Pr P 
     have same := frame j (fun mem => off (List.mem_cons_of_mem _ mem))
     exact ⟨same.1,same.2.trans (Function.update_of_ne ne ..)⟩
 
+/-- Compare the generated child clock with the inherited cutoff using eight
+registers already released by the header builder. Port 38 holds the cutoff. -/
+def moveComparePorts : Fin 10 ↪ Fin 39 := ⟨![13,38,5,6,7,8,9,10,11,14],by decide⟩
+
+theorem moveCompareHeaders {T : ℕ} (bank : Fin 39 ↪ Fin T) (fields : Fin 6 → Fin T)
+    (count : Fin T) (c : CutoffNodeInput) (S F : Stacks T prime) :
+    let r := (Fin.castLEEmb (by decide : 38 ≤ 39)).trans bank
+    let cmp := moveComparePorts.trans bank
+    (∀ j, F.R (moveSeedHeaders r fields (bank 38) j) = nodeSeedWords c j) →
+    (∀ j, j ∉ count :: moveSeedOutputs r → F.L j = S.L j ∧ F.R j = S.R j) →
+    (∀ k, count ≠ r k) → (∀ k : Fin 38, 3 ≤ k.val → S.R (r k) = []) →
+    (F.R (cmp 0)).length = c.w ∧ F.R (cmp 1) = binSyms c.root.width.size c.cutoff ∧
+      ∀ j : Fin 10, 2 ≤ j.val → F.R (cmp j) = [] := by
+  intro r cmp words frame off free
+  have clock : F.R (cmp 0) = List.replicate c.w blank := words 9
+  refine ⟨clock ▸ List.length_replicate ..,words 0,?_⟩
+  let scratch : Fin 8 → Fin 38 := ![5,6,7,8,9,10,11,14]
+  have clear (i : Fin 8) : F.R (r (scratch i)) = [] := by
+    have untouched : r (scratch i) ∉ moveSeedOutputs r := by
+      intro mem
+      obtain ⟨k,h,eq⟩ := List.mem_map.mp mem
+      exact (by decide : ∀ i : Fin 8, (![5,6,7,8,9,10,11,14] i : Fin 38) ∉ [3,4,12,13,18,20,29])
+        i (by change scratch i ∈ _; rwa [← r.injective eq])
+    exact (frame _ (by simpa only [List.mem_cons,not_or] using And.intro (off _).symm untouched)).2.trans
+      (free _ ((by decide : ∀ i : Fin 8, 3 ≤ (![5,6,7,8,9,10,11,14] i : Fin 38).val) i))
+  intro j hj
+  fin_cases j <;> first | contradiction | exact clear 0 | exact clear 1 | exact clear 2 | exact clear 3 | exact clear 4 | exact clear 5 | exact clear 6 | exact clear 7
+
 end IntegerMultBounds.MathlibTM2.M6.BitNode
