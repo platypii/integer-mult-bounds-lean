@@ -616,7 +616,7 @@ theorem CutoffNodeInput.sweepVolume (c : CutoffNodeInput) :
   rw [← ordinaryCompact_width]
   simp [CutoffNodeInput.stageWidth,Nat.mul_assoc]
 
-private theorem correctedSweepRead {w B K : ℕ} (n : Fin 9)
+theorem correctedSweepRead {w B K : ℕ} (n : Fin 9)
     (size : (prime^w)^128*(B*prime^(64*(w*64))*K) = (prime^w)^16*((prime^w)^112*B*prime^(64*(w*64))*K))
     (x y : Fin 142081 → Fin ((prime^w)^16*((prime^w)^112*B*prime^(64*(w*64))*K)) → ZMod 2)
     (action : ∀ b t g, borrowedStageRead n b t g y = (Piece.stage n).run (borrowedStageRead n b t g x)) :
