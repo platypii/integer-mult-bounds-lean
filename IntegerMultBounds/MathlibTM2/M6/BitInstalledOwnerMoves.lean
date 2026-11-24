@@ -1,6 +1,7 @@
 module
 
 public import IntegerMultBounds.MathlibTM2.M6.BitMoveOwnerSequence
+import IntegerMultBounds.MathlibTM2.M6.BitSweepChildWidth
 
 @[expose] public section
 namespace IntegerMultBounds.MathlibTM2.M6.BitNode
@@ -32,6 +33,36 @@ theorem phaseBandMoves (p : CutoffNodeInput) (blocks : ℕ) (positive : p.root.P
   change (op i).index = (op j).index at eq
   rw [position,position] at eq
   exact edges.injective (congrArg (fun v => v.2.2) (phaseChildPositions.choose.injective eq))
+
+/-- In this parent-width range every positive phase edge is live and in
+the first band. COPY has rank seven, so all nine COPY descriptors are also
+available at their actual schedule positions. -/
+theorem phaseBandChildren (p : CutoffNodeInput) (blocks : ℕ) (positive : p.root.Positive)
+    (rows : 142080^(p.depth+1) ∣ p.root.rows)
+    (label : p.root.beforeH = blocks*prime^(64*p.root.width))
+    (stage : Fin 9) (phase : StageRun) (live : p.cutoff < p.w+1)
+    (band : 49*(7*(p.w+1)) ≤ 4096*p.cutoff) :
+    (∃ steps : List (PhaseBandMove p stage phase), steps.map PhaseBandMove.edge = List.finRange _ ∧
+      (steps.map (fun op => op.move.index)).Nodup) ∧
+    ∀ j : CopyIndex, ∃ op : BandMoveAt p, op.index = copyChildPosition (stage,phase,j) ∧
+      op.child.node.width = 7*(p.w+1) := by
+  have width (i : Fin nodeChildren5.length) : (scheduledChild prime p.node i).width =
+      nodeChildren5[i.val]*(p.w+1) := by
+    change nodeChildren5[i.val]*(p.node.width/64) = _
+    rw [p.width,Nat.mul_div_cancel_left _ (by decide : 0 < 64)]
+  have active i : p.cutoff < (scheduledChild prime p.node i).width := by
+    rw [width]
+    exact live.trans_le (Nat.le_mul_of_pos_left _ (nodeChildren5_bounds i).1)
+  have fits (i : Fin nodeChildren5.length) (rank : nodeChildren5[i.val] ≤ 7) : 49*(nodeChildren5[i.val]*(p.w+1)) ≤ 4096*p.cutoff :=
+    (Nat.mul_le_mul_left 49 (Nat.mul_le_mul_right _ rank)).trans band
+  constructor
+  · obtain ⟨steps,order,unique⟩ := phaseBandMoves p blocks positive rows label stage phase
+      (Function.Embedding.refl MoveIndex) (fun _ => active _) (fun j => fits _ (phaseChildRank_le stage phase j))
+    exact ⟨steps,order.trans (by rw [List.ofFn_eq_map]; exact List.map_id _),unique⟩
+  · intro j
+    have rank := copyChildPosition_rank stage phase.1 phase.2 j
+    obtain ⟨op,position⟩ := BandMoveAt.atIndex p blocks positive rows label _ (active _) (fits _ rank.le)
+    exact ⟨op,position,by rw [op.node,position,width,rank]⟩
 
 theorem installedOwnerMoves {U K : Type} {T : ℕ} (blocks : ℕ)
     (registers : Fin 39 ↪ Fin T) (directory : Fin 6 → Fin T) (counters : Fin 9 ↪ Fin T)
