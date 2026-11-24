@@ -30,6 +30,39 @@ private def RecursiveBandNode.ofBand (p : CutoffNodeInput) (blocks : ℕ) (posit
     have short := scheduledPath_length_lt prime p.node 11 p.cutoff (by rw [p.width]; omega) path live
     omega⟩
 
+private theorem recursiveBandPackedParent {U : Type} (h : ℕ) :
+    ∃ r : ℕ, ∀ {Q : ℕ}, r ≤ Q → ∀ {N : ℕ} {P : Type} {body : P → Pr P N Q prime U} {dst rate},
+    RecordTreeFamily (@RecursiveBandNode.input h) body dst rate (fun _ _ _ => True) →
+    ∃ (T : ℕ) (L : Type) (host : L → Pr L T Q prime U) (code : Pr L T Q prime U), ∃ src out initial, ∃ A R : ℝ,
+    LoadsPackedSeed (nodeSeedWords ∘ RecursiveBandNode.input) (CutoffNodeInput.cells ∘ RecursiveBandNode.input) initial ∧
+    ∀ x : RecursiveBandNode (h+1), let p := x.input
+      PackedPieceHandoffWithCharge cleanupWeight p.cells (packedChildOutput (p.w+1) p.cells)
+        host code src out (initial x) (cutoffTreeBudget A R p.cutoff (p.depth-p.path.length) p.node+10*p.cells.size+22) := by
+  obtain ⟨r,parent⟩ := budgetedRecursiveBandParent (U := U) (Config := RecursiveBandNode (h+1))
+  refine ⟨r,?_⟩
+  intro Q room N P body dst rate family
+  obtain ⟨D,A,R,build⟩ := parent room family
+  obtain ⟨S,T,table,program,src,out,seed,load,execute⟩ := build RecursiveBandNode.input
+    RecursiveBandNode.blocks RecursiveBandNode.band RecursiveBandNode.positive RecursiveBandNode.rows
+    RecursiveBandNode.label (by
+      intro x i j _ c node root path cut depth live
+      let k := idleDirectoryIndex (i,j)
+      have shrink := scheduledPath_width_le prime x.input.node [k]
+      change (scheduledChild prime x.input.node k).width * 64 ≤ x.input.node.width * 42 at shrink
+      rw [← node,c.width,x.input.width] at shrink
+      let y : RecursiveBandNode h := ⟨c,x.blocks,root ▸ x.positive,by simpa only [root,depth] using x.rows,
+        root ▸ x.label,live,by rw [cut]; have := x.band; omega,by
+          intro tail length
+          rw [node,cut]
+          exact x.stop (k :: tail) (by simp [length])⟩
+      exact ⟨y,rfl,fun _ _ => trivial⟩) RecursiveBandNode.active
+  have pos (x : RecursiveBandNode (h+1)) : 0 < x.input.cells :=
+    Nat.mul_pos (pow_pos (pow_pos Shared50ModularControl.prime_prime.pos _) _)
+      (Nat.mul_pos x.input.idlePositive (by decide))
+  obtain ⟨host,code,port,initial,loader,run⟩ := packedChildWithPrivateCounters table program src out _ _ pos seed load
+
+  exact ⟨_,_,host,code,_,port,initial,A,R,loader,fun x => run x _ _ (execute x)⟩
+
 private theorem recursiveBandRecords (U : Type) (height : ℕ) :
     ∃ states : ℕ, ∀ {Q : ℕ}, states ≤ Q →
     ∃ (T : ℕ) (P : Type) (body : P → Pr P T Q prime U) (dst : Fin (142081+2) ↪ Fin T) (rate : ℝ),
@@ -46,33 +79,15 @@ private theorem recursiveBandRecords (U : Type) (height : ℕ) :
     exact ⟨bank,host,code,placed,frame,fun _ _ x => False.elim ((x.stop [] rfl).not_gt x.active)⟩
   | succ h ih =>
     obtain ⟨q,child⟩ := ih
-    obtain ⟨r,parent⟩ := budgetedRecursiveBandParent (U := U) (Config := RecursiveBandNode (h+1))
+    obtain ⟨r,parent⟩ := recursiveBandPackedParent (U := U) h
     refine ⟨max q r,?_⟩
     intro Q room
     obtain ⟨N,P,body,dst,rate,family⟩ := child ((le_max_left ..).trans room)
-    obtain ⟨D,A,R,build⟩ := parent ((le_max_right ..).trans room) family
-    obtain ⟨S,T,table,program,src,out,seed,load,execute⟩ := build RecursiveBandNode.input
-      RecursiveBandNode.blocks RecursiveBandNode.band RecursiveBandNode.positive RecursiveBandNode.rows
-      RecursiveBandNode.label (by
-        intro x i j _ c node root path cut depth live
-        let k := idleDirectoryIndex (i,j)
-        have shrink := scheduledPath_width_le prime x.input.node [k]
-        change (scheduledChild prime x.input.node k).width * 64 ≤ x.input.node.width * 42 at shrink
-        rw [← node,c.width,x.input.width] at shrink
-        let y : RecursiveBandNode h := ⟨c,x.blocks,root ▸ x.positive,by simpa only [root,depth] using x.rows,
-          root ▸ x.label,live,by rw [cut]; have := x.band; omega,by
-            intro tail length
-            rw [node,cut]
-            exact x.stop (k :: tail) (by simp [length])⟩
-        exact ⟨y,rfl,fun _ _ => trivial⟩) RecursiveBandNode.active
-    have pos (x : RecursiveBandNode (h+1)) : 0 < x.input.cells :=
-      Nat.mul_pos (pow_pos (pow_pos Shared50ModularControl.prime_prime.pos _) _)
-        (Nat.mul_pos x.input.idlePositive (by decide))
-    obtain ⟨host,code,port,initial,loader,run⟩ := packedChildWithPrivateCounters table program src out _ _ pos seed load
+    obtain ⟨_,_,host,code,_,port,_,A,R,loader,run⟩ := parent ((le_max_right ..).trans room) family
     let price (x : RecursiveBandNode (h+1)) := cutoffTreeBudget A R x.input.cutoff
       (x.input.depth-x.input.path.length) x.input.node
     have record := splitRecordChildFamily (LoadsPackedSeed.fromNodeRecord loader)
-      (fun x => run x _ (price x) (execute x))
+      run
     refine ⟨_,_,host,port,R,recordFamilyOfTreeBound record (max 0 A+((32+21 : ℕ) : ℝ)) R ?_⟩
     intro x p active
     have bound := cutoffRecordEntry_le p 32 (price x) A (max 0 A+((32+21 : ℕ) : ℝ)) R
@@ -80,6 +95,34 @@ private theorem recursiveBandRecords (U : Type) (height : ℕ) :
     have size : p.cells.size ≤ p.cells := Nat.size_le.mpr Nat.lt_two_pow_self
     change price x+10*p.cells.size+22 ≤ _
     omega
+
+/-- Execute the first recursive band directly on packed input rows. Its private
+seed is loadable from the twelve node headers generated by the MOVE caller. -/
+theorem recursiveBandPackedRows {Config : Type} (U : Type) (input : Config → CutoffNodeInput)
+    (blocks : Config → ℕ) (positive : ∀ x, (input x).root.Positive)
+    (rows : ∀ x, 142080^((input x).depth+1) ∣ (input x).root.rows)
+    (label : ∀ x, (input x).root.beforeH = blocks x*prime^(64*(input x).root.width))
+    (active : ∀ x, (input x).cutoff < (input x).node.width)
+    (band : ∀ x, 49*((input x).w+1) ≤ 64*(input x).cutoff) :
+    ∃ states : ℕ, ∀ {Q : ℕ}, states ≤ Q →
+    ∃ (T : ℕ) (P : Type) (host : P → Pr P T Q prime U) (code : Pr P T Q prime U), ∃ src dst seed, ∃ A R : ℝ,
+    LoadsPackedSeed (nodeSeedWords ∘ input) (CutoffNodeInput.cells ∘ input) seed ∧
+    ∀ x, let p := input x
+      PackedPieceHandoffWithCharge cleanupWeight p.cells (packedChildOutput (p.w+1) p.cells)
+        host code src dst (seed x) (cutoffTreeBudget A R p.cutoff (p.depth-p.path.length) p.node+10*p.cells.size+22) := by
+  obtain ⟨q,child⟩ := recursiveBandRecords U 10
+  obtain ⟨r,parent⟩ := recursiveBandPackedParent (U := U) 10
+  refine ⟨max q r,?_⟩
+  intro Q room
+  obtain ⟨_,_,_,_,_,family⟩ := child ((le_max_left ..).trans room)
+  obtain ⟨T,P,host,code,src,dst,initial,A,R,loader,run⟩ := parent ((le_max_right ..).trans room) family
+  let job x := RecursiveBandNode.ofBand (input x) (blocks x) (positive x) (rows x) (label x) (active x) (band x)
+  refine ⟨T,P,host,code,src,dst,initial ∘ job,A,R,?_,fun x => run (job x)⟩
+  obtain ⟨rate,load⟩ := loader
+  refine ⟨rate,?_⟩
+  intro L V H K table place source apart
+  obtain ⟨program,prepare⟩ := load table place source apart
+  exact ⟨program,fun x => prepare (job x)⟩
 
 /-- A single installed machine executes all active records in the first
 recursive band, including every recursive remainder call. -/

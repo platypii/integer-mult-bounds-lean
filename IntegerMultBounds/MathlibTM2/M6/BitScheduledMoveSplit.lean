@@ -1,5 +1,6 @@
 module
 
+public import IntegerMultBounds.MathlibTM2.M6.BitHeaderRowCall
 public import IntegerMultBounds.MathlibTM2.M6.BitScheduledMoveSeedHeaders
 public import IntegerMultBounds.MathlibTM2.M6.BitPackedMoveCaller
 public import IntegerMultBounds.MathlibTM2.Host.StateTransport
@@ -48,7 +49,6 @@ theorem scheduledMoveSplit {P U : Type} {T Q : ℕ}
     (let q := 7+(CyclicRowCycle.states 142080+5)+4; q+q ≤ Q) →
     ∃ prep merge : Pr P T Q prime U, ∀ (host : P → Pr P T Q prime U) (entry : P),
       ∀ (p c : CutoffNodeInput) (child : c.node = scheduledChild prime p.node i),
-      let size : c.cells*142080 = p.cells := by rw [c.cells_share,child,scheduledChildVolume]
       ∀ x : Fin p.cells → ZMod 2, ∀ u (S : Stacks T prime),
       RecordPayload payload (fun _ => blank) 0 x S →
       (∀ j, S.L (bank j) = []) → (∀ j, S.R (bank j) = []) →
@@ -65,17 +65,7 @@ theorem scheduledMoveSplit {P U : Type} {T Q : ℕ}
         rw [← scheduledChildVolume p i, ← child]
         simp only [record,volume,packedDescriptor,CopyChildLayout.spectators]
         ring
-      let effect := packedChildOutput (c.w+1) c.cells
-        (Fin.lastCases (fun _ => 0) (fun row j => x ((finProdFinEquiv (j,row)).cast size)))
-      ∀ price,
-      (∀ v D, ParentStageWords (fun j => fan (j.castAdd 2)) fan c.cells
-          (Fin.lastCases (fun _ => 0) (fun row j => x ((finProdFinEquiv (j,row)).cast size))) D →
-        (∀ j, D.R (moveSeedHeaders r fields cut j) = nodeSeedWords c j) →
-        (D.R (cmp 0)).length = c.w → D.R (cmp 1) = binSyms c.root.width.size c.cutoff →
-        (∀ j : Fin 10, 2 ≤ j.val → D.R (cmp j) = []) →
-        ∃ z F n, Exec host (.call entry) (mk v D) n (mk z F) ∧
-          z.user = v.user ∧ CleanupBound D F n price ∧
-          ∃ y, ParentStageWords (fun j => dst (j.castAdd 2)) dst c.cells y F ∧ effect y) →
+      ∀ price, HeaderRowRun host (.call entry) fan dst (moveSeedHeaders r fields cut) cmp c price →
       ∃ z F n, Exec host ((prep.seq (.call entry)).seq merge) (mk u S) n (mk z F) ∧ z.user = u.user ∧
         CleanupBound S F n (price+2000000000*p.cells+12) ∧
         RecordPayload (bank (moveReturnPorts 0)) (fun _ => blank) 0
@@ -91,7 +81,8 @@ theorem scheduledMoveSplit {P U : Type} {T Q : ℕ}
   obtain ⟨merge,finish⟩ := placedChargedMergeReturn empty ports capacity
   let prep := (headers.seq (loadCompactWord payload tmp (bank (Fin.succ 0)))).seq pack
   refine ⟨stateMapProg id id Empty.elim prep,stateMapProg id id Empty.elim merge,?_⟩
-  intro host entry p c child size x u S data left free tl tr br countBlank clock radix middle fresh inherited cutoff headersOff record mass effect price branch
+  intro host entry p c child x u S data left free tl tr br countBlank clock radix middle fresh inherited cutoff headersOff record mass price branch
+  have size : c.cells*142080 = p.cells := by rw [c.cells_share,child,scheduledChildVolume]
   have pos : 0 < c.cells := Nat.mul_pos (pow_pos (pow_pos Shared50ModularControl.prime_prime.pos _) _)
     (Nat.mul_pos c.idlePositive (by decide))
   obtain ⟨v,D,a,prep,user,headerCost,words,frame⟩ := prepare p c child u S x data tl tr countBlank clock radix middle fresh inherited cutoff
@@ -132,7 +123,7 @@ theorem scheduledMoveSplit {P U : Type} {T Q : ℕ}
   norm_num [intervalSplitTapes] at splitCost
   have allHeaders j := ((rest _ (fun k => headersOff k j)).2.trans
     (unchanged _ (headersOff _ j).symm)).trans (words j)
-  obtain ⟨last,G,m,call,same,callCost,out⟩ := branch z F rows allHeaders
+  obtain ⟨last,G,m,call,same,callCost,out⟩ := branch _ z F rows allHeaders
     ((congrArg List.length (kept 0)).trans width) ((kept 1).trans cutAt)
     (fun j hj => (kept j).trans (clear j hj))
   obtain ⟨y,returned,action⟩ := out
