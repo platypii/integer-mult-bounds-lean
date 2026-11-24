@@ -52,13 +52,9 @@ theorem installedCopyFanout {U K : Type} {T : ℕ} (blocks : ℕ)
     let table := fun j => embProg share id (worker j)
     ∀ stage phase (j : Fin Copy.lifecycles.length),
     let life := Copy.lifecycles[j.val]
-    let src := (scheduledRecordPorts ports) 24
-    ∃ (loadStates finishStates : ℕ) (A B' : List (FlatCoordinateSchedule.Op 16)) (L : ℕ) (embed : Fin (B+H) ↪ Fin L)
+    ∃ (A B' : List (FlatCoordinateSchedule.Op 16)) (L : ℕ) (embed : Fin (B+H) ↪ Fin L)
       (fan : Fin (142081+2) ↪ Fin L) (a : Fin (FlatCoordinateCleanSchedule.tapeCount A) ↪ Fin L)
       (b : Fin (FlatCoordinateCleanSchedule.tapeCount B') ↪ Fin L),
-    loadStates ≤ Q → finishStates ≤ Q →
-    stateCount (FlatCoordinateCleanSchedule.program A) ≤ Q →
-    stateCount (FlatCoordinateCleanSchedule.program B') ≤ Q →
     let ext := Fin.castAddEmb 2 (n := L)
     let full := fan.trans ext
     let helper := Fin.last 142080
@@ -88,13 +84,14 @@ theorem installedCopyFanout {U K : Type} {T : ℕ} (blocks : ℕ)
           (phaseBasisTapes stages (fun _ => 0 : Fin V → ZMod 2)).tape i h =
             readAt blank (S.L (ports i)) (S.R (ports i))
               (h-(phaseBasisTapes stages (fun _ => 0 : Fin V → ZMod 2)).head i)
-      ∀ record dest q initial (x : Fin 142081 → Fin V → ZMod 2) u initialStacks,
-        let S := embStk ext initialStacks
+      ∀ record dest q initial (x : Fin 142081 → Fin V → ZMod 2) u initialStacks (prepared : Stacks (L+2) prime),
+        let S := embStk ext prepared
         let seed := embStk embed S
-        (∀ j : Fin 2, initialStacks.L (j.natAdd L) = [] ∧ initialStacks.R (j.natAdd L) = []) →
+        (∀ j : Fin 2, prepared.L (j.natAdd L) = [] ∧ prepared.R (j.natAdd L) = []) →
         ready record dest q initial seed → clean seed → valid (embStk share seed) →
-        HelperFan fan x S → work A a S → work B' b S →
-        cleanupWeight (S.L (embed src)) (S.R (embed src)) ≤ 2*V+4 →
+        work A a S → work B' b S → HelperFan full x initialStacks →
+        (∀ k, (∀ j, full j ≠ k) → initialStacks.L k = prepared.L k ∧ initialStacks.R k = prepared.R k) →
+        cleanupWeight (initialStacks.L (full (helper.castAdd 2))) (initialStacks.R (full (helper.castAdd 2))) ≤ 2*V+4 →
         let loadCost := 75*V*142088+6
         let localCost := 76*(life.targets.length+2)*V*142088+12
         ∃ z F n out, Exec (fun j => embProg ext id (embProg embed id (table j))) code (mk u initialStacks) n (mk z F) ∧
@@ -104,41 +101,65 @@ theorem installedCopyFanout {U K : Type} {T : ℕ} (blocks : ℕ)
           (∀ j : Fin 2, F.L (j.natAdd L) = [] ∧ F.R (j.natAdd L) = []) ∧ CopyFanoutEffect stage phase.1 phase.2 life (List.getElem_mem ..)
             (p.w+1) ((prime^(p.w+1))^112*p.B) p.stageFactor x out := by
   obtain ⟨states,build⟩ := installedCopyInterval (U := U) (K := K) blocks registers directory counters split source temp buffer unique sourceOff
-  refine ⟨states,?_⟩
-  intro Q room
+  classical
+  let I := Fin 9 × (Fin 32 × Fin 5) × Fin Copy.lifecycles.length
+  choose loadStates finishStates load finish fanout using fun i : I =>
+    copyFanoutWithLoadBound i.1 i.2.1.1 i.2.1.2 Copy.lifecycles[i.2.2.val] (List.getElem_mem ..)
+  let need := fun i : I => max (loadStates i) (finishStates i)
+  refine ⟨max states (Finset.univ.sup need),?_⟩
+  intro Q enough
+  obtain ⟨room,allFit⟩ := max_le_iff.mp enough
   obtain ⟨N,P,D,R,install⟩ := build room
   refine ⟨N,P,D,R,?_⟩
   intro caller regs fields count bank payload tmp buf r cut place Label Prog fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity wide workers
   obtain ⟨host,labels,make⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity wide workers
   refine ⟨host,labels,?_⟩
-  intro H worker ports owner share table stage phase j life src
+  intro H worker ports owner share table stage phase j life
+  let src := (scheduledRecordPorts ports) 24
   obtain ⟨A,B',L,embed,fan,a,b,shared,privateBank,privateA,privateB,wrap⟩ := make stage phase j
-  obtain ⟨q,s,load,finish,fanout⟩ := copyFanoutWithLoadBound stage phase.1 phase.2 life (List.getElem_mem ..)
-  refine ⟨q,s,A,B',L,embed,fan,a,b,?_⟩
-  intro left right qa qb ext full helper
-  obtain ⟨convert,setup,swaps,rate,basisRate,run⟩ := wrap qa qb
-  let window := (embProg fan Empty.elim (foreign (liftQ load left))).seq
-    (convert.seq (embProg fan Empty.elim (foreign (liftQ finish right))))
+  let ix : I := (stage,phase,j)
+  have fits : need ix ≤ Q := (Finset.le_sup (f := need) (Finset.mem_univ ix)).trans allFit
+  obtain ⟨left,right⟩ := max_le_iff.mp fits
+  refine ⟨A,B',L,embed,fan,a,b,?_⟩
+  intro ext full helper
+  obtain ⟨convert,setup,swaps,rate,basisRate,run⟩ := wrap
+  let window := (embProg fan Empty.elim (foreign (liftQ (load ix) left))).seq
+    (convert.seq (embProg fan Empty.elim (foreign (liftQ (finish ix) right))))
   let hsrc := fan (helper.castAdd 2)
   refine ⟨(embProg ext id window).seq (compactOwner (ext hsrc) ((0 : Fin 2).natAdd L) ((1 : Fin 2).natAdd L)),setup,swaps,rate,basisRate,?_⟩
-  intro p pos rows label headers i active band valid W M inst ready clean price V work record dest head initial x u initialStacks S seed empty stored free privateReady live pre post compact loadCost localCost
+  intro p pos rows label headers i active band valid W M inst ready clean price V work record dest head initial x u initialStacks prepared seeded seed preparedEmpty stored free privateReady pre post live samePrivate compact loadCost localCost
+  let S := embStk ext initialStacks
+  have privatePort k (outside : ∀ j, fan j ≠ k) : S.L k = seeded.L k ∧ S.R k = seeded.R k :=
+    samePrivate _ (fun j => ext.injective.ne (outside j))
+  have empty (j : Fin 2) : initialStacks.L (j.natAdd L) = [] ∧ initialStacks.R (j.natAdd L) = [] := by
+    obtain ⟨l,r⟩ := samePrivate (j.natAdd L) (fun h eq => by
+      have e := congrArg Fin.val eq
+      change (fan h).val = L+j.val at e
+      omega)
+    exact ⟨l.trans (preparedEmpty j).1,r.trans (preparedEmpty j).2⟩
+  have initialBound : cleanupWeight (S.L (embed src)) (S.R (embed src)) ≤ 2*V+4 := by
+    rw [shared]
+    exact compact
   let core := price+rate*(1+(setup+swaps*swapVolumeRate p.w)*p.cells)
   let budget := core+3*cleanupWeight (S.L (embed src)) (S.R (embed src))+basisRate*V+390+39*loadCost
   have positive : 0 < V := by
     rw [show V = p.cells from p.stageCells]
     exact Nat.mul_pos (pow_pos (pow_pos Shared50ModularControl.prime_prime.pos _) _) (Nat.mul_pos p.idlePositive (by decide))
-  obtain ⟨z,F,n,exec,paid,user,out,_⟩ := fanout fan [] (by simp) left right (fun j => embProg embed id (table j)) convert budget true
+  obtain ⟨z,F,n,exec,paid,user,out,_⟩ := fanout ix fan [] (by simp) left right (fun j => embProg embed id (table j)) convert budget true
     (fun _ => False) x (Nat.pos_of_mul_pos_left positive) (embDn ext u) S live (by as_aux_lemma =>
       intro v E loaded frame growth
-      have bankOK k (ne : k ≠ src) := frame _ (privateBank k ne)
+      have fromSeed k (outside : ∀ j, fan j ≠ k) :=
+        And.intro ((frame k outside).1.trans (privatePort k outside).1)
+          ((frame k outside).2.trans (privatePort k outside).2)
+      have bankOK k (ne : k ≠ src) := fromSeed _ (privateBank k ne)
       have before : work A a E := by
         intro k ne h
-        obtain ⟨l,r⟩ := frame _ (privateA k ne)
+        obtain ⟨l,r⟩ := fromSeed _ (privateA k ne)
         rw [l,r]
         exact pre k ne h
       have after : work B' b E := by
         intro k ne h
-        obtain ⟨l,r⟩ := frame _ (privateB k ne)
+        obtain ⟨l,r⟩ := fromSeed _ (privateB k ne)
         rw [l,r]
         exact post k ne h
       obtain ⟨y,G,m,word,runW,same,cost,represented,read⟩ := run p pos rows label headers active band

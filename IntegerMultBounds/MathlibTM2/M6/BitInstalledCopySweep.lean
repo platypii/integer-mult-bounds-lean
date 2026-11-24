@@ -1,0 +1,200 @@
+module
+
+public import IntegerMultBounds.MathlibTM2.M6.BitScalarMoveSequence
+public import IntegerMultBounds.MathlibTM2.M6.BitInstalledCopyInterval
+
+@[expose] public section
+namespace IntegerMultBounds.MathlibTM2.M6.BitNode
+open IntegerMultBounds.Machine IntegerMultBounds.Networks Stack Host Cover.Fallback M8.RevMachine
+open RecursiveInterchangeLayout M8.Machine.Segments
+open Certificates.PR589 Certificates.PR589.Nine
+open Shared50ModularControl (prime)
+
+/-- Allocate the nine window programs around one helper and run them in source order.
+Each window receives its own private seed and the previous window's compact helper. -/
+theorem sharedCompactCopyWindows {Q : ℕ} {U : Type} (stage : Fin 9) (run : StageRun) :
+    let J := Fin Copy.lifecycles.length
+    ∀ (H : J → ℕ) (owners : ∀ j, Fin (142081+2) ↪ Fin (H j)) (P : J → Type)
+      (body : ∀ j, P j → Pr (P j) (H j) Q prime U) (window : ∀ j, Pr (P j) (H j) Q prime U),
+    ∃ (N : ℕ) (fan : Fin (142081+2) ↪ Fin N) (R : Type) (host : R → Pr R N Q prime U)
+      (code : Pr R N Q prime U),
+    ∀ (seed : ∀ j, Stacks (H j) prime) (ownersIn : Stacks (142081+2) prime),
+    ∃ prepared : Stacks N prime, embStk fan prepared = ownersIn ∧
+    ∀ w B K (price : J → ℕ),
+    let V := (prime^w)^16*(B*prime^(64*(w*64))*K)
+    let helper := (Fin.last 142080).castAdd 2
+    let X := Fin 142081 → Fin V → ZMod 2
+    (∀ j (x : X) u S, HelperFan (owners j) x S →
+      (∀ l, (∀ i, owners j i ≠ l) → S.L l = (seed j).L l ∧ S.R l = (seed j).R l) →
+      cleanupWeight (S.L (owners j helper)) (S.R (owners j helper)) ≤ 2*V+4 →
+      ∃ z F t y, Exec (body j) (window j) (mk u S) t (mk z F) ∧ z.user = u.user ∧
+        CleanupBound S F t (price j) ∧ HelperFan (owners j) y F ∧
+        cleanupWeight (F.L (owners j helper)) (F.R (owners j helper)) ≤ 2*V+4 ∧
+        CopyFanoutEffect stage run.1 run.2 Copy.lifecycles[j.val] (List.getElem_mem ..) w B K x y) →
+    ∀ (x : X) u S, HelperFan fan x S →
+      (∀ l, (∀ i, fan i ≠ l) → S.L l = prepared.L l ∧ S.R l = prepared.R l) →
+      cleanupWeight (S.L (fan helper)) (S.R (fan helper)) ≤ 2*V+4 →
+      ∃ z F t y, Exec host code (mk u S) t (mk z F) ∧ z.user = u.user ∧
+        CleanupBound S F t ((List.ofFn price).sum+1) ∧ HelperFan fan y F ∧
+        cleanupWeight (F.L (fan helper)) (F.R (fan helper)) ≤ 2*V+4 ∧
+        InvocationComponentEffect stage run w B K 1 x y := by
+  intro J H owners P body window
+  classical
+  obtain ⟨N,fan,bank,atOwner,_,prepare,apart⟩ := copyWindowBanks H owners
+  let host := fun g : (j : J) × P j => embProg (bank g.1) (Sigma.mk g.1) (body g.1 g.2)
+  let placed := fun j => embProg (bank j) (Sigma.mk j) (window j)
+  refine ⟨N,fan,_,host,(List.finRange _).foldr (fun j tail => (placed j).seq tail) (.act .done),?_⟩
+  intro seed ownersIn
+  obtain ⟨prepared,view,privateSeed⟩ := prepare ownersIn seed
+  refine ⟨prepared,view,?_⟩
+  intro w B K price V helper X work x u S live fresh compact
+  let saved := fun j (E : Stacks N prime) => ∀ l, (∀ i, owners j i ≠ l) →
+    E.L (bank j l) = (seed j).L l ∧ E.R (bank j l) = (seed j).R l
+  let ready := fun (x : X) (E : Stacks N prime) => HelperFan fan x E ∧
+    cleanupWeight (E.L (fan helper)) (E.R (fan helper)) ≤ 2*V+4
+  let effect := fun (j : J) => CopyFanoutEffect stage run.1 run.2 Copy.lifecycles[j.val] (List.getElem_mem ..) w B K
+  let trace := fun (ls : List J) (x y : X) => ls.foldr (fun i next a =>
+    ∃ b, effect i a b ∧ next b) (fun a => a = y) x
+  have project j (E : Stacks N prime) : embStk (owners j) (embStk (bank j) E) = embStk fan E := by
+    simp only [embStk,Function.comp_def,atOwner]
+  have sweep := scheduledWindows_exec true host effect trace (fun _ => rfl)
+    (fun _ _ _ y _ e tail => ⟨y,e,tail⟩) ready saved price placed (fun _ => 0) (by
+      intro j data v E ok initial
+      obtain ⟨q,G,m,y,runW,same,paid,out,stock,act⟩ := work j data (embDn (bank j) v) (embStk (bank j) E)
+        (by simpa only [HelperFan,project] using ok.1) initial
+        (by simpa only [embStk,Function.comp_apply,atOwner] using ok.2)
+      obtain ⟨z,F,exec,_,user,projection,off⟩ := exec_emb (body' := host) (ι := Sigma.mk j)
+        (bank j).injective (fun _ => rfl) runW v rfl E rfl
+      subst G
+      refine ⟨z,F,m,y,exec,CleanupBound.place (bank j) off paid,user.trans same,⟨?_,?_⟩,act,?_⟩
+      · simpa only [HelperFan,project] using out
+      · simpa only [embStk,Function.comp_apply,atOwner] using stock
+      · intro i ne old l outside
+        obtain ⟨l₁,r₁⟩ := off _ ((apart i l outside).2 j ne.symm)
+        exact ⟨l₁.trans (old l outside).1,r₁.trans (old l outside).2⟩)
+    (List.finRange _) (List.nodup_finRange _)
+  obtain ⟨z,F,t,y,exec,paid,same,done,steps⟩ := sweep x u S ⟨live,compact⟩ (fun j _ l outside => by
+    obtain ⟨l₁,r₁⟩ := fresh _ (apart j l outside).1
+    exact ⟨l₁.trans (privateSeed j l outside).1,r₁.trans (privateSeed j l outside).2⟩)
+  exact ⟨z,F,t,y,exec,same,by simpa only [List.ofFn_eq_map,Nat.add_zero,workerCost,ite_true] using paid,done.1,done.2,
+    copyWindowTrace stage run.1 run.2 x y steps⟩
+
+noncomputable local instance : M8.Machine.Net := BinaryRadixEqualShared.supplierNet
+local notation "B" => rowSwapBlock.tapes+35
+
+/-- Run all nine installed in-band COPY windows on the same owner tapes. -/
+theorem installedCopySweep {U K : Type} {T : ℕ} (blocks : ℕ)
+    (registers : Fin 39 ↪ Fin T) (directory : Fin 6 → Fin T) (counters : Fin 9 ↪ Fin T)
+    (split : Fin (intervalSplitTapes+1) ↪ Fin T) (source temp buffer : Fin T)
+    (unique : (parentMoveReset ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers) directory (registers 38) counters temp buffer).Nodup)
+    (sourceOff : source ∉ parentMoveReset ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers) directory (registers 38) counters temp buffer) :
+    ∃ states : ℕ, ∀ {Q : ℕ}, states ≤ Q →
+    ∃ (N : ℕ) (P : Type) (D R : ℝ),
+    let caller := Fin.castAddEmb N (n := T)
+    let regs := registers.trans caller
+    let fields := caller ∘ directory
+    let count := counters.trans caller
+    let bank := split.trans caller
+    let payload := caller source
+    let tmp := caller temp
+    let buf := caller buffer
+    let r := (Fin.castLEEmb (by decide : 38 ≤ 39)).trans regs
+    let cut := regs 38
+    let place := Fin.castAddEmb 10 (n := T+N)
+    let Label := Option (P ⊕ K)
+    let Prog := Pr Label (T+N) Q prime U
+    (∀ j k, fields j ≠ r k) → (∀ k, count 2 ≠ regs k) → (∀ j, fields j ≠ count 2) →
+    (∀ j k, bank j ≠ regs k) → (∀ j, bank j ≠ count 2) →
+    (∀ j, bank j ≠ tmp) → (∀ j, bank j ≠ buf) → tmp ≠ buf →
+    (∀ k, tmp ≠ regs k ∧ buf ≠ regs k) → tmp ≠ count 2 → buf ≠ count 2 →
+    (∀ j, payload ≠ bank j) → payload ≠ count 2 → (∀ k, payload ≠ regs k) →
+    [payload,tmp,count 0].Nodup → [payload,tmp,bank (Fin.succ 0)].Nodup →
+    (let q := 7+(CyclicRowCycle.states 142080+5)+4; q+q ≤ Q) →
+    rowSwapBlock.states ≤ Q →
+    ∀ (wide : Prog) (workers : K → Prog), ∃ (host : Label → Prog),
+    (∀ k, host (some (.inr k)) = workers k) ∧
+    let H := (T+N)+10
+    let ports := Fin.castAddEmb H (n := B)
+    let owner := (scheduledRecordPorts (Function.Embedding.refl (Fin B))) 24
+    let share := Record.payloadBank owner (place payload)
+
+    ∀ (stage : Fin 9) (phase : StageRun),
+    let J := Fin Copy.lifecycles.length
+    ∃ (A B' : J → List (FlatCoordinateSchedule.Op 16)) (L : J → ℕ)
+      (embed : ∀ j, Fin (B+H) ↪ Fin (L j))
+      (a : ∀ j, Fin (FlatCoordinateCleanSchedule.tapeCount (A j)) ↪ Fin (L j))
+      (b : ∀ j, Fin (FlatCoordinateCleanSchedule.tapeCount (B' j)) ↪ Fin (L j))
+      (G : ℕ) (fan : Fin (142081+2) ↪ Fin G) (F : Type) (body : F → Pr F G Q prime U)
+      (code : Pr F G Q prime U) (setup swaps rate basisRate : J → ℕ),
+    ∀ (localSeed : ∀ j, Stacks (L j+2) prime) shared,
+    ∃ prepared : Stacks G prime, embStk fan prepared = shared ∧
+    ∀ (p : CutoffNodeInput), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
+      p.root.beforeH = blocks*prime^(64*p.root.width) →
+      (∀ k j, bank k ≠ moveSeedHeaders r fields cut j) →
+      let child := fun j : J => scheduledChild prime p.node (copyChildPosition (stage,phase,j))
+      (∀ j, p.cutoff < (child j).width) → 49*(7*(p.w+1)) ≤ 4096*p.cutoff →
+      let valid := fun S : Stacks H prime =>
+        MoveControls p r fields cut count tmp buf (embStk place S) ∧
+        (∀ j, S.L (place (bank j)) = [] ∧ S.R (place (bank j)) = []) ∧
+        (∀ j : Fin N, S.L (place (j.natAdd T)) = [] ∧ S.R (place (j.natAdd T)) = []) ∧
+        ∀ j : Fin 10, S.L (j.natAdd (T+N)) = [] ∧ S.R (j.natAdd (T+N)) = []
+      let W := p.stageWidth
+      let M := prime^(p.w+1)
+      let _ : NeZero M := ⟨pow_ne_zero _ Shared50ModularControl.prime_prime.ne_zero⟩
+      let ready := fun record dest q => RecordReady (b := prime) (w := p.w) (W := W) (d := 16)
+        (scheduledRecordPorts ports) M.size W.size record SparseRoleCircuit.encode (fun _ => blank) dest 0 q
+      let clean := fun S : Stacks (B+H) prime => ∀ k : Fin B, 35 ≤ k.val → S.L (ports k) = [] ∧ S.R (ports k) = []
+      let V := M^16*W
+      let work := fun {l : ℕ} stages (ports : Fin (FlatCoordinateCleanSchedule.tapeCount stages) ↪ Fin l)
+        (S : Stacks l prime) => ∀ i, i ≠ segmentSource stages → ∀ h,
+          (phaseBasisTapes stages (fun _ => 0 : Fin V → ZMod 2)).tape i h =
+            readAt blank (S.L (ports i)) (S.R (ports i))
+              (h-(phaseBasisTapes stages (fun _ => 0 : Fin V → ZMod 2)).head i)
+      let bill := fun j : J =>
+        cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (child j)+
+        2000001100*p.cells+4*(N+intervalSplitTapes+1)+2+
+        rate j*(1+(setup j+swaps j*swapVolumeRate p.w)*p.cells)+basisRate j*V+390+
+        39*(75*V*142088+6)+13*(76*(Copy.lifecycles[j.val].targets.length+2)*V*142088+12)+22*V+35
+      (∀ j, let S := embStk (Fin.castAddEmb 2) (localSeed j)
+            let seed := embStk (embed j) S
+            (∀ k : Fin 2, (localSeed j).L (k.natAdd (L j)) = [] ∧ (localSeed j).R (k.natAdd (L j)) = []) ∧
+            (∃ record dest q initial, ready record dest q initial seed) ∧ clean seed ∧ valid (embStk share seed) ∧
+            work (A j) (a j) S ∧ work (B' j) (b j) S) →
+      let helper := fan ((Fin.last 142080).castAdd 2)
+      ∀ (x : Fin 142081 → Fin V → ZMod 2) u S, HelperFan fan x S →
+        (∀ l, (∀ i, fan i ≠ l) → S.L l = prepared.L l ∧ S.R l = prepared.R l) →
+        cleanupWeight (S.L helper) (S.R helper) ≤ 2*V+4 →
+        ∃ z F n out, Exec body code (mk u S) n (mk z F) ∧ z.user = u.user ∧
+          CleanupBound S F n ((List.ofFn bill).sum+1) ∧ HelperFan fan out F ∧
+          cleanupWeight (F.L helper) (F.R helper) ≤ 2*V+4 ∧
+          InvocationComponentEffect stage phase (p.w+1) ((prime^(p.w+1))^112*p.B) p.stageFactor 1 x out := by
+  classical
+  obtain ⟨states,build⟩ := installedCopyFanout (U := U) (K := K) blocks registers directory counters split source temp buffer unique sourceOff
+  refine ⟨states,?_⟩
+  intro Q enough
+  obtain ⟨N,P,D,R,install⟩ := build enough
+  refine ⟨N,P,D,R,?_⟩
+  intro caller regs fields count bank payload tmp buf r cut place Label Prog fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity wide workers
+  obtain ⟨host,labels,make⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity wide workers
+  refine ⟨host,labels,?_⟩
+  intro H ports owner share stage phase J
+  let table := fun j => embProg share id (embProg place id (host j))
+  choose A B' L embed owners a b code setup swaps rate basisRate execute using make stage phase
+  let ext := fun j : J => Fin.castAddEmb 2 (n := L j)
+  let full := fun j => (owners j).trans (ext j)
+  let localBody := fun (j : J) i => embProg (ext j) id (embProg (embed j) id (table i))
+  obtain ⟨G,fan,F,body,program,sweep⟩ := sharedCompactCopyWindows stage phase (fun j => L j+2)
+    full (fun _ => Label) localBody code
+  refine ⟨A,B',L,embed,a,b,G,fan,F,body,program,setup,swaps,rate,basisRate,?_⟩
+  intro localSeed shared
+  obtain ⟨prepared,view,windows⟩ := sweep localSeed shared
+  refine ⟨prepared,view,?_⟩
+  intro p pos rows label headers child active band valid W M inst ready clean V work bill seeds
+  apply windows (p.w+1) ((prime^(p.w+1))^112*p.B) p.stageFactor bill
+  intro j x u S live frame compact
+  obtain ⟨empty,⟨record,dest,q,initial,stored⟩,free,controls,pre,post⟩ := seeds j
+  obtain ⟨z,F,n,y,exec,user,paid,out,stock,_,effect⟩ := execute j p pos rows label headers (active j) band
+    record dest q initial x u S (localSeed j) empty stored free controls pre post live frame compact
+  exact ⟨z,F,n,y,exec,user,paid,out,stock.le,effect⟩
+
+end IntegerMultBounds.MathlibTM2.M6.BitNode

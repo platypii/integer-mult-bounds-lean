@@ -85,8 +85,9 @@ theorem copyBasisInterval (life : Copy.Lifecycle) (scheduled : life ∈ Copy.lif
 /-- Allocate the two basis banks and the interval worker around the shared
 COPY helper. The worker runs on its original tape count and procedure table.
 Every other owner and both fan control tapes survive the conversion. -/
-theorem placedCopyBasisInterval {T : ℕ} (src : Fin T) (life : Copy.Lifecycle) (scheduled : life ∈ Copy.lifecycles) :
-    ∃ (A B : List (FlatCoordinateSchedule.Op 16)) (H : ℕ) (place : Fin T ↪ Fin H)
+theorem placedCopyBasisInterval (life : Copy.Lifecycle) (scheduled : life ∈ Copy.lifecycles) :
+    ∃ (A B : List (FlatCoordinateSchedule.Op 16)), ∀ {T : ℕ} (src : Fin T),
+    ∃ (H : ℕ) (place : Fin T ↪ Fin H)
       (fan : Fin (142081+2) ↪ Fin H) (a : Fin (FlatCoordinateCleanSchedule.tapeCount A) ↪ Fin H)
       (b : Fin (FlatCoordinateCleanSchedule.tapeCount B) ↪ Fin H),
       let owner := Fin.last 142080
@@ -121,6 +122,8 @@ theorem placedCopyBasisInterval {T : ℕ} (src : Fin T) (life : Copy.Lifecycle) 
         ∀ s h, y (copyAddress.symm (AffineFieldProgram.run (selectedWord w (life.sourceFrame,0)) s,h)) =
           x owner (copyAddress.symm (s,h)) := by
   obtain ⟨A,B,build⟩ := copyBasisInterval life scheduled
+  refine ⟨A,B,?_⟩
+  intro T src
   let owner := Fin.last 142080
   obtain ⟨H,place,fan,a,b,srcAt,enterAt,leaveAt,other,pre,post,_⟩ := phaseMoveBanks src owner A B
   have privatePort {m : ℕ} (ports : Fin m ↪ Fin H) (slot : Fin m)
@@ -132,7 +135,7 @@ theorem placedCopyBasisInterval {T : ℕ} (src : Fin T) (life : Copy.Lifecycle) 
     · rw [eq,← shared]
       exact ports.injective.ne ne.symm
     · exact (apart j eq k).symm
-  refine ⟨A,B,H,place,fan,a,b,srcAt,privatePort place src srcAt (fun j ne => (other j ne).1),
+  refine ⟨H,place,fan,a,b,srcAt,privatePort place src srcAt (fun j ne => (other j ne).1),
     privatePort a _ enterAt (fun j ne => (other j ne).2.1),
     privatePort b _ leaveAt (fun j ne => (other j ne).2.2),?_⟩
   intro P U Q body interval qa qb host

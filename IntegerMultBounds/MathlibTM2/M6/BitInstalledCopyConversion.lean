@@ -61,8 +61,6 @@ theorem installedCopyInterval {U K : Type} {T : ℕ} (blocks : ℕ)
     (∀ k, k ≠ src → ∀ j, fan j ≠ embed k) ∧
     (∀ k, k ≠ segmentSource A → ∀ j, fan j ≠ a k) ∧
     (∀ k, k ≠ segmentSource B' → ∀ j, fan j ≠ b k) ∧ (
-    stateCount (FlatCoordinateCleanSchedule.program A) ≤ Q →
-    stateCount (FlatCoordinateCleanSchedule.program B') ≤ Q →
     ∃ (code : Pr Label L Q prime U) (setup swaps rate basisRate : ℕ),
     ∀ (p : CutoffNodeInput), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
       p.root.beforeH = blocks*prime^(64*p.root.width) →
@@ -100,8 +98,14 @@ theorem installedCopyInterval {U K : Type} {T : ℕ} (blocks : ℕ)
           ∀ s h, y (copyAddress.symm (AffineFieldProgram.run (selectedWord (p.w+1) (life.sourceFrame,0)) s,h)) =
             x helper (copyAddress.symm (s,h))) := by
   obtain ⟨q,build⟩ := installedRestoredMove (U := U) (K := K) blocks registers directory counters split source temp buffer unique sourceOff
-  refine ⟨q,?_⟩
-  intro Q room
+  classical
+  let J := Fin Copy.lifecycles.length
+  choose A B' basis using fun j : J => placedCopyBasisInterval Copy.lifecycles[j.val] (List.getElem_mem ..)
+  let need := fun j : J => max (stateCount (FlatCoordinateCleanSchedule.program (A j)))
+    (stateCount (FlatCoordinateCleanSchedule.program (B' j)))
+  refine ⟨max q (Finset.univ.sup need),?_⟩
+  intro Q enough
+  obtain ⟨room,allFit⟩ := max_le_iff.mp enough
   obtain ⟨N,P,D,R,install⟩ := build room
   refine ⟨N,P,D,R,?_⟩
   intro caller regs fields count bank payload tmp buf r cut place Label Prog fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity wide workers
@@ -110,9 +114,10 @@ theorem installedCopyInterval {U K : Type} {T : ℕ} (blocks : ℕ)
   intro H worker ports owner share table stage phase j life src
   let i := copyChildPosition (stage,phase,j)
   obtain ⟨program,setup,swaps,rate,compile⟩ := copyPayloadBank worker (code i) (place payload) swapCapacity
-  obtain ⟨A,B',L,embed,fan,a,b,shared,privateBank,privateA,privateB,wrap⟩ := placedCopyBasisInterval src life (List.getElem_mem ..)
-  refine ⟨A,B',L,embed,fan,a,b,shared,privateBank,privateA,privateB,?_⟩
-  intro qa qb
+  obtain ⟨L,embed,fan,a,b,shared,privateBank,privateA,privateB,wrap⟩ := basis j src
+  refine ⟨A j,B' j,L,embed,fan,a,b,shared,privateBank,privateA,privateB,?_⟩
+  have fits : need j ≤ Q := (Finset.le_sup (f := need) (Finset.mem_univ j)).trans allFit
+  obtain ⟨qa,qb⟩ := max_le_iff.mp fits
   obtain ⟨code,basisRate,convert⟩ := wrap table program qa qb
   refine ⟨code,setup,swaps,rate,basisRate,?_⟩
   intro p pos rows label off index active band valid W M inst ready clean price V work record dest q initial x u S seed seedFrame stored free privateReady live pre post
@@ -167,38 +172,37 @@ theorem installedCopyInterval {U K : Type} {T : ℕ} (blocks : ℕ)
         tree+2000001100*cells+4*tapes+2+3*stock := by omega
     dsimp only [price,embStk,Function.comp_apply,place,payload,caller]
     exact arithmetic (cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node index)) p.cells (cleanupWeight (S.L (place payload)) (S.R (place payload))) (N+intervalSplitTapes+1))
-  as_aux_lemma =>
-    apply convert (p.w+1) W (Nat.pos_of_mul_pos_left (show 0 < V by
-      rw [show V = p.cells from p.stageCells]
-      exact Nat.mul_pos (pow_pos (pow_pos Shared50ModularControl.prime_prime.pos _) _) (Nat.mul_pos p.idlePositive (by decide)))) x u S (price+rate*(1+(setup+swaps*swapVolumeRate p.w)*p.cells)) live pre post
-    intro loaded v D' word basisFrame
-    have frame k (ne : k ≠ src) := And.intro ((basisFrame k ne).1.trans (seedFrame k ne).1) ((basisFrame k ne).2.trans (seedFrame k ne).2)
-    suffices result : ∃ z F n, Exec table program (mk v D') n (mk z F) ∧ z.user = v.user ∧
-        CleanupBound D' F n (price+3*cleanupWeight (D'.L src) (D'.R src)+rate*(1+(setup+swaps*swapVolumeRate p.w)*p.cells)) ∧
-        ready record dest q (fun k => Shared50RecursiveNodeRows.transpose (one_dvd lane.rows)
-          (fun k => loaded (k.cast size)) (k.cast size.symm)) F ∧ clean F ∧ valid (embStk share F) by
-      obtain ⟨z,F,n,run,user,bill,out,_⟩ := result
-      refine ⟨z,F,n,run,user,?_,fun h => ?_⟩
-      · rw [Nat.add_right_comm price] at bill
-        exact bill
-      · simpa only [List.map_ofFn] using out.src h
-    apply runInterval (fun k => loaded (k.cast size)) v D'
-    · apply stored.returnPayload (outBank := scheduledRecordPorts ports)
-        (fun k ne => frame _ ((scheduledRecordPorts ports).injective.ne ne))
-      intro h
-      simpa only [List.map_ofFn,Fin.cast_cast,Fin.cast_refl,id_eq] using (word h).symm
-    · intro k hk
-      have ne : ports k ≠ (scheduledRecordPorts ports) 24 := by
-        intro eq
-        have e := congrArg Fin.val eq
-        change k.val = 24 at e
-        omega
-      exact ⟨(frame _ ne).1.trans (free k hk).1,(frame _ ne).2.trans (free k hk).2⟩
-    · apply transfer _ privateReady
-      intro k ne
-      have off : share k ≠ (scheduledRecordPorts ports) 24 := by
-        rw [← show share (place payload) = (scheduledRecordPorts ports) 24 from Record.payloadBank_shared ..]
-        exact share.injective.ne ne
-      exact ⟨(frame _ off).1.symm,(frame _ off).2.symm⟩
+  apply convert (p.w+1) W (Nat.pos_of_mul_pos_left (show 0 < V by
+    rw [show V = p.cells from p.stageCells]
+    exact Nat.mul_pos (pow_pos (pow_pos Shared50ModularControl.prime_prime.pos _) _) (Nat.mul_pos p.idlePositive (by decide)))) x u S (price+rate*(1+(setup+swaps*swapVolumeRate p.w)*p.cells)) live pre post
+  intro loaded v D' word basisFrame
+  have frame k (ne : k ≠ src) := And.intro ((basisFrame k ne).1.trans (seedFrame k ne).1) ((basisFrame k ne).2.trans (seedFrame k ne).2)
+  suffices result : ∃ z F n, Exec table program (mk v D') n (mk z F) ∧ z.user = v.user ∧
+      CleanupBound D' F n (price+3*cleanupWeight (D'.L src) (D'.R src)+rate*(1+(setup+swaps*swapVolumeRate p.w)*p.cells)) ∧
+      ready record dest q (fun k => Shared50RecursiveNodeRows.transpose (one_dvd lane.rows)
+        (fun k => loaded (k.cast size)) (k.cast size.symm)) F ∧ clean F ∧ valid (embStk share F) by
+    obtain ⟨z,F,n,run,user,bill,out,_⟩ := result
+    refine ⟨z,F,n,run,user,?_,fun h => ?_⟩
+    · rw [Nat.add_right_comm price] at bill
+      exact bill
+    · simpa only [List.map_ofFn] using out.src h
+  apply runInterval (fun k => loaded (k.cast size)) v D'
+  · apply stored.returnPayload (outBank := scheduledRecordPorts ports)
+      (fun k ne => frame _ ((scheduledRecordPorts ports).injective.ne ne))
+    intro h
+    simpa only [List.map_ofFn,Fin.cast_cast,Fin.cast_refl,id_eq] using (word h).symm
+  · intro k hk
+    have ne : ports k ≠ (scheduledRecordPorts ports) 24 := by
+      intro eq
+      have e := congrArg Fin.val eq
+      change k.val = 24 at e
+      omega
+    exact ⟨(frame _ ne).1.trans (free k hk).1,(frame _ ne).2.trans (free k hk).2⟩
+  · apply transfer _ privateReady
+    intro k ne
+    have off : share k ≠ (scheduledRecordPorts ports) 24 := by
+      rw [← show share (place payload) = (scheduledRecordPorts ports) 24 from Record.payloadBank_shared ..]
+      exact share.injective.ne ne
+    exact ⟨(frame _ off).1.symm,(frame _ off).2.symm⟩
 
 end IntegerMultBounds.MathlibTM2.M6.BitNode
