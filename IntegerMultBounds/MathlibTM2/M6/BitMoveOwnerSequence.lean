@@ -10,22 +10,22 @@ open Shared50ModularControl (prime)
 /-- Route each paid MOVE to its scheduled owner. All invocations share the
 same physical scratch bank. A procedure label records the owner so recursive
 calls use the same placement as their caller. -/
-theorem moveOwnerSequence {P U : Type} {T Q V : ℕ} (body : P → Pr P T Q prime U)
+theorem moveOwnerSequence {P U I : Type} {T Q V : ℕ} (body : P → Pr P T Q prime U)
     (payload : Fin T) (code : Fin nodeChildren5.length → Pr P T Q prime U)
-    (stage : Fin 9) (phase : StageRun) (ops : List MoveIndex)
-    (action : MoveIndex → (Fin V → ZMod 2) → Fin V → ZMod 2)
-    (price : MoveIndex → ℕ) (stock : ℕ)
+    (stage : Fin 9) (phase : StageRun) (edge : I → MoveIndex) (ops : List I)
+    (action : I → (Fin V → ZMod 2) → Fin V → ZMod 2)
+    (price : I → ℕ) (stock : ℕ)
     (ready : Stacks T prime → Prop)
     (transfer : ∀ {S F}, (∀ j, j ≠ payload → S.L j = F.L j ∧ S.R j = F.R j) → ready S → ready F) :
-    let target := fun i : MoveIndex => ownerTape stage phase.1 phase.2 (paidRegister i.val)
+    let target := fun i : I => ownerTape stage phase.1 phase.2 (paidRegister (edge i).val)
     let bank := fun j : Fin 142081 => Record.payloadBank j payload
     let host := fun label : Fin 142081 × P => embProg (bank label.1) (Prod.mk label.1) (body label.2)
     let program := fun i => embProg (bank (target i)) (Prod.mk (target i))
-      (code (phaseChildPositions.choose (stage,phase,i)))
+      (code (phaseChildPositions.choose (stage,phase,edge i)))
     (∀ i ∈ ops, ∀ x u S, RecordPayload payload (fun _ => blank) 0 x S →
       cleanupWeight (S.L payload) (S.R payload) ≤ stock →
       ready S →
-      ∃ z F n, Exec body (code (phaseChildPositions.choose (stage,phase,i))) (mk u S) n (mk z F) ∧
+      ∃ z F n, Exec body (code (phaseChildPositions.choose (stage,phase,edge i))) (mk u S) n (mk z F) ∧
         z.user = u.user ∧ CleanupBound S F n (price i) ∧
         RecordPayload payload (fun _ => blank) 0 (action i x) F ∧
         cleanupWeight (F.L payload) (F.R payload) ≤ stock ∧

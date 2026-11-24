@@ -1,0 +1,151 @@
+module
+
+public import IntegerMultBounds.MathlibTM2.M6.BitMoveOwnerSequence
+
+@[expose] public section
+namespace IntegerMultBounds.MathlibTM2.M6.BitNode
+open IntegerMultBounds.Machine IntegerMultBounds.Networks Stack Host Cover.Fallback M8.RevMachine
+open RecursiveInterchangeLayout
+open Shared50ModularControl (prime)
+
+/-- A live MOVE paired with the physical phase edge whose child it executes. -/
+structure PhaseBandMove (p : CutoffNodeInput) (stage : Fin 9) (phase : StageRun) where
+  edge : MoveIndex
+  move : BandMoveAt p
+  position : move.index = phaseChildPositions.choose (stage,phase,edge)
+
+/-- An ordered selection of live, in-band phase edges determines the
+physical owner sequence without supplying any child execution witnesses. -/
+theorem phaseBandMoves (p : CutoffNodeInput) (blocks : ℕ) (positive : p.root.Positive)
+    (rows : 142080^(p.depth+1) ∣ p.root.rows)
+    (label : p.root.beforeH = blocks*prime^(64*p.root.width))
+    (stage : Fin 9) (phase : StageRun) {k : ℕ} (edges : Fin k ↪ MoveIndex)
+    (active : ∀ j, p.cutoff < (scheduledChild prime p.node (phaseChildPositions.choose (stage,phase,edges j))).width)
+    (band : ∀ j, 49*(nodeChildren5[(phaseChildPositions.choose (stage,phase,edges j)).val]*(p.w+1)) ≤ 4096*p.cutoff) :
+    ∃ steps : List (PhaseBandMove p stage phase), steps.map PhaseBandMove.edge = List.ofFn edges.toFun ∧
+      (steps.map (fun op => op.move.index)).Nodup := by
+  choose op position using fun j => BandMoveAt.atIndex p blocks positive rows label _ (active j) (band j)
+  let atEdge (j : Fin k) : PhaseBandMove p stage phase := ⟨edges j,op j,position j⟩
+  refine ⟨List.ofFn atEdge,by simp [List.map_ofFn,atEdge,Function.comp_def],?_⟩
+  rw [List.map_ofFn,List.nodup_ofFn]
+  intro i j eq
+  change (op i).index = (op j).index at eq
+  rw [position,position] at eq
+  exact edges.injective (congrArg (fun v => v.2.2) (phaseChildPositions.choose.injective eq))
+
+theorem installedOwnerMoves {U K : Type} {T : ℕ} (blocks : ℕ)
+    (registers : Fin 39 ↪ Fin T) (directory : Fin 6 → Fin T) (counters : Fin 9 ↪ Fin T)
+    (split : Fin (intervalSplitTapes+1) ↪ Fin T) (source temp buffer : Fin T)
+    (unique : (parentMoveReset ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers) directory (registers 38) counters temp buffer).Nodup)
+    (sourceOff : source ∉ parentMoveReset ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers) directory (registers 38) counters temp buffer) :
+    ∃ states : ℕ, ∀ {Q : ℕ}, states ≤ Q →
+    ∃ (N : ℕ) (P : Type) (D R : ℝ),
+    let caller := Fin.castAddEmb N (n := T)
+    let regs := registers.trans caller
+    let fields := caller ∘ directory
+    let count := counters.trans caller
+    let bank := split.trans caller
+    let payload := caller source
+    let tmp := caller temp
+    let buf := caller buffer
+    let r := (Fin.castLEEmb (by decide : 38 ≤ 39)).trans regs
+    let cut := regs 38
+    let reset := parentMoveReset r fields cut count tmp buf
+    let place := Fin.castAddEmb 10 (n := T+N)
+    let Label := Option (P ⊕ K)
+    let Prog := Pr Label (T+N) Q prime U
+    (∀ j k, fields j ≠ r k) → (∀ k, count 2 ≠ regs k) → (∀ j, fields j ≠ count 2) →
+    (∀ j k, bank j ≠ regs k) → (∀ j, bank j ≠ count 2) →
+    (∀ j, bank j ≠ tmp) → (∀ j, bank j ≠ buf) → tmp ≠ buf →
+    (∀ k, tmp ≠ regs k ∧ buf ≠ regs k) → tmp ≠ count 2 → buf ≠ count 2 →
+    (∀ j, payload ≠ bank j) → payload ≠ count 2 → (∀ k, payload ≠ regs k) →
+    [payload,tmp,count 0].Nodup → [payload,tmp,bank (Fin.succ 0)].Nodup →
+    (let q := 7+(CyclicRowCycle.states 142080+5)+4; q+q ≤ Q) →
+    ∀ (wide : Prog) (workers : K → Prog), ∃ (host : Label → Prog) (code : Fin nodeChildren5.length → Pr Label ((T+N)+10) Q prime U),
+    (∀ k, host (some (.inr k)) = workers k) ∧ ∀ (p : CutoffNodeInput),
+      p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
+      p.root.beforeH = blocks*prime^(64*p.root.width) →
+      (∀ k j, bank k ≠ moveSeedHeaders r fields cut j) →
+      ∀ (stage : Fin 9) (phase : StageRun) (steps : List (PhaseBandMove p stage phase)) stock,
+      1192*p.cells+4 ≤ stock →
+      let H := (T+N)+10
+      let select := fun op : PhaseBandMove p stage phase => ownerTape stage phase.1 phase.2 (paidRegister op.edge.val)
+      let worker := fun j => embProg place id (host j)
+      let ports := fun j : Fin 142081 => Record.payloadBank j (place payload)
+      let table := fun label : Fin 142081 × Label => embProg (ports label.1) (Prod.mk label.1) (worker label.2)
+      let program := fun op => embProg (ports (select op)) (Prod.mk (select op)) (code op.move.index)
+      let ready := fun S : Stacks H prime =>
+        MoveControls p r fields cut count tmp buf (embStk place S) ∧
+        (∀ j, S.L (place (bank j)) = [] ∧ S.R (place (bank j)) = []) ∧
+        (∀ j : Fin N, S.L (place (j.natAdd T)) = [] ∧ S.R (place (j.natAdd T)) = []) ∧
+        ∀ j : Fin 10, S.L (j.natAdd (T+N)) = [] ∧ S.R (j.natAdd (T+N)) = []
+      ∀ (data : Fin 142081 → Fin p.cells → ZMod 2) u S,
+        (∀ j, RecordPayload (j.castAdd H) (fun _ => blank) 0 (data j) S) →
+        (∀ j : Fin 142081, cleanupWeight (S.L (j.castAdd H)) (S.R (j.castAdd H)) ≤ stock) →
+        ready (embStk (Fin.natAddEmb 142081) S) →
+        let result := steps.foldl (fun x op => Function.update x (select op) (op.move.apply (x (select op)))) data
+        ∃ z F n, Exec table (steps.foldr (fun op tail => (program op).seq tail) (.act .done)) (mk u S) n (mk z F) ∧
+          z.user = u.user ∧ CleanupBound S F n ((steps.map (fun op => cutoffTreeBudget D R p.cutoff
+            (p.depth-(p.path.length+1)) (scheduledChild prime p.node op.move.index)+2000001100*p.cells+
+            3*stock+4*(N+intervalSplitTapes+1)+2)).sum+1) ∧
+          (∀ j, RecordPayload (j.castAdd H) (fun _ => blank) 0 (result j) F) ∧
+          (∀ j : Fin 142081, cleanupWeight (F.L (j.castAdd H)) (F.R (j.castAdd H)) ≤ stock) ∧
+          ready (embStk (Fin.natAddEmb 142081) F) := by
+  obtain ⟨q,build⟩ := installedRestoredMove (U := U) (K := K) blocks registers directory counters split source temp buffer unique sourceOff
+  refine ⟨q,?_⟩
+  intro Q room
+  obtain ⟨N,P,D,R,install⟩ := build room
+  refine ⟨N,P,D,R,?_⟩
+  intro caller regs fields count bank payload tmp buf r cut reset place Label Prog fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity wide workers
+  obtain ⟨host,code,labels,run⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity wide workers
+  refine ⟨host,code,labels,?_⟩
+  intro p pos rows label off stage phase steps stock fits H select worker ports table program ready
+  let price := fun op : PhaseBandMove p stage phase => cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1))
+    (scheduledChild prime p.node op.move.index)+2000001100*p.cells+3*stock+4*(N+intervalSplitTapes+1)+2
+  have resetMap : (parentMoveReset ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers) directory
+      (registers 38) counters temp buffer).map caller = reset := by
+    simp only [reset,parentMoveReset,parentMoveScratch,List.map_append,List.map_ofFn,List.map_cons,List.map_nil]
+    rfl
+  have miss (j) (h : j ∈ reset) : j ≠ payload := by
+    rintro rfl
+    rw [← resetMap] at h
+    obtain ⟨k,hk,eq⟩ := List.mem_map.mp h
+    exact sourceOff (caller.injective eq ▸ hk)
+  have separate {a b : ℕ} (i : Fin a) (j : Fin b) : j.natAdd a ≠ i.castAdd b := by
+    intro eq
+    have h := congrArg Fin.val eq
+    change a+j.val = i.val at h
+    omega
+  have transfer {S F : Stacks H prime} (same : ∀ j, j ≠ place payload → S.L j = F.L j ∧ S.R j = F.R j)
+      (h : ready S) : ready F := by
+    refine ⟨h.1.restore (fun j hj => ?_),?_,?_,?_⟩
+    · obtain ⟨l,r⟩ := same _ (place.injective.ne (miss _ hj))
+      exact ⟨l.symm,r.symm⟩
+    · intro j
+      obtain ⟨l,r⟩ := same _ (place.injective.ne (payloadBank j).symm)
+      exact ⟨l.symm.trans (h.2.1 j).1,r.symm.trans (h.2.1 j).2⟩
+    · intro j
+      obtain ⟨l,r⟩ := same _ (place.injective.ne (separate source j))
+      exact ⟨l.symm.trans (h.2.2.1 j).1,r.symm.trans (h.2.2.1 j).2⟩
+    · intro j
+      obtain ⟨l,r⟩ := same _ (separate payload j)
+      exact ⟨l.symm.trans (h.2.2.2 j).1,r.symm.trans (h.2.2.2 j).2⟩
+  have routed := moveOwnerSequence worker (place payload) code stage phase PhaseBandMove.edge steps
+    (fun op => op.move.apply) price stock ready transfer
+  have indexEq : ∀ op : PhaseBandMove p stage phase, phaseChildPositions.choose (stage,phase,op.edge) = op.move.index :=
+    fun op => op.position.symm
+  simp only [indexEq] at routed
+  apply routed
+  intro op _ x u S data size h
+  let o := op.move
+  obtain ⟨z,F,n,exec,user,cost,out,weight,ctrl,bankFree,suffix,archive⟩ := run o.index p o.child o.node pos rows label
+    o.root o.depth o.path o.cutoff o.active o.band x u S h.1 h.2.2.2 data (fun j => (h.2.1 j).1)
+    (fun j => (h.2.1 j).2) off h.2.2.1
+  refine ⟨z,F,n,exec,user,?_,o.castOutput _ _ _ out,weight.trans fits,ctrl,bankFree,suffix,archive⟩
+  intro js nd
+  apply (cost js nd).trans
+  apply Nat.add_le_add_left
+  dsimp only [price,o,embStk,Function.comp_apply,place,payload,caller] at size ⊢
+  omega
+
+end IntegerMultBounds.MathlibTM2.M6.BitNode

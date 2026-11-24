@@ -36,25 +36,7 @@ theorem atIndex (p : CutoffNodeInput) (blocks : ℕ) (positive : p.root.Positive
     simpa only [CutoffNodeInput.node,root,path] using next
   exact ⟨⟨i,c,node,root,depth,path,cutoff,by simpa only [node,cutoff] using active,band⟩,rfl⟩
 
-/-- Select a range of positive MOVE edges in one PR589 stage invocation.
-Distinct edge positions receive distinct child budgets even when the same
-pair of endpoints occurs twice. -/
-theorem phaseRange (p : CutoffNodeInput) (blocks : ℕ) (positive : p.root.Positive)
-    (rows : 142080^(p.depth+1) ∣ p.root.rows)
-    (label : p.root.beforeH = blocks*prime^(64*p.root.width))
-    (stage : Fin 9) (run : StageRun) {k : ℕ} (edges : Fin k ↪ MoveIndex)
-    (active : ∀ j, p.cutoff < (scheduledChild prime p.node (phaseChildPositions.choose (stage,run,edges j))).width)
-    (band : ∀ j, 49*(nodeChildren5[(phaseChildPositions.choose (stage,run,edges j)).val]*(p.w+1)) ≤ 4096*p.cutoff) :
-    ∃ steps : List (BandMoveAt p), steps.map index =
-      List.ofFn (fun j => phaseChildPositions.choose (stage,run,edges j)) ∧ (steps.map index).Nodup := by
-  choose op position using fun j => atIndex p blocks positive rows label _ (active j) (band j)
-  refine ⟨List.ofFn op,?_,?_⟩
-  · simp [List.map_ofFn,Function.comp_def,position]
-  · rw [List.map_ofFn,List.nodup_ofFn]
-    intro i j eq
-    change (op i).index = (op j).index at eq
-    rw [position,position] at eq
-    exact edges.injective (congrArg (fun v => v.2.2) (phaseChildPositions.choose.injective eq))
+-- The index-only phaseRange (19156798) is subsumed by phaseBandMoves, which retains the owner edge.
 
 /-- After a MOVE segment, exactly the budgets of the other positions remain
 available for COPY, idle, and subsequent MOVE segments. -/
