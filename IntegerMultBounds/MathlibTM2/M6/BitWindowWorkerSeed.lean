@@ -11,6 +11,28 @@ open Shared50ModularControl (prime)
 
 local notation "B" => rowSwapBlock.tapes+35
 
+/-- Read-only parent controls and the seven external tapes used to initialize a phase. -/
+structure StagePhaseControls {T Z : ℕ} (p : CutoffNodeInput) (r : Fin 38 ↪ Fin T)
+    (fields : Fin 6 → Fin T) (cut : Fin T) (count : Fin 9 ↪ Fin T) (tmp buf : Fin T)
+    (parent : Fin T ↪ Fin Z) (external : Fin 7 ↪ Fin Z) (S : Stacks Z prime) : Prop where
+  controls : MoveControls p r fields cut count tmp buf (embStk parent S)
+  modulus : S.R (external 0) = binSyms (prime^(p.w+1)).size (prime^(p.w+1))
+  spectator : S.R (external 1) = binSyms p.stageWidth.size p.stageWidth
+  unit : S.R (external 2) = binSyms 1 1
+  atom : S.R (external 3) = binSyms (p.w+1).size (p.w+1)
+  temp : S.R (external 4) = []
+  saved : S.R (external 5) = []
+  cutoff : S.R (external 6) = binSyms p.root.width.size p.cutoff
+
+theorem StagePhaseControls.restore {T Z p r fields cut count tmp buf parent external}
+    {S F : Stacks Z prime} (h : StagePhaseControls (T := T) p r fields cut count tmp buf parent external S)
+    (parentKept : ∀ j, F.L (parent j) = S.L (parent j) ∧ F.R (parent j) = S.R (parent j))
+    (externalKept : ∀ j, F.R (external j) = S.R (external j)) :
+    StagePhaseControls p r fields cut count tmp buf parent external F :=
+  ⟨h.controls.restore (fun j _ => parentKept j), (externalKept 0).trans h.modulus,
+    (externalKept 1).trans h.spectator, (externalKept 2).trans h.unit, (externalKept 3).trans h.atom,
+    (externalKept 4).trans h.temp, (externalKept 5).trans h.saved, (externalKept 6).trans h.cutoff⟩
+
 /-- A single record image initializes every MOVE or COPY worker. Outside the record bank,
 only the eight parent control words have nonempty stacks. -/
 theorem windowWorkerSeed {T N n : ℕ} (p : CutoffNodeInput)

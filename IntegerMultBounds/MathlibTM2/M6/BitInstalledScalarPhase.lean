@@ -397,10 +397,7 @@ theorem installedScalarPhase {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 
         3*stock+basisRate j*V+390
       ∀ (x : Fin 142081 → Fin V → ZMod 2) u S, HelperFan (fan.trans arena) x S →
         (∀ i : Fin 142081, cleanupWeight (S.L (arena (fan (i.castAdd 2)))) (S.R (arena (fan (i.castAdd 2)))) ≤ stock) →
-        MoveControls p r fields cut count tmp buf (embStk parent S) →
-        S.R (external 0) = binSyms M.size M → S.R (external 1) = binSyms W.size W →
-        S.R (external 2) = binSyms 1 1 → S.R (external 3) = binSyms (p.w+1).size (p.w+1) →
-        S.R (external 4) = [] → S.R (external 5) = [] → S.R (external 6) = binSyms p.root.width.size p.cutoff →
+        StagePhaseControls p r fields cut count tmp buf parent external S →
         (∀ l, (∀ i, fan i ≠ l) → S.L (arena l) = [] ∧ S.R (arena l) = []) →
         ∃ z F t, Exec placed program (mk u S) t (mk z F) ∧ z.user = u.user ∧
           CleanupBound S F t (((178*(selectedPhaseSchedule afterCopy).1.length*p.cells+
@@ -420,7 +417,8 @@ theorem installedScalarPhase {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 
   obtain ⟨init,load⟩ := initializeWindowBanks placed outer parentPorts writer fan r fields cut count tmp buf target privateTarget apart regsOk
   obtain ⟨release,releaseRun⟩ := releaseWindowBank placed arena fan
   refine ⟨(init.seq (embProg arena id code)).seq release,?_⟩
-  intro p pos rows label headers child active recurse W M V stock bill x u S live bounded parentReady modulus spectator unit atom ht hs cutWord empty
+  intro p pos rows label headers child active recurse W M V stock bill x u S live bounded controls empty
+  obtain ⟨parentReady,modulus,spectator,unit,atom,ht,hs,cutWord⟩ := controls
   let reset := parentMoveReset r fields cut count tmp buf
   have resetMap : (parentMoveReset ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers) directory
       (registers 38) counters temp buffer).map caller = reset := by

@@ -147,15 +147,14 @@ theorem installedCopySweep {U K : Type} {T : ℕ} (blocks : ℕ)
       ∀ (x : Fin 142081 → Fin V → ZMod 2) u S stockLimit, HelperFan (fan.trans place) x S →
         (∀ i : Fin 142081, let k := place (fan (i.castAdd 2))
           cleanupWeight (S.L k) (S.R k) ≤ stockLimit) →
-        MoveControls p r fields cut count tmp buf (embStk parent S) →
-        S.R (external 0) = binSyms M.size M → S.R (external 1) = binSyms W.size W →
-        S.R (external 2) = binSyms 1 1 → S.R (external 3) = binSyms (p.w+1).size (p.w+1) →
-        S.L copyTmp = [] → S.R copyTmp = [] → S.R copySaved = [] → S.R (external 6) = binSyms p.root.width.size p.cutoff →
+        StagePhaseControls p r fields cut count tmp buf parent external S →
+        S.L copyTmp = [] →
         (∀ l, (∀ i, fan i ≠ l) → S.L (place l) = [] ∧ S.R (place l) = []) →
         cleanupWeight (S.L helper) (S.R helper) ≤ 2*V+4 →
         ∃ z F n out, Exec machine codeWithHeaders (mk u S) n (mk z F) ∧ z.user = u.user ∧
           CleanupBound S F n ((178*9*p.cells+9*(8*(S.R (external 6)).length+6)+2)+(2700*p.cells+((List.ofFn bill).sum+1))+4*G+1+142081*(stockLimit+14*V+19)+1) ∧ HelperFan (fan.trans place) out F ∧
-          cleanupWeight (F.L helper) (F.R helper) ≤ 2*V+4 ∧
+          (∀ i : Fin 142081, let k := place (fan (i.castAdd 2))
+            cleanupWeight (F.L k) (F.R k) = 2*V+4) ∧
           (∀ i : Fin 142081, let k := place (fan (i.castAdd 2))
             F.L k = [] ∧ F.R k = List.ofFn (fun j => SparseRoleCircuit.encode (out i j))) ∧
           (∀ k, (∀ i, place (fan i) ≠ k) → F.L k = S.L k ∧ F.R k = S.R k) ∧
@@ -223,8 +222,8 @@ theorem installedCopySweep {U K : Type} {T : ℕ} (blocks : ℕ)
     (compactOwner (fullFan (i.castAdd 2)) copyTmp copySaved).seq tail) (.act .done : Pr F Z Q prime U)
   refine ⟨((loader.seq (embProg arena id program)).seq
     release).seq pack,?_⟩
-  intro p pos rows label headers child active recurse W M inst V bill helper x u S stockLimit live ownerStock parentReady
-    modulus spectator unit atom tmpLeft ht hs cutWord empty compact
+  intro p pos rows label headers child active recurse W M inst V bill helper x u S stockLimit live ownerStock controls tmpLeft empty compact
+  obtain ⟨parentReady,modulus,spectator,unit,atom,ht,hs,cutWord⟩ := controls
   let parent := embStk parentPorts S
   let shared := embStk (fan.trans arena) S
   have separate {n m : ℕ} (j : Fin n) (k : Fin m) : k.natAdd n ≠ j.castAdd m := by
@@ -325,12 +324,13 @@ theorem installedCopySweep {U K : Type} {T : ℕ} (blocks : ℕ)
     (fun i _ => ownerStock i) ((offFan _ (externalOff 4)).1.trans tmpLeft)
     ((offFan _ (externalOff 4)).2.trans ht) ((offFan _ (externalOff 5)).2.trans hs)
   have canonical i := words i (List.mem_finRange i)
-  obtain ⟨hl,hr⟩ := canonical (Fin.last 142080)
   refine ⟨z,G',_,y,(core.seq clear).seq packed,user'.trans (sameLast.trans (zu.trans (user.trans same))),
     by simpa only [List.length_finRange,tapeCharge,cleanupWeight] using bill',live',?_,canonical,?_,effect⟩
-  · change cleanupWeight (G'.L (fullFan ((Fin.last 142080).castAdd 2))) (G'.R (fullFan ((Fin.last 142080).castAdd 2))) ≤ _
-    change G'.L (fullFan ((Fin.last 142080).castAdd 2)) = [] at hl
-    change G'.R (fullFan ((Fin.last 142080).castAdd 2)) = List.ofFn _ at hr
+  · intro i
+    obtain ⟨hl,hr⟩ := canonical i
+    change cleanupWeight (G'.L (fullFan (i.castAdd 2))) (G'.R (fullFan (i.castAdd 2))) = _
+    change G'.L (fullFan (i.castAdd 2)) = [] at hl
+    change G'.R (fullFan (i.castAdd 2)) = List.ofFn _ at hr
     rw [hl,hr]
     simp [cleanupWeight]
   · intro k miss
