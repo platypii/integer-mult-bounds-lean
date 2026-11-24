@@ -20,6 +20,7 @@ theorem loadedBandRows {Config P A U : Type} {N T Q : ℕ}
     let bank := Fin.natAddEmb T (m := N)
     let headers := fun i => (fields i).castAdd N
     ∃ place : Fin N ↪ Fin (T+N), (∀ i, place (src i) = (fan i).castAdd N) ∧
+      (∀ j, (∀ i, src i ≠ j) → place j = bank j) ∧
       ∀ (host : A → Pr A (T+N) Q prime U) (label : P → A),
       (∀ f, host (label f) = embProg place label (body f)) →
       ∃ code, ∀ x, let c := input x
@@ -34,7 +35,7 @@ theorem loadedBandRows {Config P A U : Type} {N T Q : ℕ}
   refine ⟨rate,?_⟩
   intro fan fields bank headers
   obtain ⟨place,shared,privateAt⟩ := adjacentStagePlacement fan src
-  refine ⟨place,shared,?_⟩
+  refine ⟨place,shared,privateAt,?_⟩
   intro host label installed
   have separate (j : Fin N) (k : Fin T) : bank j ≠ k.castAdd N := by
     intro eq
@@ -131,7 +132,7 @@ theorem initializedRecursiveBand {Config A U : Type} {T : ℕ} (input : Config �
     exact cutoffNodeBudget_closed c (active x) (rows x) localRate (max 0 R) lam
       (add_nonneg (le_max_left ..) (Nat.cast_nonneg _)) (le_max_left ..) exponent gap
   intro fan fields bank headers
-  obtain ⟨place,shared,compile⟩ := install fan fields
+  obtain ⟨place,shared,_,compile⟩ := install fan fields
   refine ⟨place,shared,?_⟩
   intro host label installed
   obtain ⟨worker,execute⟩ := compile host label installed
