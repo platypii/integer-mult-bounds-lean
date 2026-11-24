@@ -1163,7 +1163,7 @@ private theorem word_of_involutive_scatter {I A J R : Type*} (addr : I ≃ A × 
 open IntegerMultBounds.Networks.Certificates.PR589 in
 /-- Copy the retained source onto the temporary, run the host conversion once, add the
 converted word to the scheduled targets, and clear the temporary for the next window. -/
-theorem copyFanoutWithFrame (n : Fin 9) (r : Fin 32) (d : Fin 5) (life : Copy.Lifecycle)
+theorem copyFanoutWithLoadBound (n : Fin 9) (r : Fin 32) (d : Fin 5) (life : Copy.Lifecycle)
     (scheduled : life ∈ Copy.lifecycles) :
     let src := ownerTape n r d ⟨life.source,(Copy.source_bounds life scheduled).2⟩
     let tmp := Fin.last 142080
@@ -1187,6 +1187,7 @@ theorem copyFanoutWithFrame (n : Fin 9) (r : Fin 32) (d : Fin 5) (life : Copy.Li
     let output := Function.update (fun j i => if j ∈ targets then data j i + common i else data j i) tmp 0
     ready data S →
     (∀ v D, ready (Function.update data tmp (data src)) D → outside S D →
+      CleanupBound S D 0 (13*((14*V+14*(FlatCoordinateSchedule.bits V).length+33)*142088+6)) →
       ∃ z F t y, Exec body convert (mk v D) t (mk z F) ∧ workerCost charged D F (t+stock F) (budget+stock D) ∧ z.user = v.user ∧
         ready (Function.update data tmp y) F ∧
         (∀ s j, y (addr.symm (move s,j)) = data src (addr.symm (s,j))) ∧
@@ -1225,7 +1226,12 @@ theorem copyFanoutWithFrame (n : Fin 9) (r : Fin 32) (d : Fin 5) (life : Copy.Li
     exact step
   obtain ⟨v,D,t,enter,timeA,userA,loaded,off⟩ := placedHoare_exec _ ports fitsLoad body
     (write data copy (data src) (fun _ => rfl)) u S start
-  obtain ⟨y,G,m,word,run,time,user,moved,action,offM⟩ := mid v D loaded off
+  obtain ⟨y,G,m,word,run,time,user,moved,action,offM⟩ := mid v D loaded off (by
+    intro js nd
+    have pre := foreignCleanupBound enter js nd
+    change t+_ ≤ _+13*t at pre
+    rw [Nat.zero_add]
+    exact (Nat.le_add_left _ t).trans (pre.trans (Nat.add_le_add_left (Nat.mul_le_mul_left 13 timeA) _)))
   have same : word = common := word_of_involutive_scatter addr move
     (((copyAddress_word (w+1)).2 life scheduled).2.1) (data src) word action
   subst word
@@ -1278,6 +1284,50 @@ theorem copyFanoutWithFrame (n : Fin 9) (r : Fin 32) (d : Fin 5) (life : Copy.Li
     obtain ⟨lm,rm⟩ := offM j kept hj
     obtain ⟨lb,rb⟩ := offB j hj
     exact ⟨lb.trans (lm.trans l),rb.trans (rm.trans r)⟩
+
+open IntegerMultBounds.Networks.Certificates.PR589 in
+theorem copyFanoutWithFrame (n : Fin 9) (r : Fin 32) (d : Fin 5) (life : Copy.Lifecycle)
+    (scheduled : life ∈ Copy.lifecycles) :
+    let src := ownerTape n r d ⟨life.source,(Copy.source_bounds life scheduled).2⟩
+    let tmp := Fin.last 142080
+    let regs := life.targets.attach.map fun j =>
+      (⟨j.val,((Copy.target_bounds life scheduled _ j.property).2.trans (by decide : 222 < 661))⟩ : Fin 661)
+    let targets := regs.map (ownerTape n r d)
+    ∃ (q s : ℕ) (load : Program (142081+2) q prime) (finish : Program (142081+2) s prime),
+    ∀ {T Q w W : ℕ} {P U : Type} (ports : Fin (142081+2) ↪ Fin T) (saved : List (Fin T)) (distinct : saved.Nodup) (fitsLoad : q ≤ Q) (fitsFinish : s ≤ Q)
+      (body : P → Pr P T Q prime U) (convert : Pr P T Q prime U) (budget : ℕ) (charged : Bool) (keep : Fin T → Prop)
+      (data : Fin 142081 → Fin ((prime^(w+1))^16*W) → ZMod 2) (hW : 0 < W)
+      (u : HS T Q prime U) (S : Stacks T prime),
+    let stock := fun S : Stacks T prime => tapeCharge (fun l r => 4*l.length+2*r.length+4) saved S
+    let V := (prime^(w+1))^16*W
+    let addr := copyAddress (Q := prime^(w+1)) (W := W)
+    let move := AffineFieldProgram.run (selectedWord (w+1) (life.sourceFrame,0))
+    let common := fun i => data src (addr.symm (move (addr i).1,(addr i).2))
+    let bank := fun X => PointwiseRoleGate.bank (a := prime) (fun _ _ => blank) (fun _ => 0)
+      (SparseRoleCircuit.encoded X) (FlatCoordinateSchedule.bits V)
+    let ready := fun X (D : Stacks T prime) => RepT (bank X) (embStk ports D).L (embStk ports D).R
+    let outside := fun (D F : Stacks T prime) => ∀ j, (∀ i, ports i ≠ j) → F.L j = D.L j ∧ F.R j = D.R j
+    let output := Function.update (fun j i => if j ∈ targets then data j i + common i else data j i) tmp 0
+    ready data S →
+    (∀ v D, ready (Function.update data tmp (data src)) D → outside S D →
+      ∃ z F t y, Exec body convert (mk v D) t (mk z F) ∧ workerCost charged D F (t+stock F) (budget+stock D) ∧ z.user = v.user ∧
+        ready (Function.update data tmp y) F ∧
+        (∀ s j, y (addr.symm (move s,j)) = data src (addr.symm (s,j))) ∧
+        ∀ j, keep j → (∀ i, ports i ≠ j) → F.L j = D.L j ∧ F.R j = D.R j) →
+    ∃ z F t, Exec body ((embProg ports (Empty.elim : Empty → P) (foreign (liftQ load fitsLoad))).seq
+        (convert.seq (embProg ports (Empty.elim : Empty → P) (foreign (liftQ finish fitsFinish)))))
+      (mk u S) t (mk z F) ∧
+      workerCost charged S F (t+stock F) (budget+nativePrice charged (76*(life.targets.length+2)*V*142088+12)+
+        (if saved.isEmpty then 0 else 13*(76*(life.targets.length+2)*V*142088+12))+stock S) ∧
+      z.user = u.user ∧ ready output F ∧
+      ∀ j, keep j → (∀ i, ports i ≠ j) → F.L j = S.L j ∧ F.R j = S.R j := by
+  intro src tmp regs targets
+  obtain ⟨q,s,load,finish,run⟩ := copyFanoutWithLoadBound n r d life scheduled
+  refine ⟨q,s,load,finish,?_⟩
+  intro T Q w W P U ports saved distinct fitsLoad fitsFinish body convert budget charged keep data hW u S
+    stock V addr move common bank ready outside output start middle
+  exact run ports saved distinct fitsLoad fitsFinish body convert budget charged keep data hW u S start
+    (fun v D loaded frame _ => middle v D loaded frame)
 
 open IntegerMultBounds.Networks.Certificates.PR589 in
 theorem copyFanout_host (n : Fin 9) (r : Fin 32) (d : Fin 5) (life : Copy.Lifecycle)

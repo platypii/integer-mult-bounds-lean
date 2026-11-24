@@ -91,6 +91,9 @@ theorem placedCopyBasisInterval {T : ℕ} (src : Fin T) (life : Copy.Lifecycle) 
       (b : Fin (FlatCoordinateCleanSchedule.tapeCount B) ↪ Fin H),
       let owner := Fin.last 142080
       place src = fan (owner.castAdd 2) ∧
+      (∀ k, k ≠ src → ∀ j, fan j ≠ place k) ∧
+      (∀ k, k ≠ segmentSource A → ∀ j, fan j ≠ a k) ∧
+      (∀ k, k ≠ segmentSource B → ∀ j, fan j ≠ b k) ∧
       ∀ {P U : Type} {Q : ℕ} (body : P → Pr P T Q prime U) (interval : Pr P T Q prime U),
       stateCount (FlatCoordinateCleanSchedule.program A) ≤ Q →
       stateCount (FlatCoordinateCleanSchedule.program B) ≤ Q →
@@ -120,7 +123,18 @@ theorem placedCopyBasisInterval {T : ℕ} (src : Fin T) (life : Copy.Lifecycle) 
   obtain ⟨A,B,build⟩ := copyBasisInterval life scheduled
   let owner := Fin.last 142080
   obtain ⟨H,place,fan,a,b,srcAt,enterAt,leaveAt,other,pre,post,_⟩ := phaseMoveBanks src owner A B
-  refine ⟨A,B,H,place,fan,a,b,srcAt,?_⟩
+  have privatePort {m : ℕ} (ports : Fin m ↪ Fin H) (slot : Fin m)
+      (shared : ports slot = fan (owner.castAdd 2))
+      (apart : ∀ j, j ≠ owner.castAdd 2 → ∀ k, ports k ≠ fan j) :
+      ∀ k, k ≠ slot → ∀ j, fan j ≠ ports k := by
+    intro k ne j
+    by_cases eq : j = owner.castAdd 2
+    · rw [eq,← shared]
+      exact ports.injective.ne ne.symm
+    · exact (apart j eq k).symm
+  refine ⟨A,B,H,place,fan,a,b,srcAt,privatePort place src srcAt (fun j ne => (other j ne).1),
+    privatePort a _ enterAt (fun j ne => (other j ne).2.1),
+    privatePort b _ leaveAt (fun j ne => (other j ne).2.2),?_⟩
   intro P U Q body interval qa qb host
   obtain ⟨code,rate,run⟩ := build host (embProg place id interval) a b (enterAt.trans leaveAt.symm)
     (fun i ne => (post i ne).1) qa qb
