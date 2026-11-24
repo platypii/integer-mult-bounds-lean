@@ -3,6 +3,7 @@ module
 public import IntegerMultBounds.MathlibTM2.M6.BitScalarMoveSequence
 public import IntegerMultBounds.MathlibTM2.M6.BitInstalledCopyInterval
 public import IntegerMultBounds.MathlibTM2.M6.BitParentControlSeed
+public import IntegerMultBounds.MathlibTM2.M6.BitCopyWriterLayout
 
 @[expose] public section
 namespace IntegerMultBounds.MathlibTM2.M6.BitNode
@@ -19,11 +20,12 @@ theorem sharedCompactCopyWindows {Q : ℕ} {U : Type} (stage : Fin 9) (run : Sta
       (body : ∀ j, P j → Pr (P j) (H j) Q prime U) (window : ∀ j, Pr (P j) (H j) Q prime U),
     ∃ (N : ℕ) (fan : Fin (142081+2) ↪ Fin N) (R : Type) (host : R → Pr R N Q prime U)
       (code : Pr R N Q prime U) (place : ∀ j, Fin (H j) ↪ Fin N),
+    (∀ k, (∀ i, fan i ≠ k) → ∃ j l, (∀ i, owners j i ≠ l) ∧ place j l = k) ∧
     (∀ j l, (∀ i, owners j i ≠ l) →
       (∀ i, fan i ≠ place j l) ∧ ∀ m, m ≠ j → ∀ k, place m k ≠ place j l) ∧
     ∀ (seed : ∀ j, Stacks (H j) prime) (ownersIn : Stacks (142081+2) prime),
     ∃ prepared : Stacks N prime, embStk fan prepared = ownersIn ∧
-    (∀ j l, (∀ i, owners j i ≠ l) → prepared.R (place j l) = (seed j).R l) ∧
+    (∀ j l, (∀ i, owners j i ≠ l) → prepared.L (place j l) = (seed j).L l ∧ prepared.R (place j l) = (seed j).R l) ∧
     ∀ w B K (price : J → ℕ),
     let V := (prime^w)^16*(B*prime^(64*(w*64))*K)
     let helper := (Fin.last 142080).castAdd 2
@@ -44,13 +46,13 @@ theorem sharedCompactCopyWindows {Q : ℕ} {U : Type} (stage : Fin 9) (run : Sta
         InvocationComponentEffect stage run w B K 1 x y := by
   intro J H owners P body window
   classical
-  obtain ⟨N,fan,bank,atOwner,_,prepare,apart⟩ := copyWindowBanks H owners
+  obtain ⟨N,fan,bank,atOwner,cover,prepare,apart⟩ := copyWindowBanks H owners
   let host := fun g : (j : J) × P j => embProg (bank g.1) (Sigma.mk g.1) (body g.1 g.2)
   let placed := fun j => embProg (bank j) (Sigma.mk j) (window j)
-  refine ⟨N,fan,_,host,(List.finRange _).foldr (fun j tail => (placed j).seq tail) (.act .done),bank,apart,?_⟩
+  refine ⟨N,fan,_,host,(List.finRange _).foldr (fun j tail => (placed j).seq tail) (.act .done),bank,cover,apart,?_⟩
   intro seed ownersIn
   obtain ⟨prepared,view,privateSeed⟩ := prepare ownersIn seed
-  refine ⟨prepared,view,fun j l off => (privateSeed j l off).2,?_⟩
+  refine ⟨prepared,view,privateSeed,?_⟩
   intro w B K price V helper X work x u S live fresh compact
   let saved := fun j (E : Stacks N prime) => ∀ l, (∀ i, owners j i ≠ l) →
     E.L (bank j l) = (seed j).L l ∧ E.R (bank j l) = (seed j).R l
@@ -86,7 +88,8 @@ theorem sharedCompactCopyWindows {Q : ℕ} {U : Type} (stage : Fin 9) (run : Sta
 noncomputable local instance : M8.Machine.Net := BinaryRadixEqualShared.supplierNet
 local notation "B" => rowSwapBlock.tapes+35
 
-/-- Run all nine installed in-band COPY windows on the same owner tapes. -/
+/-- From empty private tapes, write the record and basis headers, copy the live parent controls,
+and run all nine in-band COPY windows on the shared owners. -/
 theorem installedCopySweep {U K : Type} {T : ℕ} (blocks : ℕ)
     (registers : Fin 39 ↪ Fin T) (directory : Fin 6 → Fin T) (counters : Fin 9 ↪ Fin T)
     (split : Fin (intervalSplitTapes+1) ↪ Fin T) (source temp buffer : Fin T)
@@ -121,10 +124,14 @@ theorem installedCopySweep {U K : Type} {T : ℕ} (blocks : ℕ)
     ∃ (G : ℕ) (fan : Fin (142081+2) ↪ Fin G) (F : Type) (body : F → Pr F G Q prime U)
       (code : Pr F G Q prime U) (setup swaps rate basisRate : J → ℕ) (target : J × Fin 8 ↪ Fin G),
     (∀ i k, fan k ≠ target i) ∧
-    ∀ {Z : ℕ} (place : Fin G ↪ Fin Z) (parent : Fin (T+N) ↪ Fin Z) (copyTmp copySaved : Fin Z),
+    ∀ {Z : ℕ} (seedBank : Fin (G+7) ↪ Fin Z) (parent : Fin (T+N) ↪ Fin Z),
+    let place := (Fin.castAddEmb 7).trans seedBank
+    let external := (Fin.natAddEmb G).trans seedBank
+    let copyTmp := external (4 : Fin 7)
+    let copySaved := external (5 : Fin 7)
     let dst := target.trans place
     let header := parentMoveHeaders r fields cut
-    (∀ i j, dst i ≠ parent (header j)) →
+    (∀ i j, place i ≠ parent j) →
     (∀ i, [parent (header i.2),dst i,copyTmp,copySaved].Nodup) →
     let machine := fun j => embProg place id (body j)
     ∃ codeWithHeaders : Pr F Z Q prime U,
@@ -142,18 +149,16 @@ theorem installedCopySweep {U K : Type} {T : ℕ} (blocks : ℕ)
         2000001100*p.cells+4*(N+intervalSplitTapes+1)+2+
         rate j*(1+(setup j+swaps j*swapVolumeRate p.w)*p.cells)+basisRate j*V+390+
         39*(75*V*142088+6)+13*(76*(Copy.lifecycles[j.val].targets.length+2)*V*142088+12)+22*V+35
-      ∀ (parentImage : Stacks (T+N) prime), MoveControls p r fields cut count tmp buf parentImage →
-      ∀ shared, ∃ prepared : Stacks G prime, embStk fan prepared = shared ∧
-      (∀ i, prepared.R (target i) = parentImage.R (header i.2)) ∧
       let helper := place (fan ((Fin.last 142080).castAdd 2))
       ∀ (x : Fin 142081 → Fin V → ZMod 2) u S, HelperFan (fan.trans place) x S →
-        embStk parent S = parentImage →
-        (∀ i, S.R (dst i) = []) → S.R copyTmp = [] → S.R copySaved = [] →
-        (∀ l, (∀ i, fan i ≠ l) → S.L (place l) = prepared.L l ∧
-          ((∀ i, target i ≠ l) → S.R (place l) = prepared.R l)) →
+        MoveControls p r fields cut count tmp buf (embStk parent S) →
+        S.R (external 0) = binSyms M.size M → S.R (external 1) = binSyms W.size W →
+        S.R (external 2) = binSyms 1 1 → S.R (external 3) = binSyms (p.w+1).size (p.w+1) →
+        S.R copyTmp = [] → S.R copySaved = [] → S.R (external 6) = binSyms p.root.width.size p.cutoff →
+        (∀ l, (∀ i, fan i ≠ l) → S.L (place l) = [] ∧ S.R (place l) = []) →
         cleanupWeight (S.L helper) (S.R helper) ≤ 2*V+4 →
         ∃ z F n out, Exec machine codeWithHeaders (mk u S) n (mk z F) ∧ z.user = u.user ∧
-          CleanupBound S F n (2700*p.cells+((List.ofFn bill).sum+1)) ∧ HelperFan (fan.trans place) out F ∧
+          CleanupBound S F n ((178*9*p.cells+9*(8*(S.R (external 6)).length+6)+2)+(2700*p.cells+((List.ofFn bill).sum+1))) ∧ HelperFan (fan.trans place) out F ∧
           cleanupWeight (F.L helper) (F.R helper) ≤ 2*V+4 ∧
           InvocationComponentEffect stage phase (p.w+1) ((prime^(p.w+1))^112*p.B) p.stageFactor 1 x out := by
   classical
@@ -172,13 +177,25 @@ theorem installedCopySweep {U K : Type} {T : ℕ} (blocks : ℕ)
   let owner := (scheduledRecordPorts (Function.Embedding.refl (Fin B))) 24
   let share := Record.payloadBank owner (place payload)
   let table := fun j => embProg share id (embProg place id (host j))
-  choose A B' L embed owners a b privateBank layout compile using make stage phase
+  choose A B' L embed owners a b sharedSlot privateBank layout compile using make stage phase
   choose code setup swaps rate basisRate execute using compile
+  choose ra rb pa pb ab fa fb seedBank using layout
   let ext := fun j : J => Fin.castAddEmb 2 (n := L j)
   let full := fun j => (owners j).trans (ext j)
   let localBody := fun (j : J) i => embProg (ext j) id (embProg (embed j) id (table i))
-  obtain ⟨G,fan,F,body,program,windowBank,disjoint,sweep⟩ := sharedCompactCopyWindows stage phase (fun j => L j+2)
+  obtain ⟨G,fan,F,body,program,windowBank,cover,disjoint,sweep⟩ := sharedCompactCopyWindows stage phase (fun j => L j+2)
     full (fun _ => Label) localBody code
+  have recordOff (j : J) (i : Fin B) (ne : i.val ≠ 24) := privateBank j (ports i)
+    (fun eq => ne (congrArg Fin.val eq))
+  have recordShared (j : J) (i : Fin B) (eq : i.val = 24) : ∃ h, owners j h = embed j (ports i) := by
+    refine ⟨(Fin.last 142080).castAdd 2,?_⟩
+    rw [← sharedSlot j]
+    exact congrArg (embed j) (Fin.ext eq.symm)
+  choose writer owned writerSeed using fun j : J => copyWriterLayout ports (embed j) (owners j) (A j) (B' j)
+    (ra j) (rb j) (pa j) (pb j) (ab j) (fa j) (fb j) (recordOff j) (recordShared j)
+  let regsAt := fun j : J => (ports.trans (embed j)).trans (ext j)
+  obtain ⟨writeBasis,write⟩ := allocatedPhaseSeed (Q := Q) (U := U) (fun j : J => L j+2) regsAt
+    writer full owned fan windowBank cover disjoint
   let header := parentMoveHeaders r fields cut
   let reset := parentMoveReset r fields cut count tmp buf
   have resetMap : (parentMoveReset ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers) directory
@@ -205,11 +222,14 @@ theorem installedCopySweep {U K : Type} {T : ℕ} (blocks : ℕ)
     · exact ((disjoint m _ (off m l)).2 j h _ eq).elim
   let target : J × Fin 8 ↪ Fin G := ⟨port,inject⟩
   refine ⟨G,fan,F,body,program,setup,swaps,rate,basisRate,target,fun i => (disjoint i.1 _ (off i.1 i.2)).1,?_⟩
-  intro Z arena parentPorts copyTmp copySaved dst parentHeader dstOff copyRegs machine
+  intro Z outer parentPorts arena external copyTmp copySaved dst parentHeader arenaOff copyRegs machine
   obtain ⟨loader,load⟩ := installCopyControlHeaders machine parentPorts r fields cut count tmp buf dst
-    copyTmp copySaved dstOff copyRegs
-  refine ⟨loader.seq (embProg arena id program),?_⟩
-  intro p pos rows label headers child active band W M inst V bill parent parentReady shared
+    copyTmp copySaved (fun i j => arenaOff _ _) copyRegs
+  refine ⟨(embProg outer Empty.elim writeBasis).seq (loader.seq (embProg arena id program)),?_⟩
+  intro p pos rows label headers child active band W M inst V bill helper x u S live parentReady
+    modulus spectator unit atom ht hs cutWord empty compact
+  let parent := embStk parentPorts S
+  let shared := embStk (fan.trans arena) S
   let valid := fun S : Stacks H prime =>
     MoveControls p r fields cut count tmp buf (embStk place S) ∧
     (∀ j, S.L (place (bank j)) = [] ∧ S.R (place (bank j)) = []) ∧
@@ -287,43 +307,92 @@ theorem installedCopySweep {U K : Type} {T : ℕ} (blocks : ℕ)
     · intro j
       obtain ⟨l,r⟩ := agree _ (separate payload j)
       exact ⟨l.trans (controls.2.2.2 j).1,r.trans (controls.2.2.2 j).2⟩
-  choose localSeed seeds using fun j : J => layout j (p.w+1) W workerSeed
+  choose localSeed seeds using fun j : J => seedBank j (p.w+1) W workerSeed
   obtain ⟨prepared,view,privateView,windows⟩ := sweep localSeed shared
   have contents : ∀ i, prepared.R (target i) = parent.R (header i.2) := by
     rintro ⟨j,k⟩
     have h := congrArg (fun S : Stacks (B+H) prime => S.R ((place (header k)).natAdd B)) (seeds j).1
-    apply (privateView j _ (off j k)).trans
+    apply (privateView j _ (off j k)).2.trans
     apply h.trans
     simpa only [workerSeed,privateSeed,place,Fin.castAddEmb_apply,Fin.addCases_left,Fin.addCases_right] using headerEq k
   have runWindows := windows (p.w+1) ((prime^(p.w+1))^112*p.B) p.stageFactor bill (by
     intro j x u S live frame compact
-    obtain ⟨workerView,pre,post,empty⟩ := seeds j
+    obtain ⟨workerView,pre,post,empty,_⟩ := seeds j
     obtain ⟨z,F,n,y,exec,user,paid,out,stock,_,effect⟩ := execute j p pos rows label headers (active j) band
       record (fun _ => blank) 0 (fun _ => 0) x u S (localSeed j) empty (workerView ▸ stored) (workerView ▸ free) (workerView ▸ ctrl) pre post live frame compact
     exact ⟨z,F,n,y,exec,user,paid,out,stock.le,effect⟩)
-  refine ⟨prepared,view,contents,?_⟩
-  intro helper x u S live image vacant ht hs partialSeed compact
-  obtain ⟨v,D,m,exec,same,paid,left,written,unchanged⟩ := load p u S (image ▸ parentReady) vacant ht hs
+  let extra := fun i : Fin (B+H) => ∃ k, (place (header k)).natAdd B = i
+  have unused (i : Fin (B+H)) (away : ∀ j, ports j ≠ i) :
+      workerSeed.L i = [] ∧ (¬extra i → workerSeed.R i = []) := by
+    revert away
+    refine Fin.addCases (fun j away => (away j rfl).elim) (fun k _ => ?_) i
+    simp only [workerSeed,Fin.addCases_right]
+    refine Fin.addCases (fun l => ?_) (fun h => by simp [privateSeed]) k
+    have left : baseSeed.L l = [] := by
+      by_cases mem : ∃ j, header j = l
+      · obtain ⟨j,rfl⟩ := mem
+        exact baseReady.left j
+      · exact (offHeader l (fun j e => mem ⟨j,e⟩)).1
+    refine ⟨by simpa [privateSeed] using left,fun miss => ?_⟩
+    simpa [privateSeed] using (offHeader l (fun j eq => miss ⟨j,congrArg (fun a => (place a).natAdd B) eq⟩)).2
+  let basisSeed := fun j : J => (writer j).seed p.w W record
+  obtain ⟨basisImage,_,basisAt,_⟩ := sweep basisSeed shared
+  have init := write p basisImage basisAt
+  have matchSeed j := writerSeed j p.w W record workerSeed (localSeed j) extra onRecord unused
+    (seeds j).2.2.2.2.1 (seeds j).2.2.2.2.2 (seeds j).2.2.2.1
+  have compatible l (privateSlot : ∀ k, fan k ≠ l) : basisImage.L l = prepared.L l ∧
+      ((∀ i, target i ≠ l) → basisImage.R l = prepared.R l) := by
+    obtain ⟨j,k,priv,rfl⟩ := cover l privateSlot
+    obtain ⟨ll,rr⟩ := basisAt j k priv
+    obtain ⟨pl,pr⟩ := privateView j k priv
+    obtain ⟨same,diff,_⟩ := matchSeed j k
+    refine ⟨ll.trans (same.trans pl.symm),fun miss => rr.trans ((diff ?_).trans pr.symm)⟩
+    rintro _ ⟨h,rfl⟩ eq
+    exact miss (j,h) (congrArg (windowBank j) eq)
+  have blankTargets i : basisImage.R (target i) = [] := by
+    obtain ⟨j,k⟩ := i
+    apply (basisAt j _ (off j k)).2.trans
+    apply (matchSeed j _).2.2 ⟨_,⟨k,rfl⟩,rfl⟩
+    intro l eq
+    have e := (embed j).injective ((ext j).injective eq)
+    have bounds := congrArg Fin.val e
+    change l.val = B+(place (header k)).val at bounds
+    omega
+  obtain ⟨first,E,n,started,userI,costI,basisLoaded,held⟩ := init.place machine outer u S modulus spectator unit atom ht hs cutWord empty
+  have parentAt k := held (parentPorts k) (fun l _ => arenaOff l k)
+  have sourceReady := parentReady.restore (S := parent) (F := embStk parentPorts E) (fun k _ =>
+    parentAt k)
+  have holdSrc (i : Fin 7) := held (external i) (fun l _ => outer.injective.ne (by
+    intro eq
+    have v := congrArg Fin.val eq
+    change l.val = G+i.val at v
+    omega))
+  have ownersKept h := held (arena (fan h)) (fun l priv => arena.injective.ne (priv h).symm)
+  have partialSeed l (priv : ∀ i, fan i ≠ l) := And.intro ((basisLoaded l priv).1.trans (compatible l priv).1)
+    (fun miss => (basisLoaded l priv).2.trans ((compatible l priv).2 miss))
+  have vacant i := (basisLoaded (target i) (disjoint i.1 _ (off i.1 i.2)).1).2.trans (blankTargets i)
+  obtain ⟨v,D,m,exec,same,paid,left,written,unchanged⟩ := load p first E sourceReady vacant ((holdSrc 4).2.trans ht) ((holdSrc 5).2.trans hs)
   have fanOff h i : dst i ≠ arena (fan h) := arena.injective.ne ((disjoint i.1 _ (off i.1 i.2)).1 h).symm
   have fanView : HelperFan fan x (embStk arena D) := by
     intro h z
     have original := live h z
-    simpa only [embStk,Function.comp_apply,Function.Embedding.trans_apply,left,unchanged _ (fanOff h)] using original
+    obtain ⟨l,r⟩ := ownersKept h
+    simpa only [embStk,Function.comp_apply,Function.Embedding.trans_apply,left,unchanged _ (fanOff h),l,r] using original
   have privateView l (outside : ∀ i, fan i ≠ l) :
       D.L (arena l) = prepared.L l ∧ D.R (arena l) = prepared.R l := by
     refine ⟨left ▸ (partialSeed l outside).1,?_⟩
     by_cases isHeader : ∃ i, target i = l
     · obtain ⟨i,rfl⟩ := isHeader
-      exact (written i).trans ((congrArg (fun X : Stacks (T+N) prime => X.R (header i.2)) image).trans (contents i).symm)
+      exact (written i).trans ((parentAt _).2.trans (contents i).symm)
     · have miss i := fun eq => isHeader ⟨i,eq⟩
       exact (unchanged _ (fun i => arena.injective.ne (miss i))).trans ((partialSeed l outside).2 miss)
   obtain ⟨q,E,t,y,run,user,cost,out,stock,effect⟩ := runWindows x (embDn arena v) (embStk arena D) fanView privateView (by
     change cleanupWeight (D.L helper) (D.R helper) ≤ _
-    rw [left,unchanged _ (fanOff _)]
+    rw [left,unchanged _ (fanOff _),(ownersKept _).1,(ownersKept _).2]
     exact compact)
   obtain ⟨z,F,placed,_,zu,projection,frame⟩ := exec_emb (body' := machine) (ι := id) arena.injective
     (fun _ => rfl) run v rfl D rfl
   subst E
-  exact ⟨z,F,_,y,exec.seq placed,zu.trans (user.trans same),paid.seq (CleanupBound.place arena frame cost),out,stock,effect⟩
+  exact ⟨z,F,_,y,started.seq (exec.seq placed),zu.trans (user.trans (same.trans userI)),by simpa only [Copy.copy_count] using costI.seq (paid.seq (CleanupBound.place arena frame cost)),out,stock,effect⟩
 
 end IntegerMultBounds.MathlibTM2.M6.BitNode
