@@ -21,6 +21,50 @@ structure BandMoveAt (p : CutoffNodeInput) where
   band : 49*(nodeChildren5[index.val]*(p.w+1)) ≤ 4096*p.cutoff
 
 namespace BandMoveAt
+/-- A live child at a scheduled index supplies its own cutoff descriptor. -/
+theorem atIndex (p : CutoffNodeInput) (blocks : ℕ) (positive : p.root.Positive)
+    (rows : 142080^(p.depth+1) ∣ p.root.rows)
+    (label : p.root.beforeH = blocks*prime^(64*p.root.width)) (i : Fin nodeChildren5.length)
+    (active : p.cutoff < (scheduledChild prime p.node i).width)
+    (band : 49*(nodeChildren5[i.val]*(p.w+1)) ≤ 4096*p.cutoff) :
+    ∃ op : BandMoveAt p, op.index = i := by
+  have next : (p.path++[i]).foldl (scheduledChild prime) p.root = scheduledChild prime p.node i := by
+    simp [CutoffNodeInput.node,List.foldl_append]
+  obtain ⟨c,root,path,depth,_,cutoff⟩ := activeCutoffNodeInput p.root p.depth p.b p.cutoff blocks
+    positive p.levels p.base p.rootWidth rows label p.stop _ (next ▸ active)
+  have node : c.node = scheduledChild prime p.node i := by
+    simpa only [CutoffNodeInput.node,root,path] using next
+  exact ⟨⟨i,c,node,root,depth,path,cutoff,by simpa only [node,cutoff] using active,band⟩,rfl⟩
+
+/-- Select a range of positive MOVE edges in one PR589 stage invocation.
+Distinct edge positions receive distinct child budgets even when the same
+pair of endpoints occurs twice. -/
+theorem phaseRange (p : CutoffNodeInput) (blocks : ℕ) (positive : p.root.Positive)
+    (rows : 142080^(p.depth+1) ∣ p.root.rows)
+    (label : p.root.beforeH = blocks*prime^(64*p.root.width))
+    (stage : Fin 9) (run : StageRun) {k : ℕ} (edges : Fin k ↪ MoveIndex)
+    (active : ∀ j, p.cutoff < (scheduledChild prime p.node (phaseChildPositions.choose (stage,run,edges j))).width)
+    (band : ∀ j, 49*(nodeChildren5[(phaseChildPositions.choose (stage,run,edges j)).val]*(p.w+1)) ≤ 4096*p.cutoff) :
+    ∃ steps : List (BandMoveAt p), steps.map index =
+      List.ofFn (fun j => phaseChildPositions.choose (stage,run,edges j)) ∧ (steps.map index).Nodup := by
+  choose op position using fun j => atIndex p blocks positive rows label _ (active j) (band j)
+  refine ⟨List.ofFn op,?_,?_⟩
+  · simp [List.map_ofFn,Function.comp_def,position]
+  · rw [List.map_ofFn,List.nodup_ofFn]
+    intro i j eq
+    change (op i).index = (op j).index at eq
+    rw [position,position] at eq
+    exact edges.injective (congrArg (fun v => v.2.2) (phaseChildPositions.choose.injective eq))
+
+/-- After a MOVE segment, exactly the budgets of the other positions remain
+available for COPY, idle, and subsequent MOVE segments. -/
+theorem childBudgetRemaining {p} (steps : List (BandMoveAt p)) (unique : (steps.map index).Nodup)
+    (childCost : Fin nodeChildren5.length → ℕ) :
+    ((steps.map index).map childCost).sum +
+      (∑ i ∈ Finset.univ \ (steps.map index).toFinset, childCost i) = ∑ i, childCost i := by
+  rw [← List.sum_toFinset _ unique,Nat.add_comm]
+  exact Finset.sum_sdiff (Finset.subset_univ _)
+
 noncomputable abbrev record {p} (op : BandMoveAt p) :=
   packedDescriptor op.child.node.width (CopyChildLayout.spectators op.child.node)
 
@@ -90,8 +134,8 @@ theorem installedMoveSequence {U K : Type} {T : ℕ} (blocks : ℕ)
       ∃ z G n, Exec (fun j => embProg place id (host j))
         (steps.foldr (fun op tail => (code op.index).seq tail) (.act .done)) (mk u S) n (mk z G) ∧
         z.user = u.user ∧
-        CleanupBound S G n ((steps.map (fun op => cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1))
-          (scheduledChild prime p.node op.index)+2000001100*p.cells+3*stock+4*(N+intervalSplitTapes+1)+2)).sum+1) ∧
+        CleanupBound S G n (((steps.map BandMoveAt.index).map (fun i => cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1))
+          (scheduledChild prime p.node i))).sum+steps.length*(2000001100*p.cells+3*stock+4*(N+intervalSplitTapes+1)+2)+1) ∧
         RecordPayload (place payload) (fun _ => blank) 0 (steps.foldl (fun y op => op.apply y) x) G ∧
         MoveControls p r fields cut count tmp buf (embStk place G) ∧
         cleanupWeight (G.L (place payload)) (G.R (place payload)) ≤ stock ∧
@@ -123,7 +167,8 @@ theorem installedMoveSequence {U K : Type} {T : ℕ} (blocks : ℕ)
     intro js nd
     apply ((bill.seq cost) js nd).trans
     apply Nat.add_le_add_left
-    simp only [List.map_cons,List.sum_cons]
+    simp only [List.map_cons,List.sum_cons,List.length_cons]
+    rw [Nat.succ_mul steps.length]
     dsimp only [B,place,payload,caller] at weight ⊢
     omega
 
