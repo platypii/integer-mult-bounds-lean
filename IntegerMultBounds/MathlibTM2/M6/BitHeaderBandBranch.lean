@@ -143,23 +143,13 @@ theorem installedHeaderRowDispatch {U K : Type} {T : ℕ} (blocks : ℕ) :
   refine ⟨z,F,n+2,Exec.call (f := none) exec,user,?_,out⟩
   intro js nd
   have h := paid js nd
-  have localBudget := recursiveDispatchFee_le c
   let : M8.Machine.Net := BinaryRadixEqualShared.supplierNet
-  let scale := (RecursiveInterchangeLayout.volume prime c.node : ℝ)*(c.node.width : ℝ)^M8.Machine.BudgetBound.tau
-  have pos : 0 ≤ scale := by dsimp [scale]; positivity
-  have coeff := room.trans localRoom
-  have root : ⌊(D-1)*scale⌋₊+(10000*c.cells+2) ≤ ⌊D*scale⌋₊ := by
-    apply Nat.le_floor
-    rw [Nat.cast_add]
-    have fee : (10000*c.cells+2 : ℕ) ≤ ⌊scale⌋₊ := localBudget
-    have h := (Nat.cast_le (α := ℝ)).mpr fee
-    linarith [h.trans (Nat.floor_le pos),Nat.floor_le (mul_nonneg (sub_nonneg.mpr coeff) pos)]
+  have root := recursiveDispatch_localCharge c (room.trans localRoom)
   have children := Finset.sum_le_sum (s := Finset.univ) (fun (i : Fin nodeChildren5.length) _ => treeLocal_mono
     (sub_le_self D zero_le_one) R c.cutoff (c.depth-(c.path.length+1)) (scheduledChild prime c.node i))
   dsimp only [price] at h
   dsimp only [budget]
   rw [c.remainingDepth_eq ok.2.2.2,cutoffTreeBudget,ite_eq_left ok.2.2.2] at h ⊢
-  dsimp only [scale] at root
   omega
 
 

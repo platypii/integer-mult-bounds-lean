@@ -104,7 +104,7 @@ theorem installedRestoredMove {U K : Type} {T : ℕ} (blocks : ℕ)
   obtain ⟨N,P,D,R,install⟩ := build room
   refine ⟨N,P,D,R,?_⟩
   intro caller regs fields count bank payload tmp buf r cut reset place Label Prog fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity wide workers
-  obtain ⟨raw,table⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity
+  obtain ⟨dst,raw,table⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity
   obtain ⟨host,labels,execute⟩ := table wide workers
   have mapped : slots.map caller = reset := by
     simp only [slots,reset,parentMoveReset,parentMoveScratch,List.map_append,List.map_ofFn,List.map_cons,List.map_nil]
@@ -136,7 +136,7 @@ theorem installedRestoredMove {U K : Type} {T : ℕ} (blocks : ℕ)
   obtain ⟨z,G,n,F,exec,user,⟨out,size,empty,free⟩,bill,kept,rest,last⟩ :=
     run i p u initial price post clock radix middle (by simpa only [root,cutoff] using stop) inherited left vacant
       (fun a same => by
-        obtain ⟨b,F,t,step,bu,cost,out,size,clean,free,cleared⟩ := execute i p c child pos rows label root depth path cutoff active width x a S data bl br tmpBlank.1 tmpBlank.2 bufBlank.2 counts clock radix middle fresh inherited stop off suffix
+        obtain ⟨b,F,t,step,bu,cost,out,size,clean,free,cleared⟩ := execute i p c child pos rows label root depth path cutoff active (fun above => False.elim ((Nat.not_lt_of_ge width) above)) x a S data bl br tmpBlank.1 tmpBlank.2 bufBlank.2 counts clock radix middle fresh inherited stop off suffix
         rw [mapped] at cost cleared
         exact ⟨b,F,t,bu.trans same,step,cost,cleared,out,size,clean,free⟩) archive
   have external : payload ∉ reset := by

@@ -28,8 +28,8 @@ theorem scheduledChildBand (p c : CutoffNodeInput) (i : Fin nodeChildren5.length
   (scheduledChildBand_iff p c i child cut).2 ((Nat.mul_le_mul_left 49
     (Nat.mul_le_mul_right _ (nodeChildren5_le i))).trans width)
 
-/-- Execute a scheduled MOVE through the common dispatcher when its child
-falls in the first band. Clear the designated caller scratch tapes on return,
+/-- Execute a scheduled MOVE through the common dispatcher using the first-band proof or the recursive
+row-call hypothesis for a wider child. Clear the designated caller scratch tapes on return,
 charging their initial stock even when the recursive call leaves them dirty. -/
 theorem installedBandMove {U K : Type} {T : ℕ} (blocks : ℕ)
     (registers : Fin 39 ↪ Fin T) (directory : Fin 6 → Fin T) (counters : Fin 9 ↪ Fin T)
@@ -57,13 +57,16 @@ theorem installedBandMove {U K : Type} {T : ℕ} (blocks : ℕ)
     (∀ j, payload ≠ bank j) → payload ≠ count 2 → (∀ k, payload ≠ regs k) →
     [payload,tmp,count 0].Nodup → [payload,tmp,bank (Fin.succ 0)].Nodup →
     (let q := 7+(CyclicRowCycle.states 142080+5)+4; q+q ≤ Q) →
-    ∃ code : Fin nodeChildren5.length → Prog, ∀ (wide : Prog) (workers : K → Prog), ∃ host : Label → Prog,
+    ∃ (dst : Fin (142081+2) ↪ Fin (T+N)) (code : Fin nodeChildren5.length → Prog), ∀ (wide : Prog) (workers : K → Prog), ∃ host : Label → Prog,
     (∀ k, host (some (.inr k)) = workers k) ∧ ∀ (i : Fin nodeChildren5.length) (p c : CutoffNodeInput)
       (child : c.node = scheduledChild prime p.node i),
       p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
       p.root.beforeH = blocks*prime^(64*p.root.width) → c.root = p.root → c.depth = p.depth →
       c.path = p.path++[i] → c.cutoff = p.cutoff → c.cutoff < c.node.width →
-      49*(nodeChildren5[i.val]*(p.w+1)) ≤ 4096*p.cutoff →
+      (4096*p.cutoff < 49*(nodeChildren5[i.val]*(p.w+1)) →
+        HeaderRowRun host (.call none) (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
+          dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))
+          c (cutoffTreeBudget D R c.cutoff (c.depth-c.path.length) c.node)) →
       ∀ x : Fin p.cells → ZMod 2, ∀ u (S : Stacks (T+N) prime),
       RecordPayload payload (fun _ => blank) 0 x S →
       (∀ j, S.L (bank j) = []) → (∀ j, S.R (bank j) = []) →
@@ -123,7 +126,7 @@ theorem installedBandMove {U K : Type} {T : ℕ} (blocks : ℕ)
   let scratch := List.finRange (intervalSplitTapes+1)
   let work := suffix ++ scratch.map bank
   let release : Prog := clearWorkTapes work
-  refine ⟨fun i => ((((prep i).seq (.call none)).seq (merge i)).seq release).seq (clearWorkTapes reset),?_⟩
+  refine ⟨dst,fun i => ((((prep i).seq (.call none)).seq (merge i)).seq release).seq (clearWorkTapes reset),?_⟩
   intro wide workers
   obtain ⟨host,labels,run⟩ := table wide workers
   refine ⟨host,labels,?_⟩
@@ -134,18 +137,23 @@ theorem installedBandMove {U K : Type} {T : ℕ} (blocks : ℕ)
     have h := congrArg Fin.val eq
     change j.val = T+k.val at h
     omega
-  have h := (run D R le_rfl le_rfl).1 c ⟨root ▸ positive,by simpa only [depth,root] using rows,root ▸ label,active⟩ ((scheduledChildBand_iff p c i child cutEq).2 width)
   have ports : moveSeedHeaders r fields cut = fun j => caller (headers j) := by
     funext j
     fin_cases j <;> rfl
 
+  have h : HeaderRowRun host (.call none) (fan.trans caller) dst (moveSeedHeaders r fields cut) cmp privateTape
+      c (cutoffTreeBudget D R c.cutoff (c.depth-c.path.length) c.node) := by
+    by_cases fits : 49*(nodeChildren5[i.val]*(p.w+1)) ≤ 4096*p.cutoff
+    · rw [ports]
+      exact (run D R le_rfl le_rfl).1 c ⟨root ▸ positive,by simpa only [depth,root] using rows,root ▸ label,active⟩ ((scheduledChildBand_iff p c i child cutEq).2 fits)
+    · exact width (Nat.lt_of_not_ge fits)
   obtain ⟨v,E,n,exec,user,bill,out,outputSize⟩ := execute i host none p c child x u S data left free tl tr br empty clock radix middle fresh inherited cutoff off privateTape
     (by rintro _ ⟨k,rfl⟩; exact ⟨fun j => separate _ _,(separate _ _).symm,fun j => (separate _ _).symm⟩)
     (by rintro _ ⟨k,rfl⟩; exact vacant k) (cleanupWeight (S.L payload) (S.R payload)) (by
       intro j
       have small (k) : cleanupWeight (S.L (bank k)) (S.R (bank k)) ≤ cleanupWeight (S.L payload) (S.R payload) := by
         simp [cleanupWeight,left,free]
-      fin_cases j <;> first | exact le_rfl | exact small _) (cutoffTreeBudget D R c.cutoff (c.depth-c.path.length) c.node) (by rw [ports]; exact h)
+      fin_cases j <;> first | exact le_rfl | exact small _) (cutoffTreeBudget D R c.cutoff (c.depth-c.path.length) c.node) h
   have nd : work.Nodup := List.nodup_append.mpr ⟨(List.nodup_finRange _).map (Fin.natAddEmb T).injective,
     (List.nodup_finRange _).map bank.injective,by
       intro a ha b hb eq

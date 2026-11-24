@@ -9,6 +9,18 @@ open IntegerMultBounds.Machine IntegerMultBounds.Networks Stack Host Cover.Fallb
 open RecursiveInterchangeLayout
 open Shared50ModularControl (prime)
 
+/-- Reserve one unit of the local coefficient for dispatch, including integer rounding. -/
+theorem recursiveDispatch_localCharge (p : CutoffNodeInput) {D : ℝ} (room : 1 ≤ D) :
+    let scale := (volume prime p.node : ℝ)*(p.node.width : ℝ)^M8.Machine.BudgetBound.tau
+    ⌊(D-1)*scale⌋₊+(10000*p.cells+2) ≤ ⌊D*scale⌋₊ := by
+  intro scale
+  have pos : 0 ≤ scale := by dsimp [scale]; positivity
+  have fee : (10000*p.cells+2 : ℕ) ≤ ⌊scale⌋₊ := recursiveDispatchFee_le p
+  apply Nat.le_floor
+  rw [Nat.cast_add]
+  have paid := (Nat.cast_le (α := ℝ)).mpr fee
+  linarith [paid.trans (Nat.floor_le pos), Nat.floor_le (mul_nonneg (sub_nonneg.mpr room) pos)]
+
 /-- Recursive entry on the rows and header words materialized by a scheduled MOVE. -/
 def HeaderRowRun {P U : Type} {T Q : ℕ} (host : P → Pr P T Q prime U) (code : Pr P T Q prime U)
     (src dst : Fin (142081+2) ↪ Fin T) (headers : Fin 12 → Fin T) (cmp : Fin 10 ↪ Fin T) (privateTape : Fin T → Prop)
@@ -45,18 +57,9 @@ theorem headerRowDispatch {P U : Type} {T Q : ℕ} (host : P → Pr P T Q prime 
   intro price valid run work base step
   have budget (p : CutoffNodeInput) (ok : valid p) : work p+(10000*p.cells+2) ≤ price p := by
     let : M8.Machine.Net := BinaryRadixEqualShared.supplierNet
-    let scale := (volume prime p.node : ℝ)*(p.node.width : ℝ)^M8.Machine.BudgetBound.tau
-    have pos : 0 ≤ scale := by dsimp [scale]; positivity
-    have localCost := Nat.floor_le (mul_nonneg (sub_nonneg.mpr room) pos)
-    have dispatchCost := (recursiveDispatchFee_le p).trans (le_refl ⌊scale⌋₊)
-    have charge : ⌊(D-1)*scale⌋₊+(10000*p.cells+2) ≤ ⌊D*scale⌋₊ := by
-      apply Nat.le_floor
-      rw [Nat.cast_add]
-      have paid := (Nat.cast_le (α := ℝ)).mpr dispatchCost
-      linarith [paid.trans (Nat.floor_le pos)]
+    have charge := recursiveDispatch_localCharge p room
     dsimp only [price,work]
     rw [p.remainingDepth_eq ok.2.2.2,cutoffTreeBudget,ite_eq_left ok.2.2.2]
-    dsimp only [scale] at charge
     omega
   have extend {code} {p : CutoffNodeInput} (ok : valid p) (exec : run code p (work p)) :
       run code p (price p-(10000*p.cells+2)) := by
