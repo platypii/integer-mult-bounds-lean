@@ -119,6 +119,9 @@ theorem installedCopySweep {U K : Type} {T : ℕ} (blocks : ℕ)
     rowSwapBlock.states ≤ Q →
     ∀ (wide : Prog) (workers : K → Prog), ∃ (childDst : Fin (142081+2) ↪ Fin (T+N)) (host : Label → Prog),
     (∀ k, host (some (.inr k)) = workers k) ∧
+    HeaderRowClosure host none wide (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
+      childDst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))
+      blocks D R ∧
     ∀ (stage : Fin 9) (phase : StageRun),
     let J := Fin Copy.lifecycles.length
     ∃ (G : ℕ) (fan : Fin (142081+2) ↪ Fin G) (F : Type) (body : F → Pr F G Q prime U)
@@ -177,8 +180,8 @@ theorem installedCopySweep {U K : Type} {T : ℕ} (blocks : ℕ)
   obtain ⟨N,P,D,R,install⟩ := build enough
   refine ⟨N,P,D,R,?_⟩
   intro caller regs fields count bank payload tmp buf r cut Label Prog fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity wide workers
-  obtain ⟨childDst,host,labels,make⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity wide workers
-  refine ⟨childDst,host,labels,?_⟩
+  obtain ⟨childDst,host,labels,closure,make⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity wide workers
+  refine ⟨childDst,host,labels,closure,?_⟩
   intro stage phase J
   let place := Fin.castAddEmb 10 (n := T+N)
   let H := (T+N)+10

@@ -34,6 +34,32 @@ def HeaderRowRun {P U : Type} {T Q : ℕ} (host : P → Pr P T Q prime U) (code 
     ∃ z F n, Exec host code (mk u S) n (mk z F) ∧ z.user = u.user ∧ CleanupBound S F n price ∧
       ∃ y, ParentStageWords (fun j => dst (j.castAdd 2)) dst c.cells y F ∧ packedChildOutput (c.w+1) c.cells x y
 
+/-- The recursive hypothesis at one scheduled child, priced in its parent's directory. -/
+def ScheduledChildCall [M8.Machine.Net] (run : CutoffNodeInput → ℕ → Prop) (D R : ℝ)
+    (p : CutoffNodeInput) (i : Fin nodeChildren5.length) : Prop :=
+  ∀ c : CutoffNodeInput, c.node = scheduledChild prime p.node i → c.root = p.root → c.depth = p.depth →
+    c.path = p.path++[i] → c.cutoff = p.cutoff → c.cutoff < c.node.width →
+    run c (cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node i))
+
+/-- A wide worker on the installed host closes recursion by supplying its parent-local work
+and the scheduled budgets of the calls it makes. -/
+def RecursiveRowClosure [M8.Machine.Net] (call wide : CutoffNodeInput → ℕ → Prop)
+    (blocks : ℕ) (D R : ℝ) : Prop :=
+  let valid := fun p : CutoffNodeInput => p.root.Positive ∧ 142080^(p.depth+1) ∣ p.root.rows ∧
+    p.root.beforeH = blocks*prime^(64*p.root.width) ∧ p.cutoff < p.node.width
+  (∀ p : CutoffNodeInput, valid p → 64*p.cutoff < 49*(p.w+1) →
+    (∀ i, ScheduledChildCall call D R p i) →
+    wide p (⌊(D-1)*((volume prime p.node : ℝ)*(p.node.width : ℝ)^M8.Machine.BudgetBound.tau)⌋₊ +
+      ∑ i : Fin nodeChildren5.length, cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1))
+        (scheduledChild prime p.node i))) →
+  ∀ p, valid p → call p (cutoffTreeBudget D R p.cutoff (p.depth-p.path.length) p.node)
+
+abbrev HeaderRowClosure {P U : Type} {T Q : ℕ} (host : P → Pr P T Q prime U) (entry : P)
+    (wide : Pr P T Q prime U) (src dst : Fin (142081+2) ↪ Fin T) (headers : Fin 12 → Fin T)
+    (cmp : Fin 10 ↪ Fin T) (privateTape : Fin T → Prop) (blocks : ℕ) (D R : ℝ) : Prop :=
+  let run := fun code => HeaderRowRun host code src dst headers cmp privateTape
+  RecursiveRowClosure (run (.call entry)) (run wide) blocks D R
+
 theorem headerRowDispatch {P U : Type} {T Q : ℕ} (host : P → Pr P T Q prime U) (entry : P)
     (src dst : Fin (142081+2) ↪ Fin T) (headers : Fin 12 → Fin T) (cmp : Fin 10 ↪ Fin T) (privateTape : Fin T → Prop)
     (wide band : Pr P T Q prime U) (installed : host entry = recursiveBandDispatch cmp wide band)
@@ -49,9 +75,7 @@ theorem headerRowDispatch {P U : Type} {T Q : ℕ} (host : P → Pr P T Q prime 
     (∀ c : CutoffNodeInput, valid c → 49*(c.w+1) ≤ 64*c.cutoff →
       run band c (cutoffTreeBudget (D-1) R c.cutoff (c.depth-c.path.length) c.node)) →
     (∀ p : CutoffNodeInput, valid p → 64*p.cutoff < 49*(p.w+1) →
-      (∀ i (c : CutoffNodeInput), c.node = scheduledChild prime p.node i → c.root = p.root → c.depth = p.depth →
-        c.path = p.path++[i] → c.cutoff = p.cutoff → c.cutoff < c.node.width →
-        run (.call entry) c (cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node i))) →
+      (∀ i, ScheduledChildCall (run (.call entry)) D R p i) →
       run wide p (work p)) →
     ∀ c, valid c → run (.call entry) c (price c) := by
   intro price valid run work base step

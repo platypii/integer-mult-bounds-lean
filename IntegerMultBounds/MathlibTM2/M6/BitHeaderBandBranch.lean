@@ -78,14 +78,7 @@ theorem installedHeaderRowDispatch {U K : Type} {T : ℕ} (blocks : ℕ) :
       (fun j => (fields j).castAdd N) cmp (Set.range (Fin.natAddEmb T (m := N)))
     let budget := fun p : CutoffNodeInput => cutoffTreeBudget D R p.cutoff (p.depth-p.path.length) p.node
     (∀ c : CutoffNodeInput, valid c → 49*(c.w+1) ≤ 64*c.cutoff → run (.call none) c (budget c)) ∧
-    ((∀ p : CutoffNodeInput, valid p → 64*p.cutoff < 49*(p.w+1) →
-      (∀ i (c : CutoffNodeInput), c.node = scheduledChild prime p.node i → c.root = p.root → c.depth = p.depth →
-        c.path = p.path++[i] → c.cutoff = p.cutoff → c.cutoff < c.node.width → run (.call none) c
-          (cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node i))) →
-      run wide p (⌊(D-1)*((RecursiveInterchangeLayout.volume prime p.node : ℝ)*
-        (p.node.width : ℝ)^M8.Machine.BudgetBound.tau)⌋₊ + ∑ i : Fin nodeChildren5.length,
-          cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node i))) →
-    ∀ p, valid p → run (.call none) p (budget p)) := by
+    RecursiveRowClosure (run (.call none)) (run wide) blocks D R := by
   obtain ⟨q,build⟩ := firstBandHeaderRows (U := U) (T := T) blocks
   refine ⟨q,?_⟩
   intro Q enough

@@ -95,7 +95,11 @@ theorem installedOwnerMoves {U K : Type} {T : ℕ} (blocks : ℕ)
     [payload,tmp,count 0].Nodup → [payload,tmp,bank (Fin.succ 0)].Nodup →
     (let q := 7+(CyclicRowCycle.states 142080+5)+4; q+q ≤ Q) →
     ∀ (wide : Prog) (workers : K → Prog), ∃ (dst : Fin (142081+2) ↪ Fin (T+N)) (host : Label → Prog) (code : Fin nodeChildren5.length → Pr Label ((T+N)+10) Q prime U),
-    (∀ k, host (some (.inr k)) = workers k) ∧ ∀ (p : CutoffNodeInput),
+    (∀ k, host (some (.inr k)) = workers k) ∧
+    HeaderRowClosure host none wide (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
+      dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))
+      blocks D R ∧
+    ∀ (p : CutoffNodeInput),
       p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
       p.root.beforeH = blocks*prime^(64*p.root.width) →
       (∀ k j, bank k ≠ moveSeedHeaders r fields cut j) →
@@ -135,8 +139,8 @@ theorem installedOwnerMoves {U K : Type} {T : ℕ} (blocks : ℕ)
   obtain ⟨N,P,D,R,install⟩ := build room
   refine ⟨N,P,D,R,?_⟩
   intro caller regs fields count bank payload tmp buf r cut reset place Label Prog fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity wide workers
-  obtain ⟨dst,host,code,labels,run⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity wide workers
-  refine ⟨dst,host,code,labels,?_⟩
+  obtain ⟨dst,host,code,labels,closure,run⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity wide workers
+  refine ⟨dst,host,code,labels,closure,?_⟩
   intro p pos rows label off eligible children stage phase steps stock fits H select worker ports table program ready
   let price := fun op : PhaseBandMove p stage phase eligible => cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1))
     (scheduledChild prime p.node op.move.index)+2000001100*p.cells+3*stock+4*(N+intervalSplitTapes+1)+2

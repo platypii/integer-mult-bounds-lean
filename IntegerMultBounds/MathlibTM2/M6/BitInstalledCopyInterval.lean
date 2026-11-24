@@ -44,6 +44,9 @@ theorem installedCopyFanout {U K : Type} {T : ℕ} (blocks : ℕ)
     rowSwapBlock.states ≤ Q →
     ∀ (wide : Prog) (workers : K → Prog), ∃ (childDst : Fin (142081+2) ↪ Fin (T+N)) (host : Label → Prog),
     (∀ k, host (some (.inr k)) = workers k) ∧
+    HeaderRowClosure host none wide (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
+      childDst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))
+      blocks D R ∧
     let H := (T+N)+10
     let worker := fun j => embProg place id (host j)
     let ports := Fin.castAddEmb H (n := B)
@@ -118,8 +121,8 @@ theorem installedCopyFanout {U K : Type} {T : ℕ} (blocks : ℕ)
   obtain ⟨N,P,D,R,install⟩ := build room
   refine ⟨N,P,D,R,?_⟩
   intro caller regs fields count bank payload tmp buf r cut place Label Prog fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity wide workers
-  obtain ⟨childDst,host,labels,make⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity wide workers
-  refine ⟨childDst,host,labels,?_⟩
+  obtain ⟨childDst,host,labels,closure,make⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity wide workers
+  refine ⟨childDst,host,labels,closure,?_⟩
   intro H worker ports owner share table stage phase j life
   let src := (scheduledRecordPorts ports) 24
   obtain ⟨A,B',L,embed,fan,a,b,shared,privateBank,privateA,privateB,seeds,wrap⟩ := make stage phase j

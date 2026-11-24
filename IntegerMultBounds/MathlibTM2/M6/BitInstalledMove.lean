@@ -58,7 +58,11 @@ theorem installedBandMove {U K : Type} {T : ℕ} (blocks : ℕ)
     [payload,tmp,count 0].Nodup → [payload,tmp,bank (Fin.succ 0)].Nodup →
     (let q := 7+(CyclicRowCycle.states 142080+5)+4; q+q ≤ Q) →
     ∃ (dst : Fin (142081+2) ↪ Fin (T+N)) (code : Fin nodeChildren5.length → Prog), ∀ (wide : Prog) (workers : K → Prog), ∃ host : Label → Prog,
-    (∀ k, host (some (.inr k)) = workers k) ∧ ∀ (i : Fin nodeChildren5.length) (p c : CutoffNodeInput)
+    (∀ k, host (some (.inr k)) = workers k) ∧
+    HeaderRowClosure host none wide (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
+      dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))
+      blocks D R ∧
+    ∀ (i : Fin nodeChildren5.length) (p c : CutoffNodeInput)
       (child : c.node = scheduledChild prime p.node i),
       p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
       p.root.beforeH = blocks*prime^(64*p.root.width) → c.root = p.root → c.depth = p.depth →
@@ -129,7 +133,12 @@ theorem installedBandMove {U K : Type} {T : ℕ} (blocks : ℕ)
   refine ⟨dst,fun i => ((((prep i).seq (.call none)).seq (merge i)).seq release).seq (clearWorkTapes reset),?_⟩
   intro wide workers
   obtain ⟨host,labels,run⟩ := table wide workers
-  refine ⟨host,labels,?_⟩
+  have ports : moveSeedHeaders r fields cut = fun j => caller (headers j) := by
+    funext j
+    fin_cases j <;> rfl
+  refine ⟨host,labels,?_,?_⟩
+  · rw [ports]
+    exact (run D R le_rfl le_rfl).2
   intro i p c child positive rows label root depth path cutEq active width x u S data left free tl tr br empty clock radix middle fresh inherited cutoff off record mass vacant
   let privateTape := Set.range (Fin.natAddEmb T (m := N))
   have separate (j : Fin T) (k : Fin N) : caller j ≠ k.natAdd T := by
@@ -137,9 +146,7 @@ theorem installedBandMove {U K : Type} {T : ℕ} (blocks : ℕ)
     have h := congrArg Fin.val eq
     change j.val = T+k.val at h
     omega
-  have ports : moveSeedHeaders r fields cut = fun j => caller (headers j) := by
-    funext j
-    fin_cases j <;> rfl
+
 
   have h : HeaderRowRun host (.call none) (fan.trans caller) dst (moveSeedHeaders r fields cut) cmp privateTape
       c (cutoffTreeBudget D R c.cutoff (c.depth-c.path.length) c.node) := by

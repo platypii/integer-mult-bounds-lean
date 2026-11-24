@@ -68,7 +68,11 @@ theorem installedRestoredMove {U K : Type} {T : ℕ} (blocks : ℕ)
     [payload,tmp,count 0].Nodup → [payload,tmp,bank (Fin.succ 0)].Nodup →
     (let q := 7+(CyclicRowCycle.states 142080+5)+4; q+q ≤ Q) →
     ∀ (wide : Prog) (workers : K → Prog), ∃ (dst : Fin (142081+2) ↪ Fin (T+N)) (host : Label → Prog) (code : Fin nodeChildren5.length → Pr Label ((T+N)+10) Q prime U),
-    (∀ k, host (some (.inr k)) = workers k) ∧ ∀ (i : Fin nodeChildren5.length) (p c : CutoffNodeInput)
+    (∀ k, host (some (.inr k)) = workers k) ∧
+    HeaderRowClosure host none wide (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
+      dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))
+      blocks D R ∧
+    ∀ (i : Fin nodeChildren5.length) (p c : CutoffNodeInput)
       (child : c.node = scheduledChild prime p.node i),
       p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
       p.root.beforeH = blocks*prime^(64*p.root.width) → c.root = p.root → c.depth = p.depth →
@@ -108,7 +112,7 @@ theorem installedRestoredMove {U K : Type} {T : ℕ} (blocks : ℕ)
   refine ⟨N,P,D,R,?_⟩
   intro caller regs fields count bank payload tmp buf r cut reset place Label Prog fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity wide workers
   obtain ⟨dst,raw,table⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity
-  obtain ⟨host,labels,execute⟩ := table wide workers
+  obtain ⟨host,labels,closure,execute⟩ := table wide workers
   have mapped : slots.map caller = reset := by
     simp only [slots,reset,parentMoveReset,parentMoveScratch,List.map_append,List.map_ofFn,List.map_cons,List.map_nil]
     rfl
@@ -116,7 +120,7 @@ theorem installedRestoredMove {U K : Type} {T : ℕ} (blocks : ℕ)
   have inject : Function.Injective (parentMoveHeaders r fields cut) :=
     List.nodup_ofFn.mp (List.nodup_append.mp nd).1
   choose code run using fun i => scheduledMoveResetReturn host (raw i) r fields cut count tmp buf inject
-  refine ⟨dst,host,code,labels,?_⟩
+  refine ⟨dst,host,code,labels,closure,?_⟩
   intro i p c child pos rows label root depth path cutoff active childCall x u initial S controls archive data bl br off record mass suffix
   obtain ⟨left,vacant,clock,radix,middle,inherited,parentStop⟩ := controls
   have stop : S.R cut = binSyms c.root.width.size c.cutoff := by simpa only [root,cutoff] using parentStop
