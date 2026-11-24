@@ -139,4 +139,55 @@ theorem compactReturnedOwners {T Q k : ℕ} {P U : Type} (body : P → Pr P T Q 
       obtain ⟨hl,hr⟩ := held h (off i List.mem_cons_self).symm
       exact ⟨ll.trans hl,rr.trans hr⟩
 
+/-- Release a phase's private tapes after a charged execution. Initially empty
+workspace costs four units per tape, independently of the recursive work. -/
+theorem releaseWindowBank {G Z Q k : ℕ} {P U : Type} (host : P → Pr P Z Q prime U)
+    (arena : Fin G ↪ Fin Z) (fan : Fin k ↪ Fin G) :
+    ∃ release : Pr P Z Q prime U, ∀ u (S D : Stacks Z prime) steps price,
+      CleanupBound S D steps price →
+      (∀ i, (∀ h, fan h ≠ i) → S.L (arena i) = [] ∧ S.R (arena i) = []) →
+      (∀ l, (∀ i, arena i ≠ l) → D.L l = S.L l ∧ D.R l = S.R l) →
+      ∃ z F t, Exec host release (mk u D) t (mk z F) ∧ z.user = u.user ∧
+        CleanupBound S F (steps+t) (price+4*G+1) ∧
+        (∀ h, F.L (arena (fan h)) = D.L (arena (fan h)) ∧ F.R (arena (fan h)) = D.R (arena (fan h))) ∧
+        ∀ l, (∀ h, arena (fan h) ≠ l) → F.L l = S.L l ∧ F.R l = S.R l := by
+  classical
+  let slots := ((List.finRange G).filter (fun l => ∀ i, fan i ≠ l)).map arena
+  have unique : slots.Nodup := ((List.nodup_finRange G).filter _).map arena.injective
+  have member (l) : l ∈ slots ↔ ∃ i, (∀ h, fan h ≠ i) ∧ arena i = l := by simp [slots]
+  refine ⟨clearWorkTapes slots,?_⟩
+  intro u S D steps price paid empty frame
+  obtain ⟨z,user,exec⟩ := clearWorkTapes_exec host slots unique u D
+  let F := {D with L := fun l => if l ∈ slots then [] else D.L l, R := fun l => if l ∈ slots then [] else D.R l}
+  have clean l (hit : l ∈ slots) : F.L l = [] ∧ F.R l = [] := by simp [F,hit]
+  have keep l (miss : l ∉ slots) : F.L l = D.L l ∧ F.R l = D.R l := by simp [F,miss]
+  have initial l (hit : l ∈ slots) : S.L l = [] ∧ S.R l = [] := by
+    obtain ⟨i,priv,rfl⟩ := (member l).mp hit
+    exact empty i priv
+  have size : slots.length ≤ G := by simpa only [slots,List.length_map,List.length_finRange] using
+    (List.length_filter_le (fun l : Fin G => decide (∀ h, fan h ≠ l)) (List.finRange G))
+  have stock : tapeCharge cleanupWeight slots S = 4*slots.length := by
+    unfold tapeCharge
+    rw [List.map_congr_left (g := fun _ => 4) (fun l h => by simp [cleanupWeight,(initial l h).1,(initial l h).2])]
+    simp [List.map_const',Nat.mul_comm]
+  have total := cleanupBound_clearBank slots unique paid (Nat.le_refl (tapeCharge cleanupWeight slots D+1))
+    (F := F) clean (fun l => by by_cases hit : l ∈ slots <;> simp [F,hit])
+  refine ⟨z,F,_,exec,user,?_,?_,?_⟩
+  · intro js nd
+    apply (total js nd).trans
+    rw [stock]
+    exact Nat.add_le_add_left (Nat.add_le_add_right (Nat.add_le_add_left (Nat.mul_le_mul_left 4 size) _) 1) _
+  · intro h
+    apply keep
+    intro hit
+    obtain ⟨i,off,eq⟩ := (member _).mp hit
+    exact off h (arena.injective eq).symm
+  · intro l off
+    by_cases hit : l ∈ slots
+    · exact ⟨(clean l hit).1.trans (initial l hit).1.symm,(clean l hit).2.trans (initial l hit).2.symm⟩
+    · have away i : arena i ≠ l := by
+        rintro rfl
+        exact hit ((member _).mpr ⟨i,fun h eq => off h (congrArg arena eq),rfl⟩)
+      exact ⟨(keep l hit).1.trans (frame l away).1,(keep l hit).2.trans (frame l away).2⟩
+
 end IntegerMultBounds.MathlibTM2.M6.BitNode
