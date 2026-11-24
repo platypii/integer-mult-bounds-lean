@@ -51,7 +51,7 @@ theorem installedBandMove {U K : Type} {T : ℕ} (blocks : ℕ)
     (∀ j k, bank j ≠ regs k) → (∀ j, bank j ≠ count 2) →
     (∀ j, bank j ≠ tmp) → (∀ j, bank j ≠ buf) → tmp ≠ buf →
     (∀ k, tmp ≠ regs k ∧ buf ≠ regs k) → tmp ≠ count 2 → buf ≠ count 2 →
-    payload ≠ count 2 → (∀ k, payload ≠ regs k) →
+    (∀ j, payload ≠ bank j) → payload ≠ count 2 → (∀ k, payload ≠ regs k) →
     [payload,tmp,count 0].Nodup → [payload,tmp,bank (Fin.succ 0)].Nodup →
     (let q := 7+(CyclicRowCycle.states 142080+5)+4; q+q ≤ Q) →
     ∃ code : Fin nodeChildren5.length → Prog, ∀ (wide : Prog) (workers : K → Prog), ∃ host : Label → Prog,
@@ -79,27 +79,44 @@ theorem installedBandMove {U K : Type} {T : ℕ} (blocks : ℕ)
         ring
       (∀ j : Fin N, S.L (j.natAdd T) = [] ∧ S.R (j.natAdd T) = []) →
       ∃ z F n, Exec host (code i) (mk u S) n (mk z F) ∧ z.user = u.user ∧
-        CleanupBound S F n (cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node i)+2000000000*p.cells+12+4*N+1) ∧
-        RecordPayload (bank (moveReturnPorts 0)) (fun _ => blank) 0
+        CleanupBound S F n (cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node i)+2000000000*p.cells+3*cleanupWeight (S.L payload) (S.R payload)+4*(N+intervalSplitTapes+1)+1) ∧
+        RecordPayload payload (fun _ => blank) 0
           (Shared50RecursiveNodeRows.transpose (one_dvd record.rows) (fun j => x (j.cast mass))) F ∧
+        (∀ j, F.L (bank j) = [] ∧ F.R (bank j) = []) ∧
         ∀ j : Fin N, F.L (j.natAdd T) = [] ∧ F.R (j.natAdd T) = [] := by
   obtain ⟨q,build⟩ := installedHeaderRowDispatch (U := U) (K := K) (T := T) blocks
   refine ⟨q,?_⟩
   intro Q room
   obtain ⟨N,P,D,R,install⟩ := build room
   refine ⟨N,P,D,R,?_⟩
-  intro caller regs fields count bank payload tmp buf r cut Label Prog fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadCount payloadOff apart copyPorts capacity
+  intro caller regs fields count bank payload tmp buf r cut Label Prog fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity
   let fan := (withHelperPort (intervalOwners 142080)).trans split
   let localRegs := (Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers
   let headers := moveSeedHeaders localRegs directory (registers 38)
   let cmp := moveComparePorts.trans regs
   obtain ⟨dst,away,table⟩ := install fan headers cmp
-  have disjoint j k : bank (moveReturnPorts j) ≠ childReturnFan dst k :=
-    (away _ (fun l => split.injective.ne (moveReturnPorts_disjoint j l).symm) _).symm
-  have prepare (i : Fin nodeChildren5.length) := scheduledMoveSplit (P := Label) (U := U) regs fields count bank payload tmp buf dst disjoint i
+  let saved : Fin 3 ↪ Fin (T+N) := ⟨![payload,bank (moveReturnPorts 1),bank (moveReturnPorts 2)],by
+    intro a b eq
+    fin_cases a <;> fin_cases b <;> first | rfl | exact False.elim (payloadBank _ eq) |
+      exact False.elim (payloadBank _ eq.symm) |
+      exact False.elim ((by decide : (1 : Fin 3) ≠ 2) (moveReturnPorts.injective (bank.injective eq))) |
+      exact False.elim ((by decide : (2 : Fin 3) ≠ 1) (moveReturnPorts.injective (bank.injective eq)))⟩
+  have disjoint j k : saved j ≠ childReturnFan dst k := by
+    have aux (l : Fin 3) : bank (moveReturnPorts l) ≠ childReturnFan dst k :=
+      (away _ (fun a => split.injective.ne (moveReturnPorts_disjoint l a).symm) _).symm
+    fin_cases j
+    · apply Ne.symm
+      apply away source _ _
+      intro a eq
+      exact payloadBank _ (congrArg caller eq.symm)
+    · exact aux 1
+    · exact aux 2
+  have prepare (i : Fin nodeChildren5.length) := scheduledMoveSplit (P := Label) (U := U) regs fields count bank payload tmp buf dst saved disjoint i
     fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadCount payloadOff apart copyPorts capacity
   choose prep merge execute using prepare
-  let work := (List.finRange N).map (Fin.natAddEmb T)
+  let suffix := (List.finRange N).map (Fin.natAddEmb T)
+  let scratch := List.finRange (intervalSplitTapes+1)
+  let work := suffix ++ scratch.map bank
   refine ⟨fun i => (((prep i).seq (.call none)).seq (merge i)).seq (clearWorkTapes work),?_⟩
   intro wide workers
   obtain ⟨host,labels,run⟩ := table wide workers
@@ -118,27 +135,54 @@ theorem installedBandMove {U K : Type} {T : ℕ} (blocks : ℕ)
 
   obtain ⟨v,E,n,exec,user,bill,out⟩ := execute i host none p c child x u S data left free tl tr br empty clock radix middle fresh inherited cutoff off privateTape
     (by rintro _ ⟨k,rfl⟩; exact ⟨fun j => separate _ _,(separate _ _).symm,fun j => (separate _ _).symm⟩)
-    (by rintro _ ⟨k,rfl⟩; exact vacant k) (cutoffTreeBudget D R c.cutoff (c.depth-c.path.length) c.node) (by rw [ports]; exact h)
-  have nd : work.Nodup := (List.nodup_finRange _).map (Fin.natAddEmb T).injective
+    (by rintro _ ⟨k,rfl⟩; exact vacant k) (cleanupWeight (S.L payload) (S.R payload)) (by
+      intro j
+      have small (k) : cleanupWeight (S.L (bank k)) (S.R (bank k)) ≤ cleanupWeight (S.L payload) (S.R payload) := by
+        simp [cleanupWeight,left,free]
+      fin_cases j <;> first | exact le_rfl | exact small _) (cutoffTreeBudget D R c.cutoff (c.depth-c.path.length) c.node) (by rw [ports]; exact h)
+  have nd : work.Nodup := List.nodup_append.mpr ⟨(List.nodup_finRange _).map (Fin.natAddEmb T).injective,
+    (List.nodup_finRange _).map bank.injective,by
+      intro a ha b hb eq
+      obtain ⟨j,_,rfl⟩ := List.mem_map.mp ha
+      obtain ⟨k,_,rfl⟩ := List.mem_map.mp hb
+      exact separate _ _ eq.symm⟩
   obtain ⟨z,same,erase⟩ := clearWorkTapes_exec host work nd v E
   let F := {E with L := fun j => if j ∈ work then [] else E.L j, R := fun j => if j ∈ work then [] else E.R j}
   have clean j (hj : j ∈ work) : F.L j = [] ∧ F.R j = [] := by simp [F,hj]
   have total := cleanupBound_clearBank work nd bill (Nat.le_refl (tapeCharge cleanupWeight work E+1))
     (F := F) clean (fun j => by by_cases h : j ∈ work <;> simp [F,h])
-  have stock : tapeCharge cleanupWeight work S = 4*N := by
+  have stock : tapeCharge cleanupWeight work S ≤ 4*(N+intervalSplitTapes+1) := by
     have eq := List.map_congr_left (l := work) (f := fun j => cleanupWeight (S.L j) (S.R j)) (g := fun _ => 4)
-      (by intro j hj; obtain ⟨k,_,rfl⟩ := List.mem_map.mp hj; simp [cleanupWeight,(vacant k).1,(vacant k).2])
+      (by
+        intro j hj
+        rcases List.mem_append.mp hj with hs | hb
+        · obtain ⟨k,_,rfl⟩ := List.mem_map.mp hs
+          simp [cleanupWeight,(vacant k).1,(vacant k).2]
+        · obtain ⟨k,_,rfl⟩ := List.mem_map.mp hb
+          simp [cleanupWeight,left,free])
     unfold tapeCharge
     rw [eq,List.map_const',List.sum_replicate_nat]
-    simp [work,Nat.mul_comm]
-  rw [stock] at total
+    simp only [work,scratch,suffix,List.length_append,List.length_map,List.length_finRange]
+    omega
   simp only [cutEq,depth,path,List.length_append,List.length_cons,List.length_nil,Nat.zero_add,child] at total
-  have kept : bank (moveReturnPorts 0) ∉ work := by
+  have kept : payload ∉ work := by
     intro mem
-    obtain ⟨k,_,eq⟩ := List.mem_map.mp mem
-    exact separate _ _ eq.symm
-  refine ⟨z,F,_,exec.seq erase,same.trans user,total,?_,fun j => clean _ (List.mem_map_of_mem (List.mem_finRange j))⟩
-  intro j
-  simpa only [F,ite_eq_right kept] using out j
+    rcases List.mem_append.mp mem with hs | hb
+    · obtain ⟨k,_,eq⟩ := List.mem_map.mp hs
+      exact separate _ _ eq.symm
+    · obtain ⟨k,hk,eq⟩ := List.mem_map.mp hb
+      exact payloadBank _ eq.symm
+  refine ⟨z,F,_,exec.seq erase,same.trans user,?_,?_,?_,?_⟩
+  · intro js unique
+    apply (total js unique).trans
+    apply Nat.add_le_add_left
+    omega
+  · intro j
+    change RecordPayload payload (fun _ => blank) 0 _ E at out
+    simpa only [F,ite_eq_right kept] using out j
+  · intro j
+    exact clean _ (List.mem_append_right _ (List.mem_map_of_mem (List.mem_finRange j)))
+  · intro j
+    exact clean _ (List.mem_append_left _ (List.mem_map_of_mem (List.mem_finRange j)))
 
 end IntegerMultBounds.MathlibTM2.M6.BitNode

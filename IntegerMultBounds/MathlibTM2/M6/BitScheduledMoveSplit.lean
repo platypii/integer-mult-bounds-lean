@@ -33,8 +33,8 @@ then merge the returned rows into one represented word. -/
 theorem scheduledMoveSplit {P U : Type} {T Q : ℕ}
     (regs : Fin 39 ↪ Fin T) (fields : Fin 6 → Fin T) (count : Fin 9 ↪ Fin T)
     (bank : Fin (intervalSplitTapes+1) ↪ Fin T) (payload tmp buf : Fin T)
-    (dst : Fin (142081+2) ↪ Fin T)
-    (disjoint : ∀ j k, bank (moveReturnPorts j) ≠ childReturnFan dst k)
+    (dst : Fin (142081+2) ↪ Fin T) (saved : Fin 3 ↪ Fin T)
+    (disjoint : ∀ j k, saved j ≠ childReturnFan dst k)
     (i : Fin nodeChildren5.length) :
     let r := (Fin.castLEEmb (by decide : 38 ≤ 39)).trans regs
     let cut := regs 38
@@ -68,10 +68,11 @@ theorem scheduledMoveSplit {P U : Type} {T Q : ℕ}
       ∀ (privateTape : Fin T → Prop),
       (∀ j, privateTape j → (∀ k, bank k ≠ j) ∧ j ≠ count 2 ∧ ∀ k, j ≠ regs k) →
       (∀ j, privateTape j → S.L j = [] ∧ S.R j = []) →
+      ∀ bound, (∀ j, cleanupWeight (S.L (saved j)) (S.R (saved j)) ≤ bound) →
       ∀ price, HeaderRowRun host (.call entry) fan dst (moveSeedHeaders r fields cut) cmp privateTape c price →
       ∃ z F n, Exec host ((prep.seq (.call entry)).seq merge) (mk u S) n (mk z F) ∧ z.user = u.user ∧
-        CleanupBound S F n (price+2000000000*p.cells+12) ∧
-        RecordPayload (bank (moveReturnPorts 0)) (fun _ => blank) 0
+        CleanupBound S F n (price+2000000000*p.cells+3*bound) ∧
+        RecordPayload (saved 0) (fun _ => blank) 0
           (Shared50RecursiveNodeRows.transpose (one_dvd record.rows) (fun j => x (j.cast mass))) F := by
   intro r cut cmp fan fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadCount payloadOff apart copyPorts capacity
   have cutOff (k : Fin 38) : cut ≠ r k := regs.injective.ne (by intro eq; have := congrArg Fin.val eq; change 38 = k.val at this; omega)
@@ -79,12 +80,11 @@ theorem scheduledMoveSplit {P U : Type} {T Q : ℕ}
   obtain ⟨headers,prepare⟩ := scheduledMovePayloadHeaders empty r fields cut payload tmp count apart
     fieldsOff cutOff (fun k => countOff _) inheritedOff (countOff _).symm i
   obtain ⟨pack,split⟩ := exactSplitEntry empty bank tmp buf tmpOff bufOff distinct capacity
-  let saved := moveReturnPorts.trans bank
   let ports := returnedMergeBank saved (childReturnFan dst) disjoint
   obtain ⟨merge,finish⟩ := placedChargedMergeReturn empty ports capacity
   let prep := (headers.seq (loadCompactWord payload tmp (bank (Fin.succ 0)))).seq pack
   refine ⟨stateMapProg id id Empty.elim prep,stateMapProg id id Empty.elim merge,?_⟩
-  intro host entry p c child x u S data left free tl tr br countBlank clock radix middle fresh inherited cutoff headersOff record mass privateTape outside vacant price branch
+  intro host entry p c child x u S data left free tl tr br countBlank clock radix middle fresh inherited cutoff headersOff record mass privateTape outside vacant bound stock price branch
   have size : c.cells*142080 = p.cells := by rw [c.cells_share,child,scheduledChildVolume]
   have pos : 0 < c.cells := Nat.mul_pos (pow_pos (pow_pos Shared50ModularControl.prime_prime.pos _) _)
     (Nat.mul_pos c.idlePositive (by decide))
@@ -153,10 +153,7 @@ theorem scheduledMoveSplit {P U : Type} {T Q : ℕ}
     stateMap_exec id id (fun _ => rfl) Empty.elim (body' := host) (fun e => nomatch e) run
   refine ⟨w,H,_,(((lift ((prep.seq copy).seq exec)).seq call).seq (lift ret)),
     finalUser.trans (same.trans (zu.trans (wu.trans user))),?_,canonical⟩
-  apply coverReturnCharge (ports := saved) (bound := 4)
-  · intro j
-    change cleanupWeight (S.L (bank _)) (S.R (bank _)) ≤ 4
-    simp [left,free,cleanupWeight]
+  apply coverReturnCharge saved stock
   intro js nd covered
   have mergeCost := cost js nd (by
     intro j hj
