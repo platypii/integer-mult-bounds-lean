@@ -13,8 +13,45 @@ noncomputable local instance : M8.Machine.Net := BinaryRadixEqualShared.supplier
 
 local notation "B" => rowSwapBlock.tapes+35
 
-/-- Convert the scheduled COPY helper through both basis passes and the installed rank-seven child. -/
-theorem installedCopyInterval {U K : Type} {T : ℕ} (blocks : ℕ)
+/-- The physical interval and directory position of a COPY or MOVE occurrence. -/
+structure BasisOccurrence where
+  edge : ℕ × ℕ
+  lo : ℕ
+  hi : ℕ
+  ordered : lo ≤ hi
+  fits : hi ≤ 8
+  profile : IntervalBasisAction edge lo hi
+  child : Fin 9 → StageRun → Fin nodeChildren5.length
+  owner : Fin 9 → StageRun → Fin 142081
+  rank : ∀ stage phase, nodeChildren5[(child stage phase).val] = hi-lo
+
+noncomputable def basisOccurrence : CopyIndex ⊕ MoveIndex → BasisOccurrence
+  | .inl j =>
+    let life := Copy.lifecycles[j.val]
+    ⟨(life.sourceFrame,0),0,7,by decide,by decide,selectedCopyOwnerBasis life (List.getElem_mem ..),
+      fun stage phase => copyChildPosition (stage,phase,j),fun _ _ => Fin.last 142080,
+      fun stage phase => copyChildPosition_rank stage phase.1 phase.2 j⟩
+  | .inr j => by
+    let edge := (Geometry.Moves.phaseEdges.filter positiveMove)[j.val]
+    let a := Geometry.Dimensions.value edge.1
+    let b := Geometry.Dimensions.value edge.2
+    have mem := List.mem_filter.mp (List.getElem_mem (l := Geometry.Moves.phaseEdges.filter positiveMove) j.isLt)
+    have checked := Geometry.Moves.phase_checked edge mem.1
+    have bounds := phaseInterval_bounds checked (Nat.pos_of_ne_zero (bne_iff_ne.mp mem.2))
+    refine ⟨edge,min a b,max a b,min_le_max,bounds.2,intervalBasisAction edge checked _ _ min_le_max bounds.2 rfl rfl,
+      fun stage phase => phaseChildPositions.choose (stage,phase,j),
+      fun stage phase => ownerTape stage phase.1 phase.2 (paidRegister j.val),?_⟩
+    intro stage phase
+    have rank := (phaseChildPositions.choose_spec stage phase j).1
+    have filterEq : (fun p : ℕ × ℕ => Geometry.moveRank p.1 p.2 != 0) = positiveMove := rfl
+    simp only [filterEq] at rank
+    apply rank.trans
+    exact (show Geometry.moveRank edge.1 edge.2 = max a b-min a b by
+      simpa only [phaseIntervalChild,Nat.mul_one] using (phaseIntervalChild_width checked 1 1).symm)
+
+/-- Compile all COPY and MOVE basis conversions on one dispatcher. Each occurrence selects
+its owner and its recursive child from the same stage directory. -/
+theorem installedBasisInterval {U K : Type} {T : ℕ} (blocks : ℕ)
     (registers : Fin 39 ↪ Fin T) (directory : Fin 6 → Fin T) (counters : Fin 9 ↪ Fin T)
     (split : Fin (intervalSplitTapes+1) ↪ Fin T) (source temp buffer : Fin T)
     (unique : (parentMoveReset ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers) directory (registers 38) counters temp buffer).Nodup)
@@ -53,13 +90,13 @@ theorem installedCopyInterval {U K : Type} {T : ℕ} (blocks : ℕ)
     let owner := (scheduledRecordPorts (Function.Embedding.refl (Fin B))) 24
     let share := Record.payloadBank owner (place payload)
     let table := fun j => embProg share id (worker j)
-    ∀ stage phase (j : Fin Copy.lifecycles.length),
-    let life := Copy.lifecycles[j.val]
+    ∀ stage phase (j : CopyIndex ⊕ MoveIndex),
+    let spec := basisOccurrence j
     let src := (scheduledRecordPorts ports) 24
     ∃ (A B' : List (FlatCoordinateSchedule.Op 16)) (L : ℕ) (embed : Fin (B+H) ↪ Fin L)
       (fan : Fin (142081+2) ↪ Fin L) (a : Fin (FlatCoordinateCleanSchedule.tapeCount A) ↪ Fin L)
       (b : Fin (FlatCoordinateCleanSchedule.tapeCount B') ↪ Fin L),
-    let helper := Fin.last 142080
+    let helper := spec.owner stage phase
     embed src = fan (helper.castAdd 2) ∧
     (∀ k, k ≠ src → ∀ j, fan j ≠ embed k) ∧
     (∀ k, k ≠ segmentSource A → ∀ j, fan j ≠ a k) ∧
@@ -68,9 +105,9 @@ theorem installedCopyInterval {U K : Type} {T : ℕ} (blocks : ℕ)
     ∀ (p : CutoffNodeInput), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
       p.root.beforeH = blocks*prime^(64*p.root.width) →
       (∀ k j, bank k ≠ moveSeedHeaders r fields cut j) →
-      let i := copyChildPosition (stage,phase,j)
+      let i := spec.child stage phase
       p.cutoff < (scheduledChild prime p.node i).width →
-      (4096*p.cutoff < 49*(7*(p.w+1)) →
+      (4096*p.cutoff < 49*((spec.hi-spec.lo)*(p.w+1)) →
         ScheduledChildCall (HeaderRowRun host (.call none) (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
           dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N))))
           D R p i) →
@@ -101,12 +138,13 @@ theorem installedCopyInterval {U K : Type} {T : ℕ} (blocks : ℕ)
           z.user = u.user ∧ CleanupBound S F n (price+rate*(1+(setup+swaps*swapVolumeRate p.w)*p.cells)+
             3*cleanupWeight (S.L (embed src)) (S.R (embed src))+basisRate*V+390) ∧
           HelperFan fan (Function.update x helper y) F ∧
-          ∀ s h, y (copyAddress.symm (AffineFieldProgram.run (selectedWord (p.w+1) (life.sourceFrame,0)) s,h)) =
+          ∀ s h, y (copyAddress.symm (AffineFieldProgram.run (selectedWord (p.w+1) spec.edge) s,h)) =
             x helper (copyAddress.symm (s,h))) := by
   obtain ⟨q,build⟩ := installedRestoredMove (U := U) (K := K) blocks registers directory counters split source temp buffer unique sourceOff
   classical
-  let J := Fin Copy.lifecycles.length
-  choose A B' basis using fun j : J => placedCopyBasisInterval Copy.lifecycles[j.val] (List.getElem_mem ..)
+  let J := CopyIndex ⊕ MoveIndex
+  choose A B' basis using fun j : J => placedBasisInterval _ _ _ (basisOccurrence j).ordered
+    (basisOccurrence j).fits (basisOccurrence j).profile
   let need := fun j : J => max (stateCount (FlatCoordinateCleanSchedule.program (A j)))
     (stateCount (FlatCoordinateCleanSchedule.program (B' j)))
   refine ⟨max q (Finset.univ.sup need),?_⟩
@@ -117,19 +155,19 @@ theorem installedCopyInterval {U K : Type} {T : ℕ} (blocks : ℕ)
   intro caller regs fields count bank payload tmp buf r cut place Label Prog fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity wide workers
   obtain ⟨dst,host,code,labels,closure,run⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity wide workers
   refine ⟨dst,host,labels,closure,?_⟩
-  intro H worker ports owner share table stage phase j life src
-  let i := copyChildPosition (stage,phase,j)
-  obtain ⟨program,setup,swaps,rate,compile⟩ := intervalPayloadBank worker (code i) (place payload) swapCapacity 0 7 (by decide) (by decide)
-  obtain ⟨L,embed,fan,a,b,shared,privateBank,privateA,privateB,seeds,wrap⟩ := basis j src
+  intro H worker ports owner share table stage phase j spec src
+  let i := spec.child stage phase
+  obtain ⟨program,setup,swaps,rate,compile⟩ := intervalPayloadBank worker (code i) (place payload) swapCapacity spec.lo spec.hi spec.ordered spec.fits
+  obtain ⟨L,embed,fan,a,b,shared,privateBank,privateA,privateB,seeds,wrap⟩ := basis j src (spec.owner stage phase)
   refine ⟨A j,B' j,L,embed,fan,a,b,shared,privateBank,privateA,privateB,seeds,?_⟩
   have fits : need j ≤ Q := (Finset.le_sup (f := need) (Finset.mem_univ j)).trans allFit
   obtain ⟨qa,qb⟩ := max_le_iff.mp fits
   obtain ⟨code,basisRate,convert⟩ := wrap table program qa qb
   refine ⟨code,setup,swaps,rate,basisRate,?_⟩
   intro p pos rows label off index active recurse valid W M inst ready clean price V work record dest q initial x u S seed seedFrame stored free privateReady live pre post
-  let lane := phaseIntervalChild 0 7 (p.w+1) W
-  let size := phaseIntervalChild_volume (by decide : 0 ≤ 7) (by decide : 7 ≤ 8) (p.w+1) W
-  have rank : nodeChildren5[index.val] = 7 := copyChildPosition_rank stage phase.1 phase.2 j
+  let lane := phaseIntervalChild spec.lo spec.hi (p.w+1) W
+  let size := phaseIntervalChild_volume spec.ordered spec.fits (p.w+1) W
+  have rank : nodeChildren5[index.val] = spec.hi-spec.lo := spec.rank stage phase
   obtain ⟨op,atIndex⟩ := BandMoveAt.atIndex (eligible := fun _ => True) p blocks pos rows label index active trivial
   let reset := parentMoveReset r fields cut count tmp buf
   have resetMap : (parentMoveReset ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers) directory
@@ -160,7 +198,12 @@ theorem installedCopyInterval {U K : Type} {T : ℕ} (blocks : ℕ)
     · intro j
       obtain ⟨l,r⟩ := same _ (separate payload j)
       exact ⟨l.symm.trans (h.2.2.2 j).1,r.symm.trans (h.2.2.2 j).2⟩
-  have execute := compile p op (copyPackedWidth p stage phase j op atIndex) record dest q price valid
+  have width : op.record.width = lane.width := by
+    change op.child.node.width = (spec.hi-spec.lo)*(p.w+1)
+    rw [op.node,atIndex]
+    change nodeChildren5[index.val]*(p.node.width/64) = _
+    rw [rank,p.width,Nat.mul_div_cancel_left _ (by decide : 0 < 64)]
+  have execute := compile p op width record dest q price valid
     (fun same => transfer (fun k h => ⟨(same k h).1.symm,(same k h).2.symm⟩))
   have runInterval := execute (by
     intro x u S data h

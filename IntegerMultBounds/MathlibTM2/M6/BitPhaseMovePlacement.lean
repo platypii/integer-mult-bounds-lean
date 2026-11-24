@@ -665,16 +665,13 @@ theorem selectedOwnerBasis (afterCopy : Bool) (j : Fin (selectedPhaseSchedule af
   exact read s h
 
 open M8.Machine.Segments in
-/-- The two basis passes for a COPY lifecycle convert the common rank-seven
-transpose into that source frame's address action on the helper word. -/
-theorem selectedCopyOwnerBasis (life : Copy.Lifecycle) (scheduled : life ∈ Copy.lifecycles) :
-    let edge := (life.sourceFrame,0)
+def IntervalBasisAction (edge : ℕ × ℕ) (lo hi : ℕ) : Prop :=
     ∃ (C : Matrix (Fin 8) (Fin 8) ℚ) (rev : CopyBasisPass C.adjugate) (fwd : CopyBasisPass C),
     let A := description _ rev.good
     let B := description _ fwd.good
     ∀ (w W : ℕ) [NeZero (prime^w)], 0 < W →
     let V := (prime^w)^16*W
-    let lane := phaseIntervalChild 0 7 w W
+    let lane := phaseIntervalChild lo hi w W
     ∀ (x : Fin V → ZMod 2) (size : volume prime lane = V),
       ∃ loaded y : Fin V → ZMod 2,
         HoareTime (FlatCoordinateCleanSchedule.program A) (fun z => z = phaseBasisTapes A x)
@@ -684,22 +681,31 @@ theorem selectedCopyOwnerBasis (life : Copy.Lifecycle) (scheduled : life ∈ Cop
         HoareTime (FlatCoordinateCleanSchedule.program B) (fun z => z = phaseBasisTapes B moved)
           (fun z => z = phaseBasisTapes B y) (FlatCoordinateCleanSchedule.constant B*V) ∧
         ∀ s h, y (copyAddress.symm (AffineFieldProgram.run (selectedWord w edge) s,h)) =
-          x (copyAddress.symm (s,h)) := by
-  intro edge
-  have checked := retainedCopy_checked.1 _ (copySource_mem life scheduled)
+          x (copyAddress.symm (s,h))
+
+open M8.Machine.Segments in
+theorem intervalBasisAction (edge : ℕ × ℕ) (checked : Geometry.Moves.CheckedPair edge)
+    (lo hi : ℕ) (ordered : lo ≤ hi) (fits : hi ≤ 8)
+    (low : min (Geometry.Dimensions.value edge.1) (Geometry.Dimensions.value edge.2) = lo)
+    (high : max (Geometry.Dimensions.value edge.1) (Geometry.Dimensions.value edge.2) = hi) :
+    IntervalBasisAction edge lo hi := by
   obtain ⟨C,shape,rev,fwd⟩ := modular_move_profile.choose_spec.1 edge checked
+  refine ⟨C,rev,fwd,?_⟩
+  intro A B w W inst pos V lane x size
+  obtain ⟨loaded,y,enter,leave,action⟩ := phaseBasis_runs (w := w) ordered fits pos C rev fwd x
+  refine ⟨loaded,y,enter,leave,?_⟩
+  intro s h
+  simp only [copyAddress_index,selectedWord,selectedRaw,shape,low,high]
+  exact action s h
+
+theorem selectedCopyOwnerBasis (life : Copy.Lifecycle) (scheduled : life ∈ Copy.lifecycles) :
+    IntervalBasisAction (life.sourceFrame,0) 0 7 := by
   have dims : Geometry.Dimensions.value life.sourceFrame = 7 := by
     have all : ∀ l ∈ Copy.lifecycles, Geometry.Dimensions.value l.sourceFrame = 7 := by decide +kernel
     exact all _ scheduled
-  refine ⟨C,rev,fwd,?_⟩
-  intro A B w W inst pos V lane x size
-  obtain ⟨loaded,y,enter,leave,action⟩ := phaseBasis_runs (w := w) (by decide : 0 ≤ 7) (by decide : 7 ≤ 8)
-    pos C rev fwd x
-  refine ⟨loaded,y,enter,leave,?_⟩
-  intro s h
-  simp only [copyAddress_index,selectedWord,selectedRaw,shape,edge,dims,
-    show Geometry.Dimensions.value 0 = 0 from rfl,Nat.min_zero,Nat.max_zero]
-  exact action s h
+  apply intervalBasisAction _ (retainedCopy_checked.1 _ (copySource_mem life scheduled)) _ _ (by decide) (by decide)
+  · exact Nat.min_zero _
+  · exact (Nat.max_zero _).trans dims
 
 def ScalarMoveSeed {T H : ℕ} (p : CutoffNodeInput) (fits : rowSwapBlock.tapes+35 ≤ T)
     (A B : List (FlatCoordinateSchedule.Op 16)) (place : Fin T ↪ Fin H)

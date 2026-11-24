@@ -8,9 +8,10 @@ open IntegerMultBounds.Machine IntegerMultBounds.Networks Stack Host Cover.Fallb
 open RecursiveInterchangeLayout Certificates.PR589 M8.Machine.Segments
 open Shared50ModularControl (prime)
 
-/-- Both certified basis programs and an interval worker share the helper
+/-- Both certified basis programs and an interval worker share one owner
 payload. Charge the extra stock at child entry to the first basis pass. -/
-theorem copyBasisInterval (life : Copy.Lifecycle) (scheduled : life ∈ Copy.lifecycles) :
+theorem basisInterval (edge : ℕ × ℕ) (lo hi : ℕ) (ordered : lo ≤ hi) (fits : hi ≤ 8)
+    (profile : IntervalBasisAction edge lo hi) :
     ∃ (A B : List (FlatCoordinateSchedule.Op 16)), ∀ {P U : Type} {T Q : ℕ}
       (body : P → Pr P T Q prime U) (middle : Pr P T Q prime U)
       (a : Fin (FlatCoordinateCleanSchedule.tapeCount A) ↪ Fin T)
@@ -27,8 +28,8 @@ theorem copyBasisInterval (life : Copy.Lifecycle) (scheduled : life ∈ Copy.lif
           (phaseBasisTapes stages (fun _ => 0 : Fin V → ZMod 2)).tape i h =
             readAt blank (S.L (ports i)) (S.R (ports i))
               (h-(phaseBasisTapes stages (fun _ => 0 : Fin V → ZMod 2)).head i)
-      let lane := phaseIntervalChild 0 7 w W
-      let size := phaseIntervalChild_volume (by decide : 0 ≤ 7) (by decide : 7 ≤ 8) w W
+      let lane := phaseIntervalChild lo hi w W
+      let size := phaseIntervalChild_volume ordered fits w W
       ∀ (x : Fin V → ZMod 2) u S price (keep : Fin T → Prop),
       (∀ k, keep k → (∀ i, a i ≠ k) ∧ (∀ i, b i ≠ k)) → RecordPayload slot (fun _ => blank) 0 x S → work A a S → work B b S →
       (∀ loaded v D, RecordPayload slot (fun _ => blank) 0 loaded D →
@@ -43,9 +44,9 @@ theorem copyBasisInterval (life : Copy.Lifecycle) (scheduled : life ∈ Copy.lif
         CleanupBound S F n (price+3*cleanupWeight (S.L slot) (S.R slot)+rate*V+390) ∧
         RecordPayload slot (fun _ => blank) 0 y F ∧
         (∀ k, keep k → F.L k = S.L k ∧ F.R k = S.R k) ∧
-        ∀ s h, y (copyAddress.symm (AffineFieldProgram.run (selectedWord w (life.sourceFrame,0)) s,h)) =
+        ∀ s h, y (copyAddress.symm (AffineFieldProgram.run (selectedWord w edge) s,h)) =
           x (copyAddress.symm (s,h)) := by
-  obtain ⟨C,rev,fwd,basis⟩ := selectedCopyOwnerBasis life scheduled
+  obtain ⟨C,rev,fwd,basis⟩ := profile
   let A := description _ rev.good
   let B := description _ fwd.good
   refine ⟨A,B,?_⟩
@@ -105,15 +106,15 @@ def CopyBasisSeedLayout {T H k : ℕ} (place : Fin T ↪ Fin H) (fan : Fin k ↪
     let X := recordBasisStacks place ra rb worker (basisHeaderStacks A w W) (basisHeaderStacks B w W)
     D.L = X.L ∧ D.R = X.R
 
-/-- Allocate the two basis banks and the interval worker around the shared
-COPY helper. The worker runs on its original tape count and procedure table.
+/-- Allocate the two basis banks and the interval worker around the selected
+owner. The worker runs on its original tape count and procedure table.
 Every other owner and both fan control tapes survive the conversion. -/
-theorem placedCopyBasisInterval (life : Copy.Lifecycle) (scheduled : life ∈ Copy.lifecycles) :
-    ∃ (A B : List (FlatCoordinateSchedule.Op 16)), ∀ {T : ℕ} (src : Fin T),
+theorem placedBasisInterval (edge : ℕ × ℕ) (lo hi : ℕ) (ordered : lo ≤ hi) (fits : hi ≤ 8)
+    (profile : IntervalBasisAction edge lo hi) :
+    ∃ (A B : List (FlatCoordinateSchedule.Op 16)), ∀ {T : ℕ} (src : Fin T) (owner : Fin 142081),
     ∃ (H : ℕ) (place : Fin T ↪ Fin H)
       (fan : Fin (142081+2) ↪ Fin H) (a : Fin (FlatCoordinateCleanSchedule.tapeCount A) ↪ Fin H)
       (b : Fin (FlatCoordinateCleanSchedule.tapeCount B) ↪ Fin H),
-      let owner := Fin.last 142080
       place src = fan (owner.castAdd 2) ∧
       (∀ k, k ≠ src → ∀ j, fan j ≠ place k) ∧
       (∀ k, k ≠ segmentSource A → ∀ j, fan j ≠ a k) ∧
@@ -125,8 +126,8 @@ theorem placedCopyBasisInterval (life : Copy.Lifecycle) (scheduled : life ∈ Co
       let host := fun j => embProg place id (body j)
       ∃ (code : Pr P H Q prime U) (rate : ℕ), ∀ w W [NeZero (prime^w)], 0 < W →
       let V := (prime^w)^16*W
-      let lane := phaseIntervalChild 0 7 w W
-      let size := phaseIntervalChild_volume (by decide : 0 ≤ 7) (by decide : 7 ≤ 8) w W
+      let lane := phaseIntervalChild lo hi w W
+      let size := phaseIntervalChild_volume ordered fits w W
       let work := fun stages (ports : Fin (FlatCoordinateCleanSchedule.tapeCount stages) ↪ Fin H)
         (S : Stacks H prime) => ∀ i, i ≠ segmentSource stages → ∀ h,
           (phaseBasisTapes stages (fun _ => 0 : Fin V → ZMod 2)).tape i h =
@@ -143,12 +144,11 @@ theorem placedCopyBasisInterval (life : Copy.Lifecycle) (scheduled : life ∈ Co
       ∃ z F n, ∃ y : Fin V → ZMod 2, Exec host code (mk u S) n (mk z F) ∧ z.user = u.user ∧
         CleanupBound S F n (price+3*cleanupWeight (S.L (place src)) (S.R (place src))+rate*V+390) ∧
         HelperFan fan (Function.update x owner y) F ∧
-        ∀ s h, y (copyAddress.symm (AffineFieldProgram.run (selectedWord w (life.sourceFrame,0)) s,h)) =
+        ∀ s h, y (copyAddress.symm (AffineFieldProgram.run (selectedWord w edge) s,h)) =
           x owner (copyAddress.symm (s,h)) := by
-  obtain ⟨A,B,build⟩ := copyBasisInterval life scheduled
+  obtain ⟨A,B,build⟩ := basisInterval edge lo hi ordered fits profile
   refine ⟨A,B,?_⟩
-  intro T src
-  let owner := Fin.last 142080
+  intro T src owner
   obtain ⟨H,place,fan,a,b,srcAt,enterAt,leaveAt,other,pre,post,ra,rb,pa,pb,ab,fa,fb,sameA,sameB⟩ := phaseMoveBanks src owner A B
   have privatePort {m : ℕ} (ports : Fin m ↪ Fin H) (slot : Fin m)
       (shared : ports slot = fan (owner.castAdd 2))
@@ -216,5 +216,70 @@ theorem placedCopyBasisInterval (life : Copy.Lifecycle) (scheduled : life ∈ Co
   rw [shared] at cost
   rw [enterAt] at out
   exact ⟨z,F,n,y,exec,user,cost,fanUpdate owner y live out (fun i ne => kept _ ⟨i,ne,rfl⟩),action⟩
+
+/-- Surround an installed MOVE conversion with the scalar gates at its literal
+phase position. The input owner stock is charged once, before the prefix. -/
+theorem scalarAroundBasisInterval (stage : Fin 9) (phase : StageRun) (afterCopy : Bool)
+    (j : Fin (selectedPhaseSchedule afterCopy).1.length) :
+    let owners : Fin 661 ↪ Fin 142081 := ⟨ownerTape stage phase.1 phase.2,ownerTape_injective ..⟩
+    let i := selectedPhaseIndex afterCopy j
+    let owner := owners (paidRegister i.val)
+    let edge := selectedMoveEdge afterCopy j
+    ∃ states, ∀ {T Q : ℕ} {P U : Type}, states ≤ Q → ∀ (fan : Fin (142081+2) ↪ Fin T)
+      (body : P → Pr P T Q prime U) (middle : Pr P T Q prime U),
+    ∃ (code : Pr P T Q prime U) (rate : ℕ), ∀ w W [NeZero (prime^w)],
+      let V := (prime^w)^16*W
+      let slot := fan (owner.castAdd 2)
+      ∀ (x : Fin 142081 → Fin V → ZMod 2) u S price, 0 < V → HelperFan fan x S →
+      let start := (selectedPhaseSchedule afterCopy).1[j.val].1.foldl (scalarOwnerEffect owners) x
+      (∀ v D, HelperFan fan start D → (∀ k, (∀ i, fan i ≠ k) → D.L k = S.L k ∧ D.R k = S.R k) →
+        ∃ q E m y, Exec body middle (mk v D) m (mk q E) ∧ q.user = v.user ∧
+          CleanupBound D E m (price+3*cleanupWeight (D.L slot) (D.R slot)) ∧ HelperFan fan (Function.update start owner y) E ∧
+          ∀ s h, y (copyAddress.symm (AffineFieldProgram.run (selectedWord w edge) s,h)) =
+            start owner (copyAddress.symm (s,h))) →
+      ∃ z F n, Exec body code (mk u S) n (mk z F) ∧ z.user = u.user ∧
+        CleanupBound S F n (price+3*cleanupWeight (S.L slot) (S.R slot)+rate*V) ∧
+        HelperFan fan (selectedMoveOutput (w := w) (W := W) stage phase afterCopy j x) F := by
+  intro owners i owner edge
+  obtain ⟨states,gates⟩ := scalarOwnerLinear owners
+  refine ⟨states,?_⟩
+  intro T Q P U room fan body middle
+  obtain ⟨allowed,tailAllowed⟩ := selectedPhaseGates afterCopy j
+  obtain ⟨g,gr,firstGates⟩ := gates (U := U) room _ allowed
+  obtain ⟨h,hr,suffix⟩ := gates (U := U) room _ tailAllowed
+  refine ⟨(embProg fan Empty.elim g).seq (middle.seq (embProg fan Empty.elim h)),4*gr+hr,?_⟩
+  intro w W inst V slot x u S price pos live start convert
+  have lift {code : Pr Empty (142081+2) Q prime U} {x y : Fin 142081 → Fin V → ZMod 2} {fee : ℕ}
+      (run : ∀ v D, HelperFan (Function.Embedding.refl _) x D →
+        ∃ z F n, Exec Empty.elim code (mk v D) n (mk z F) ∧ CleanupBound D F n fee ∧
+          z.user = v.user ∧ HelperFan (Function.Embedding.refl _) y F)
+      (v : HS T Q prime U) (D : Stacks T prime) (ready : HelperFan fan x D) :
+      ∃ last G n, Exec body (embProg fan Empty.elim code) (mk v D) n (mk last G) ∧ last.user = v.user ∧
+        CleanupBound D G n fee ∧ HelperFan fan y G ∧
+        ∀ k, (∀ i, fan i ≠ k) → G.L k = D.L k ∧ G.R k = D.R k := by
+    obtain ⟨z,F,n,exec,paid,user,out⟩ := run (embDn fan v) (embStk fan D) ready
+    obtain ⟨last,G,placed,_,same,view,frame⟩ := exec_emb (body' := body) (ι := Empty.elim) fan.injective
+      (fun f => nomatch f) exec v rfl D rfl
+    rw [← view] at paid out
+    exact Exists.intro last ⟨G,n,placed,same.trans user,CleanupBound.place fan frame paid,
+      (show HelperFan fan y G from out),frame⟩
+  obtain ⟨v,D,t,enter,user,first,started,frame⟩ := lift (firstGates pos x) u S live
+  obtain ⟨q,E,m,y,exec,same,paid,out,read⟩ := convert v D started frame
+  have mem := List.mem_filter.mp (List.getElem_mem (l := Geometry.Moves.phaseEdges.filter positiveMove) i.isLt)
+  have effect := moveOwnerEffect_of_exec owners start i.val edge (Geometry.Moves.phase_checked edge mem.1) y read
+  rw [effect] at out
+  obtain ⟨z,F,n,leave,zu,last,result,_⟩ := lift (suffix pos _) q E out
+  refine ⟨z,F,_,enter.seq (exec.seq leave),zu.trans (same.trans user),?_,?_⟩
+  · intro js nd
+    apply ((first.seq (paid.seq last)) js nd).trans
+    apply Nat.add_le_add_left
+    have growth := first [slot] (by simp)
+    change t+(cleanupWeight (D.L slot) (D.R slot)+0) ≤ (cleanupWeight (S.L slot) (S.R slot)+0)+gr*V at growth
+    rw [Nat.add_mul,Nat.mul_assoc]
+    omega
+  · have facts := selectedPhaseIndex_spec afterCopy j
+    dsimp only [selectedMoveOutput]
+    rw [← facts.1,← facts.2]
+    exact result
 
 end IntegerMultBounds.MathlibTM2.M6.BitNode

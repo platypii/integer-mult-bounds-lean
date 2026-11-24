@@ -22,12 +22,6 @@ theorem BandMoveAt.packedTranspose {p : CutoffNodeInput} {eligible} (op : BandMo
       (CopyChildLayout.spectators op.child.node) ((pack k).cast op.mass.symm)).symm
   exact (coords.transpose_iff width x (op.apply x)).2 rfl
 
-theorem copyPackedWidth (p : CutoffNodeInput) (stage : Fin 9) (phase : StageRun)
-    (j : CopyIndex) {eligible} (op : BandMoveAt p eligible) (position : op.index = copyChildPosition (stage,phase,j)) :
-    op.record.width = (phaseIntervalChild 0 7 (p.w+1) p.stageWidth).width := by
-  change op.child.node.width = 7*(p.w+1)
-  rw [op.node,position]
-  change nodeChildren5[_]*(p.node.width/64) = _
-  rw [copyChildPosition_rank,p.width,Nat.mul_div_cancel_left _ (by decide : 0 < 64)]
+-- The rank-seven width proof (f2320a30) is now the COPY case of BasisOccurrence.rank.
 
 end IntegerMultBounds.MathlibTM2.M6.BitNode

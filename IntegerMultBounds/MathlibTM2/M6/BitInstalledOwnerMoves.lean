@@ -1,6 +1,5 @@
 module
 
-public import IntegerMultBounds.MathlibTM2.M6.BitCopyPayloadBank
 public import IntegerMultBounds.MathlibTM2.M6.BitMoveOwnerSequence
 import IntegerMultBounds.MathlibTM2.M6.BitSweepChildWidth
 
@@ -55,35 +54,7 @@ theorem selectedPhaseMoves (p : CutoffNodeInput) (blocks : ℕ) (positive : p.ro
     exact Fin.ext (Nat.add_left_cancel (hi.symm.trans ((congrArg Fin.val eq).trans hj)))
   exact phaseBandMoves p blocks positive rows label stage phase ⟨edges,unique⟩ active allowed
 
-open Certificates.PR589 in
-/-- Install the forward and reverse field permutations for a selected MOVE.
-The resulting worker returns the interval transpose consumed by the second basis pass. -/
-theorem selectedMovePayloadBank [M8.Machine.Net] {P U : Type} {T Q : ℕ}
-    (body : P → Pr P T Q prime U) (worker : Pr P T Q prime U) (slot : Fin T)
-    (capacity : rowSwapBlock.states ≤ Q) (afterCopy : Bool) (j : Fin (selectedPhaseSchedule afterCopy).1.length) :
-    let edge := selectedMoveEdge afterCopy j
-    let a := Geometry.Dimensions.value edge.1
-    let b := Geometry.Dimensions.value edge.2
-    ∃ (fits : max a b ≤ 8) (code : Pr P (rowSwapBlock.tapes+35+T) Q prime U) (setup swaps rate : ℕ),
-      ∀ (p : CutoffNodeInput) stage phase {eligible} (op : BandMoveAt p eligible),
-      op.index = phaseChildPositions.choose (stage,phase,selectedPhaseIndex afterCopy j) →
-      PackedIntervalRun body worker slot code setup swaps rate (min a b) (max a b) (min_le_max) fits p op := by
-  intro edge a b
-  have mem := List.mem_filter.mp (List.getElem_mem (l := Geometry.Moves.phaseEdges.filter positiveMove)
-    (selectedPhaseIndex afterCopy j).isLt)
-  have checked := Geometry.Moves.phase_checked edge mem.1
-  have bounds := phaseInterval_bounds checked (Nat.pos_of_ne_zero (bne_iff_ne.mp mem.2))
-  obtain ⟨code,setup,swaps,rate,run⟩ := intervalPayloadBank body worker slot capacity (min a b) (max a b) min_le_max bounds.2
-  refine ⟨bounds.2,code,setup,swaps,rate,?_⟩
-  intro p stage phase eligible op position
-  apply run p op
-  let lane := phaseIntervalChild (min a b) (max a b) (p.w+1) p.stageWidth
-  change op.child.node.width = lane.width
-  rw [op.node,position]
-  change nodeChildren5[_]*(p.node.width/64) = lane.width
-  rw [(phaseChildPositions.choose_spec stage phase (selectedPhaseIndex afterCopy j)).1,p.width,
-    Nat.mul_div_cancel_left _ (by decide : 0 < 64)]
-  exact (phaseIntervalChild_width checked _ _).symm
+-- The separate MOVE interval packer (f2320a30) is subsumed by installedBasisInterval.
 
 /-- In this parent-width range every positive phase edge is live and in
 the first band. COPY has rank seven, so all nine COPY descriptors are also

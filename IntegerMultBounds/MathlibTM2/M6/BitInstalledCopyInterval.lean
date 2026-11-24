@@ -109,7 +109,7 @@ theorem installedCopyFanout {U K : Type} {T : ℕ} (blocks : ℕ)
           HelperFan full out F ∧ cleanupWeight (F.L (full (helper.castAdd 2))) (F.R (full (helper.castAdd 2))) = 2*V+4 ∧
           (∀ j : Fin 2, F.L (j.natAdd L) = [] ∧ F.R (j.natAdd L) = []) ∧ CopyFanoutEffect stage phase.1 phase.2 life (List.getElem_mem ..)
             (p.w+1) ((prime^(p.w+1))^112*p.B) p.stageFactor x out) := by
-  obtain ⟨states,build⟩ := installedCopyInterval (U := U) (K := K) blocks registers directory counters split source temp buffer unique sourceOff
+  obtain ⟨states,build⟩ := installedBasisInterval (U := U) (K := K) blocks registers directory counters split source temp buffer unique sourceOff
   classical
   let I := Fin 9 × (Fin 32 × Fin 5) × Fin Copy.lifecycles.length
   choose loadStates finishStates load finish fanout using fun i : I =>
@@ -125,7 +125,7 @@ theorem installedCopyFanout {U K : Type} {T : ℕ} (blocks : ℕ)
   refine ⟨childDst,host,labels,closure,?_⟩
   intro H worker ports owner share table stage phase j life
   let src := (scheduledRecordPorts ports) 24
-  obtain ⟨A,B',L,embed,fan,a,b,shared,privateBank,privateA,privateB,seeds,wrap⟩ := make stage phase j
+  obtain ⟨A,B',L,embed,fan,a,b,shared,privateBank,privateA,privateB,seeds,wrap⟩ := make stage phase (.inl j)
   let ix : I := (stage,phase,j)
   have fits : need ix ≤ Q := (Finset.le_sup (f := need) (Finset.mem_univ ix)).trans allFit
   obtain ⟨left,right⟩ := max_le_iff.mp fits
@@ -173,8 +173,8 @@ theorem installedCopyFanout {U K : Type} {T : ℕ} (blocks : ℕ)
         exact post k ne h
       obtain ⟨y,G,m,word,runW,same,cost,represented,read⟩ := run p pos rows label headers active recurse
         record dest head initial _ v E seed bankOK stored free privateReady loaded before after
-      refine ⟨y,G,m,word,runW,?_,same,by simpa only [HelperFan,Function.update_idem] using represented,
-        by simpa only [Function.update_self] using read,fun _ h => h.elim⟩
+      refine ⟨y,G,m,word,runW,?_,same,by simpa only [basisOccurrence,HelperFan,Function.update_idem] using represented,
+        by simpa only [basisOccurrence,Function.update_self] using read,fun _ h => h.elim⟩
       have loadBill := growth [embed src] (by simp)
       change 0+(cleanupWeight (E.L (embed src)) (E.R (embed src))+0) ≤
         (cleanupWeight (S.L (embed src)) (S.R (embed src))+0)+13*((14*V+14*(FlatCoordinateSchedule.bits V).length+33)*142088+6) at loadBill
