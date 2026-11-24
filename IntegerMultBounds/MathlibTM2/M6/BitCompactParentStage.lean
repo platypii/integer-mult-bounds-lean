@@ -8,7 +8,7 @@ open IntegerMultBounds.Machine IntegerMultBounds.Networks Stack Host Cover.Fallb
 open M8.RevMachine RecursiveInterchangeLayout Certificates.PR589
 open Shared50ModularControl (prime)
 
-private theorem roundPacking {t held final start work children saved : ℕ} {packing : ℝ}
+theorem roundPacking {t held final start work children saved : ℕ} {packing : ℝ}
     (bill : ((t+held : ℕ) : ℝ)+final ≤ start+packing+work+((children+saved : ℕ) : ℝ)) :
     t+held+final ≤ start+((⌈packing⌉₊+work+children)+saved) := by
   exact_mod_cast (by push_cast at bill ⊢; linarith only [bill,Nat.le_ceil packing] :

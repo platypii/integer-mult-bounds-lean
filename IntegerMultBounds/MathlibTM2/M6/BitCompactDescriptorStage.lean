@@ -9,7 +9,7 @@ open IntegerMultBounds.Machine IntegerMultBounds.Networks Stack Host Cover.Fallb
 open M8.RevMachine RecursiveInterchangeLayout Certificates.PR589
 open Shared50ModularControl (prime)
 
-private theorem integralStageBill {t fg fs packing work children saved : ℕ}
+theorem integralStageBill {t fg fs packing work children saved : ℕ}
     (h : (t : ℝ)+fg ≤ fs+(packing : ℝ)+work+((children+saved : ℕ) : ℝ)) :
     t+fg ≤ fs+(packing+work+(children+saved)) := by
   exact_mod_cast (by push_cast at h ⊢; linarith only [h] :
