@@ -61,6 +61,26 @@ theorem loadedBandRows {Config P A U : Type} {N T Q : ℕ}
   have bill : CleanupBound D F n (price x) := placedCleanup_cost_le place D F cleanupWeight _ _ rest cost
   exact ⟨z,F,_,init.seq lifted,zu.trans (same.trans user),paid.seq bill,y,⟨out.left,out.right,out.controls⟩,action⟩
 
+private theorem mergedBandBudget (c : CutoffNodeInput) (active : c.cutoff < c.node.width)
+    (rate N : ℕ) (D R : ℝ) :
+    let entry := rate+19*149*142080*(intervalSplitTapes+5)+3*4*301*142080+4*N+1
+    let budget := fun A => cutoffTreeBudget A R c.cutoff (c.depth-c.path.length) c.node
+    rate*c.cells+(budget D+10*c.cells.size+22)+(19*(149*(c.cells*142080)*(intervalSplitTapes+5)+7)+13)+3*(4*(301*(c.cells*142080)+2)+4)+4*N+1 ≤
+      budget (max 0 D+((entry+21 : ℕ) : ℝ)) := by
+  intro entry budget
+  have positive : 0 < c.cells := Nat.mul_pos (pow_pos (pow_pos Shared50ModularControl.prime_prime.pos _) _)
+    (Nat.mul_pos c.idlePositive (by decide))
+  have size : c.cells.size ≤ c.cells := Nat.size_le.mpr Nat.lt_two_pow_self
+  have fixed := Nat.le_mul_of_pos_right (4*N+1) positive
+  let : M8.Machine.Net := BinaryRadixEqualShared.supplierNet
+  have room := cutoffRecordEntry_le c entry (budget D) D (max 0 D+((entry+21 : ℕ) : ℝ)) R
+    active le_rfl le_rfl
+  apply le_trans _ room
+  dsimp only [entry]
+  simp only [Nat.add_mul,Nat.mul_add] at *
+  ring_nf at *
+  omega
+
 /-- The concrete band branch initializes its own private suffix on the caller's
 tapes, then executes the packed transpose on the live row bank. -/
 theorem initializedRecursiveBand {Config A U : Type} {T : ℕ} (input : Config → CutoffNodeInput)
@@ -70,7 +90,14 @@ theorem initializedRecursiveBand {Config A U : Type} {T : ℕ} (input : Config �
     (active : ∀ x, (input x).cutoff < (input x).node.width)
     (band : ∀ x, 49*((input x).w+1) ≤ 64*(input x).cutoff) :
     ∃ states : ℕ, ∀ {Q : ℕ}, states ≤ Q →
-    ∃ (N : ℕ) (P : Type) (body : P → Pr P N Q prime U) (src dst : Fin (142081+2) ↪ Fin N) (D R : ℝ) (rate : ℕ), ∀ (fan : Fin (142081+2) ↪ Fin T) (fields : Fin 12 → Fin T),
+    ∃ (N : ℕ) (P : Type) (body : P → Pr P N Q prime U) (src dst : Fin (142081+2) ↪ Fin N) (D R : ℝ),
+    (∀ x, let c := input x
+      ∀ lam : ℝ, M8.Machine.BudgetBound.tau ≤ lam → 1-Layer.SelectedMoments.bitSaving < lam →
+      (cutoffTreeBudget D R c.cutoff (c.depth-c.path.length) c.node : ℝ) ≤
+        (2*D/(1-((42 : ℝ)/64)^(lam-(1-Layer.SelectedMoments.bitSaving)))*(c.node.width : ℝ)^lam+
+          R*(c.node.width : ℝ)^(1-Layer.SelectedMoments.bitSaving)*
+            (c.cutoff : ℝ)^(1-(1-Layer.SelectedMoments.bitSaving)))*RecursiveInterchangeLayout.volume prime c.node) ∧
+    ∀ (fan : Fin (142081+2) ↪ Fin T) (fields : Fin 12 → Fin T),
     let bank := Fin.natAddEmb T (m := N)
     let headers := fun i => (fields i).castAdd N
     ∃ place : Fin N ↪ Fin (T+N), (∀ i, place (src i) = (fan i).castAdd N) ∧
@@ -85,10 +112,9 @@ theorem initializedRecursiveBand {Config A U : Type} {T : ℕ} (input : Config �
       ∀ data u S, ParentStageWords (fun i => place (src (i.castAdd 2))) (src.trans place) c.cells data S →
       (∀ j, S.R (headers j) = nodeSeedWords c j) →
       (∀ j, S.L (bank j) = [] ∧ S.R (bank j) = []) →
-      ∀ bound, (∀ i, cleanupWeight (S.L (saved i)) (S.R (saved i)) ≤ bound) →
+      (∀ i, (S.L (saved i)).length+(S.R (saved i)).length ≤ 301*(c.cells*142080)+2) →
       ∃ z F n, Exec host code (mk u S) n (mk z F) ∧ z.user = u.user ∧
-        CleanupBound S F n (rate*c.cells+(cutoffTreeBudget D R c.cutoff (c.depth-c.path.length) c.node+10*c.cells.size+22)+
-          (19*(149*(c.cells*142080)*(intervalSplitTapes+5)+7)+13)+3*bound+4*N+1) ∧
+        CleanupBound S F n (cutoffTreeBudget D R c.cutoff (c.depth-c.path.length) c.node) ∧
         (∃ y, packedChildOutput (c.w+1) c.cells data y ∧ RecordPayload (saved 0) (fun _ => blank) 0
           (fun k : Fin (c.cells*142080) => let p := finProdFinEquiv.symm k; y p.2.castSucc p.1) F) ∧
         ∀ j, F.L (bank j) = [] ∧ F.R (bank j) = [] := by
@@ -97,7 +123,13 @@ theorem initializedRecursiveBand {Config A U : Type} {T : ℕ} (input : Config �
   intro Q room
   obtain ⟨N,P,body,code,src,dst,seed,D,R,load,run⟩ := build room
   obtain ⟨rate,install⟩ := loadedBandRows (A := A) (T := T) input body code src dst seed _ load run
-  refine ⟨N,P,body,src,dst,D,R,rate,?_⟩
+  let entry := rate+19*149*142080*(intervalSplitTapes+5)+3*4*301*142080+4*N+1
+  let : M8.Machine.Net := BinaryRadixEqualShared.supplierNet
+  let localRate := max 0 D+((entry+21 : ℕ) : ℝ)
+  refine ⟨N,P,body,src,dst,localRate,max 0 R,?_,?_⟩
+  · intro x c lam exponent gap
+    exact cutoffNodeBudget_closed c (active x) (rows x) localRate (max 0 R) lam
+      (add_nonneg (le_max_left ..) (Nat.cast_nonneg _)) (le_max_left ..) exponent gap
   intro fan fields bank headers
   obtain ⟨place,shared,compile⟩ := install fan fields
   refine ⟨place,shared,?_⟩
@@ -107,7 +139,12 @@ theorem initializedRecursiveBand {Config A U : Type} {T : ℕ} (input : Config �
   let ports := returnedMergeBank saved output apart
   obtain ⟨merge,finish⟩ := placedChargedMergeReturn host ports capacity
   refine ⟨(worker.seq merge).seq (clearWorkTapes ((List.finRange N).map bank)),?_⟩
-  intro x c data u S ready words fresh bound stock
+  intro x c data u S ready words fresh space
+  let bound := 4*(301*(c.cells*142080)+2)+4
+  have stock i : cleanupWeight (S.L (saved i)) (S.R (saved i)) ≤ bound := by
+    have h := space i
+    dsimp [bound,cleanupWeight]
+    omega
   obtain ⟨v,E,n,bandRun,user,bill,y,out,act⟩ := execute x data u S ready words fresh
   have returned := ParentStageWords.returnFan (dst := dst.trans place) (F := E) (bank := Function.Embedding.refl (Fin (T+N))) out
   have pos : 0 < c.cells := Nat.mul_pos (pow_pos (pow_pos Shared50ModularControl.prime_prime.pos _) _)
@@ -150,7 +187,15 @@ theorem initializedRecursiveBand {Config A U : Type} {T : ℕ} (input : Config �
   have total := cleanupBound_clearBank work nd combined (Nat.le_refl (tapeCharge cleanupWeight work G+1))
     (F := F) empty (fun j => by by_cases h : j ∈ work <;> simp [F,h])
   rw [initial] at total
-  refine ⟨last,F,_,(bandRun.seq ret).seq erase,same.trans (zu.trans user),total,⟨y,act,?_⟩,?_⟩
+  refine ⟨last,F,_,(bandRun.seq ret).seq erase,same.trans (zu.trans user),?_,⟨y,act,?_⟩,?_⟩
+  · intro js nd
+    have h := total js nd
+    have fits := mergedBandBudget c (active x) rate N D R
+    apply h.trans
+    apply Nat.add_le_add_left
+    apply le_trans _ (cutoffTreeBudget_leaf_mono localRate (le_max_right 0 R) c.cutoff _ c.node)
+    dsimp only [localRate,entry,bound,c] at fits ⊢
+    omega
   · intro j
     simpa only [F,ite_eq_right kept] using result j
   · intro j
