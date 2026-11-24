@@ -26,7 +26,8 @@ theorem mergeFreshOwners {P U : Type} {Q m : ℕ}
     ∃ z F t, Exec body ((Prog.act mergeHeaders).seq
         (foreign (liftQ (CyclicRowNormalized.mergeProgram 142080 prime) capacity)))
       (mk u S) t (mk z F) ∧ t ≤ 149*(m*142080)*(intervalSplitTapes+5)+7 ∧ z.user = u.user ∧
-      RecordPayload 0 (fun _ => blank) 0 (fun k => data (finProdFinEquiv.symm k).2 (finProdFinEquiv.symm k).1) F := by
+      RecordPayload 0 (fun _ => blank) 0 (fun k => data (finProdFinEquiv.symm k).2 (finProdFinEquiv.symm k).1) F ∧
+      (F.L 0).length + (F.R 0).length ≤ 298*(m*142080) := by
   let D := {S with L := Function.update (Function.update S.L (mergeInnerPort 0) [separator]) (mergeInnerPort 1) [separator],
                    R := Function.update S.R (mergeInnerPort 1) [bitSymbol true]}
   have h0 := fresh 0 (by simp)
@@ -74,8 +75,10 @@ theorem mergeFreshOwners {P U : Type} {Q m : ℕ}
           simp only [D,Function.update_of_ne (away _)]
           simpa [p,intervalOwnerBank,CyclicRowSplit.bank,CyclicRowCopy.bank,CyclicRowCopy.payload,
             CountedLoopReuseAlphabet.bank,PointwiseRoleGate.bank,Tapes.append,intervalOwners,embStk] using rows (j.castAdd 2) z
-  obtain ⟨v,F,t,run,cost,user,out,_⟩ := mergeReturnedOwners_exec body capacity positive _ data u D ready
-  exact ⟨v,F,1+t,mark.seq run,by omega,user,intervalOwnerPayload (Function.Embedding.refl _) F _ data out⟩
+  obtain ⟨v,F,t,run,cost,user,out,growth⟩ := mergeReturnedOwners_exec body capacity positive _ data u D ready
+  refine ⟨v,F,1+t,mark.seq run,by omega,user,intervalOwnerPayload (Function.Embedding.refl _) F _ data out,?_⟩
+  simpa [D,show (0 : Fin intervalSplitTapes) ≠ mergeInnerPort 0 by decide,
+    show (0 : Fin intervalSplitTapes) ≠ mergeInnerPort 1 by decide,h0.1,h0.2] using growth 0
 
 /-- Clearing a subset pays for itself from the cleanup charge on the
 observed tapes, apart from the four-step overhead per cleared tape. -/
@@ -120,6 +123,7 @@ theorem chargedMergeReturn {U : Type} {Q : ℕ}
       ∃ z F t, Exec Empty.elim code (mk u S) t (mk z F) ∧ z.user = u.user ∧
         RecordPayload 0 (fun _ => blank) 0
           (fun k => data (finProdFinEquiv.symm k).2 (finProdFinEquiv.symm k).1) F ∧
+        (F.L 0).length + (F.R 0).length ≤ 298*(m*142080) ∧
         ∀ js, js.Nodup → slots ⊆ js → t+tapeCharge weight js F ≤
           tapeCharge weight js S+19*(149*(m*142080)*(intervalSplitTapes+5)+7)+13 := by
   intro slots weight
@@ -141,9 +145,9 @@ theorem chargedMergeReturn {U : Type} {Q : ℕ}
   have ready : HelperFan (intervalOwners 142080) data D := by
     intro i z
     simpa only [embStk,Function.comp_apply,D,ite_eq_right (preserved i)] using rows i z
-  obtain ⟨z,F,n,run,paid,user,out⟩ := mergeFreshOwners (P := Empty) Empty.elim capacity pos data v D ready
+  obtain ⟨z,F,n,run,paid,user,out,size⟩ := mergeFreshOwners (P := Empty) Empty.elim capacity pos data v D ready
     (by intro j mem; change j ∈ slots at mem; simp only [D,ite_eq_left mem,and_self])
-  refine ⟨z,F,_,clear.seq run,user.trans same,out,?_⟩
+  refine ⟨z,F,_,clear.seq run,user.trans same,out,size,?_⟩
   intro js distinct inside
   have nativePush {K P σ : Type} {Γ : K → Type} {p : Prog P Γ σ} {c : ℕ}
       (bound : Fast.Main.mnNativePushBound c p) : Fast.Main.mnProgPush p ≤ c := by
@@ -173,6 +177,7 @@ theorem placedChargedMergeReturn {P U : Type} {T Q : ℕ} (body : P → Pr P T Q
       ∃ z F t, Exec body code (mk u S) t (mk z F) ∧ z.user = u.user ∧
         RecordPayload (bank 0) (fun _ => blank) 0
           (fun k => data (finProdFinEquiv.symm k).2 (finProdFinEquiv.symm k).1) F ∧
+        (F.L (bank 0)).length + (F.R (bank 0)).length ≤ 298*(m*142080) ∧
         (∀ j, (∀ i, bank i ≠ j) → F.L j = S.L j ∧ F.R j = S.R j) ∧
         ∀ js, js.Nodup → (∀ i ∈ slots, bank i ∈ js) → t+tapeCharge weight js F ≤
           tapeCharge weight js S+ (19*(149*(m*142080)*(intervalSplitTapes+5)+7)+13) := by
@@ -180,11 +185,11 @@ theorem placedChargedMergeReturn {P U : Type} {T Q : ℕ} (body : P → Pr P T Q
   obtain ⟨code,merge⟩ := chargedMergeReturn (U := U) capacity
   refine ⟨embProg bank Empty.elim code,?_⟩
   intro m pos data u S rows
-  obtain ⟨v,E,n,run,user,out,bill⟩ := merge pos data (embDn bank u) (embStk bank S) rows
+  obtain ⟨v,E,n,run,user,out,size,bill⟩ := merge pos data (embDn bank u) (embStk bank S) rows
   obtain ⟨z,F,exec,_,same,view,frame⟩ := exec_emb (body' := body) (ι := Empty.elim)
     bank.injective (fun e => nomatch e) run u rfl S rfl
-  rw [← view] at out bill
-  refine ⟨z,F,n,exec,same.trans user,out,frame,?_⟩
+  rw [← view] at out size bill
+  refine ⟨z,F,n,exec,same.trans user,out,size,frame,?_⟩
   apply placedCleanup_cover_le bank S F weight n _ frame slots
   intro is nd covered
   simpa only [weight,Nat.add_assoc] using bill is nd covered
@@ -225,7 +230,7 @@ theorem mergeReusedOwners {P U : Type} {T Q : ℕ} (body : P → Pr P T Q prime 
   have ready : HelperFan (intervalOwners 142080) data D := by
     intro i z
     simpa only [embStk,Function.comp_apply,D,B,ite_eq_right (preserved i),Function.Embedding.trans_apply] using rows i z
-  obtain ⟨w,E,n,run,paid,same,payload⟩ := mergeFreshOwners (P := Empty) Empty.elim capacity positive data v D ready
+  obtain ⟨w,E,n,run,paid,same,payload,_⟩ := mergeFreshOwners (P := Empty) Empty.elim capacity positive data v D ready
     (by intro j mem; change j ∈ reclaim at mem; simp only [D,ite_eq_left mem,and_self])
   obtain ⟨z,F,exec,_,last,view,off⟩ := exec_emb (body' := body) (ι := Empty.elim)
     bank.injective (fun e => nomatch e) (clear.seq run) u rfl S rfl

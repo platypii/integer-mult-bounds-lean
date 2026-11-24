@@ -376,7 +376,7 @@ theorem exactSplitReturnWithReserve {P U : Type} {T Q : ℕ} (body : P → Pr P 
     have h := ParentStageWords.returnFan (bank := Function.Embedding.refl (Fin T)) (F := D) words
     exact h
   have owners : (intervalOwners 142080).trans ports = output := returnedMergeBank_owners saved output disjoint
-  obtain ⟨z,F,b,exec,same,out,_,cost⟩ := merge pos _ v D (owners ▸ returned)
+  obtain ⟨z,F,b,exec,same,out,_,_,cost⟩ := merge pos _ v D (owners ▸ returned)
   rw [show ports 0 = saved 0 from returnedMergeBank_target ..] at out
   refine ⟨z,F,_,y,call.seq exec,same.trans user,action,out,?_⟩
   intro js unique savedIn

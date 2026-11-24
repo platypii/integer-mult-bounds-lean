@@ -150,7 +150,7 @@ theorem initializedRecursiveBand {Config A U : Type} {T : ℕ} (input : Config �
   have returned := ParentStageWords.returnFan (dst := dst.trans place) (F := E) (bank := Function.Embedding.refl (Fin (T+N))) out
   have pos : 0 < c.cells := Nat.mul_pos (pow_pos (pow_pos Shared50ModularControl.prime_prime.pos _) _)
     (Nat.mul_pos c.idlePositive (by decide))
-  obtain ⟨z,G,m,ret,zu,result,_,paid⟩ := finish pos (fun row => y row.castSucc) v E
+  obtain ⟨z,G,m,ret,zu,result,_,_,paid⟩ := finish pos (fun row => y row.castSucc) v E
     ((returnedMergeBank_owners saved output apart) ▸ returned)
   rw [show ports 0 = saved 0 from returnedMergeBank_target ..] at result
   have combined := coverReturnCharge saved stock (t := n+m) (F := G)

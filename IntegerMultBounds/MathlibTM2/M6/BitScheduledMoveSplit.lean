@@ -73,7 +73,8 @@ theorem scheduledMoveSplit {P U : Type} {T Q : ℕ}
       ∃ z F n, Exec host ((prep.seq (.call entry)).seq merge) (mk u S) n (mk z F) ∧ z.user = u.user ∧
         CleanupBound S F n (price+2000000000*p.cells+3*bound) ∧
         RecordPayload (saved 0) (fun _ => blank) 0
-          (Shared50RecursiveNodeRows.transpose (one_dvd record.rows) (fun j => x (j.cast mass))) F := by
+          (Shared50RecursiveNodeRows.transpose (one_dvd record.rows) (fun j => x (j.cast mass))) F ∧
+        (F.L (saved 0)).length + (F.R (saved 0)).length ≤ 298*p.cells := by
   intro r cut cmp fan fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadCount payloadOff apart copyPorts capacity
   have cutOff (k : Fin 38) : cut ≠ r k := regs.injective.ne (by intro eq; have := congrArg Fin.val eq; change 38 = k.val at this; omega)
   let empty : Empty → Pr Empty T Q prime U := Empty.elim
@@ -136,9 +137,10 @@ theorem scheduledMoveSplit {P U : Type} {T Q : ℕ}
     (fun j hj => (kept j).trans (clear j hj))
   obtain ⟨y,returned,action⟩ := out
   have rowsOut := ParentStageWords.returnFan (bank := Function.Embedding.refl (Fin T)) returned
-  obtain ⟨w,H,t,ret,finalUser,payloadOut,_,cost⟩ := finish pos (fun row => y row.castSucc) last G
+  obtain ⟨w,H,t,ret,finalUser,payloadOut,outputSize,_,cost⟩ := finish pos (fun row => y row.castSucc) last G
     ((returnedMergeBank_owners saved (childReturnFan dst) disjoint) ▸ rowsOut)
-  rw [show ports 0 = saved 0 from returnedMergeBank_target ..] at payloadOut
+  rw [show ports 0 = saved 0 from returnedMergeBank_target ..] at payloadOut outputSize
+  rw [size] at outputSize
   let W := CopyChildLayout.spectators c.node / 142080
   have transposeOut := mergedTranspose _ _ _ W c.packedCells size x y action payloadOut
   have layout := scheduledPackedDescriptor c.node (c.w+1) c.width (c.rows ▸ dvd_mul_right ..)
@@ -152,7 +154,7 @@ theorem scheduledMoveSplit {P U : Type} {T Q : ℕ}
   have lift {code s f n} (run : Exec empty code s n f) :=
     stateMap_exec id id (fun _ => rfl) Empty.elim (body' := host) (fun e => nomatch e) run
   refine ⟨w,H,_,(((lift ((prep.seq copy).seq exec)).seq call).seq (lift ret)),
-    finalUser.trans (same.trans (zu.trans (wu.trans user))),?_,canonical⟩
+    finalUser.trans (same.trans (zu.trans (wu.trans user))),?_,canonical,outputSize⟩
   apply coverReturnCharge saved stock
   intro js nd covered
   have mergeCost := cost js nd (by

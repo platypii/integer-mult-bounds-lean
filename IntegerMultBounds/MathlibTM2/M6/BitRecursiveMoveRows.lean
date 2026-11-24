@@ -51,7 +51,7 @@ theorem recursiveMoveRows {P U : Type} {T Q : ℕ}
   have returned : HelperFan output (fun r => y r.castSucc) G :=
     ParentStageWords.returnFan (bank := Function.Embedding.refl (Fin T)) out
   have owners := returnedMergeBank_owners saved output apart
-  obtain ⟨last,F,t,finish,lastUser,payload,_,cost⟩ := merge pos _ z G (owners ▸ returned)
+  obtain ⟨last,F,t,finish,lastUser,payload,_,_,cost⟩ := merge pos _ z G (owners ▸ returned)
   rw [show ports 0 = saved 0 from returnedMergeBank_target ..] at payload
   have lift {c s f n} (run : Exec empty c s n f) :=
     stateMap_exec id id (fun _ => rfl) Empty.elim (body' := host) (fun e => nomatch e) run

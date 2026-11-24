@@ -29,13 +29,16 @@ theorem scheduledChildBand (p c : CutoffNodeInput) (i : Fin nodeChildren5.length
     (Nat.mul_le_mul_right _ (nodeChildren5_le i))).trans width)
 
 /-- Execute a scheduled MOVE through the common dispatcher when its child
-falls in the first band. The wide branch may be any program in the same table. -/
+falls in the first band. Clear the designated caller scratch tapes on return,
+charging their initial stock even when the recursive call leaves them dirty. -/
 theorem installedBandMove {U K : Type} {T : ℕ} (blocks : ℕ)
     (registers : Fin 39 ↪ Fin T) (directory : Fin 6 → Fin T) (counters : Fin 9 ↪ Fin T)
-    (split : Fin (intervalSplitTapes+1) ↪ Fin T) (source temp buffer : Fin T) :
+    (split : Fin (intervalSplitTapes+1) ↪ Fin T) (source temp buffer : Fin T)
+    (scratchPorts : List (Fin T)) (unique : scratchPorts.Nodup) (sourceOff : source ∉ scratchPorts) :
     ∃ states : ℕ, ∀ {Q : ℕ}, states ≤ Q →
     ∃ (N : ℕ) (P : Type) (D R : ℝ),
     let caller := Fin.castAddEmb N (n := T)
+    let reset := scratchPorts.map caller
     let regs := registers.trans caller
     let fields := caller ∘ directory
     let count := counters.trans caller
@@ -79,17 +82,19 @@ theorem installedBandMove {U K : Type} {T : ℕ} (blocks : ℕ)
         ring
       (∀ j : Fin N, S.L (j.natAdd T) = [] ∧ S.R (j.natAdd T) = []) →
       ∃ z F n, Exec host (code i) (mk u S) n (mk z F) ∧ z.user = u.user ∧
-        CleanupBound S F n (cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node i)+2000000000*p.cells+3*cleanupWeight (S.L payload) (S.R payload)+4*(N+intervalSplitTapes+1)+1) ∧
+        CleanupBound S F n (cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node i)+2000000000*p.cells+3*cleanupWeight (S.L payload) (S.R payload)+4*(N+intervalSplitTapes+1)+2+tapeCharge cleanupWeight reset S) ∧
         RecordPayload payload (fun _ => blank) 0
           (Shared50RecursiveNodeRows.transpose (one_dvd record.rows) (fun j => x (j.cast mass))) F ∧
+        cleanupWeight (F.L payload) (F.R payload) ≤ 1192*p.cells+4 ∧
         (∀ j, F.L (bank j) = [] ∧ F.R (bank j) = []) ∧
-        ∀ j : Fin N, F.L (j.natAdd T) = [] ∧ F.R (j.natAdd T) = [] := by
+        (∀ j : Fin N, F.L (j.natAdd T) = [] ∧ F.R (j.natAdd T) = []) ∧
+        ∀ j ∈ reset, F.L j = [] ∧ F.R j = [] := by
   obtain ⟨q,build⟩ := installedHeaderRowDispatch (U := U) (K := K) (T := T) blocks
   refine ⟨q,?_⟩
   intro Q room
   obtain ⟨N,P,D,R,install⟩ := build room
   refine ⟨N,P,D,R,?_⟩
-  intro caller regs fields count bank payload tmp buf r cut Label Prog fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity
+  intro caller reset regs fields count bank payload tmp buf r cut Label Prog fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity
   let fan := (withHelperPort (intervalOwners 142080)).trans split
   let localRegs := (Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers
   let headers := moveSeedHeaders localRegs directory (registers 38)
@@ -117,7 +122,8 @@ theorem installedBandMove {U K : Type} {T : ℕ} (blocks : ℕ)
   let suffix := (List.finRange N).map (Fin.natAddEmb T)
   let scratch := List.finRange (intervalSplitTapes+1)
   let work := suffix ++ scratch.map bank
-  refine ⟨fun i => (((prep i).seq (.call none)).seq (merge i)).seq (clearWorkTapes work),?_⟩
+  let release : Prog := clearWorkTapes work
+  refine ⟨fun i => ((((prep i).seq (.call none)).seq (merge i)).seq release).seq (clearWorkTapes reset),?_⟩
   intro wide workers
   obtain ⟨host,labels,run⟩ := table wide workers
   refine ⟨host,labels,?_⟩
@@ -133,7 +139,7 @@ theorem installedBandMove {U K : Type} {T : ℕ} (blocks : ℕ)
     funext j
     fin_cases j <;> rfl
 
-  obtain ⟨v,E,n,exec,user,bill,out⟩ := execute i host none p c child x u S data left free tl tr br empty clock radix middle fresh inherited cutoff off privateTape
+  obtain ⟨v,E,n,exec,user,bill,out,outputSize⟩ := execute i host none p c child x u S data left free tl tr br empty clock radix middle fresh inherited cutoff off privateTape
     (by rintro _ ⟨k,rfl⟩; exact ⟨fun j => separate _ _,(separate _ _).symm,fun j => (separate _ _).symm⟩)
     (by rintro _ ⟨k,rfl⟩; exact vacant k) (cleanupWeight (S.L payload) (S.R payload)) (by
       intro j
@@ -172,17 +178,36 @@ theorem installedBandMove {U K : Type} {T : ℕ} (blocks : ℕ)
       exact separate _ _ eq.symm
     · obtain ⟨k,hk,eq⟩ := List.mem_map.mp hb
       exact payloadBank _ eq.symm
-  refine ⟨z,F,_,exec.seq erase,same.trans user,?_,?_,?_,?_⟩
-  · intro js unique
-    apply (total js unique).trans
+  have resetDistinct : reset.Nodup := unique.map caller.injective
+  have keepPayload : payload ∉ reset := by
+    intro h
+    obtain ⟨j,hj,eq⟩ := List.mem_map.mp h
+    exact sourceOff (caller.injective eq ▸ hj)
+  obtain ⟨last,unchanged,release⟩ := clearWorkTapes_exec host reset resetDistinct z F
+  let G := {F with L := fun j => if j ∈ reset then [] else F.L j,
+                   R := fun j => if j ∈ reset then [] else F.R j}
+  have released j (h : j ∈ reset) : G.L j = [] ∧ G.R j = [] := by simp [G,h]
+  have prior j (h : j ∈ work) : G.L j = [] ∧ G.R j = [] := by
+    by_cases mem : j ∈ reset
+    · exact released j mem
+    · simpa [G,mem] using clean j h
+  have combined := cleanupBound_clearBank reset resetDistinct total
+    (Nat.le_refl (tapeCharge cleanupWeight reset F+1)) (F := G) released
+    (fun j => by by_cases h : j ∈ reset <;> simp [G,h])
+  refine ⟨last,G,_,(exec.seq erase).seq release,unchanged.trans (same.trans user),?_,?_,?_,?_,?_,released⟩
+  · intro js nds
+    apply (combined js nds).trans
     apply Nat.add_le_add_left
     omega
   · intro j
     change RecordPayload payload (fun _ => blank) 0 _ E at out
-    simpa only [F,ite_eq_right kept] using out j
+    simpa only [G,F,ite_eq_right keepPayload,ite_eq_right kept] using out j
+  · change (E.L payload).length + (E.R payload).length ≤ _ at outputSize
+    simp only [G,F,ite_eq_right keepPayload,ite_eq_right kept,cleanupWeight]
+    omega
   · intro j
-    exact clean _ (List.mem_append_right _ (List.mem_map_of_mem (List.mem_finRange j)))
+    exact prior _ (List.mem_append_right _ (List.mem_map_of_mem (List.mem_finRange j)))
   · intro j
-    exact clean _ (List.mem_append_left _ (List.mem_map_of_mem (List.mem_finRange j)))
+    exact prior _ (List.mem_append_left _ (List.mem_map_of_mem (List.mem_finRange j)))
 
 end IntegerMultBounds.MathlibTM2.M6.BitNode
