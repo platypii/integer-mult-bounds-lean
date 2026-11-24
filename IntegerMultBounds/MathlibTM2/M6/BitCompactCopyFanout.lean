@@ -68,4 +68,75 @@ theorem compactCopyFanout {T Q k V : ℕ} {P U : Type} (body : P → Pr P T Q pr
     obtain ⟨hl,hr⟩ := keep _ (apart src j).symm
     exact ⟨hl.trans (scratch j).1,hr.trans (scratch j).2⟩
 
+
+/-- Materialize each returned owner word. A single amortized estimate for the
+preceding computation pays for its final stacks, even across the whole bank. -/
+theorem compactReturnedOwners {T Q k : ℕ} {P U : Type} (body : P → Pr P T Q prime U)
+    (fan : Fin (k+2) ↪ Fin T) (tmp buf : Fin T)
+    (regs : ∀ i : Fin k, [fan (i.castAdd 2),tmp,buf].Nodup)
+    (owners : List (Fin k)) (distinct : owners.Nodup) :
+    let port := fun i : Fin k => fan (i.castAdd 2)
+    let code := owners.foldr (fun i tail => (compactOwner (port i) tmp buf).seq tail) (.act .done)
+    ∀ {V} (x : Fin k → Fin V → ZMod 2) u (S D : Stacks T prime) steps price stock,
+      CleanupBound S D steps price → HelperFan fan x D →
+      (∀ i ∈ owners, cleanupWeight (S.L (port i)) (S.R (port i)) ≤ stock) →
+      D.L tmp = [] → D.R tmp = [] → D.R buf = [] →
+      ∃ z F n, Exec body code (mk u D) n (mk z F) ∧ z.user = u.user ∧
+        CleanupBound S F (steps+n) (price+owners.length*(stock+14*V+19)+1) ∧ HelperFan fan x F ∧
+        (∀ i ∈ owners, F.L (port i) = [] ∧ F.R (port i) = List.ofFn (fun j => SparseRoleCircuit.encode (x i j))) ∧
+        ∀ j, (∀ i ∈ owners, port i ≠ j) → F.L j = D.L j ∧ F.R j = D.R j := by
+  induction owners with
+  | nil =>
+    intro port code V x u S D steps price stock cost live _ _ _ _
+    refine ⟨u,D,1,Exec.act ..,rfl,?_,live,by simp,fun _ _ => ⟨rfl,rfl⟩⟩
+    intro js nd
+    have h := cost js nd
+    simp only [List.length_nil,Nat.zero_mul,Nat.add_zero]
+    omega
+  | cons i is ih =>
+    intro port code V x u S D steps price stock paid live bounded tl tr br
+    let j := port i
+    have word : WordAtZero (x i) (D.L j) (D.R j) := by
+      intro h
+      simpa only [encodedOwnerCell,sub_zero] using fanPayload live i h
+    obtain ⟨v,same,run⟩ := compactOwner_exec body j tmp buf (regs i) (x i) u D word tl tr br
+    let xs := List.ofFn fun l => SparseRoleCircuit.encode (a := prime) (x i l)
+    let E := {D with L := Function.update D.L j [], R := Function.update D.R j xs}
+    have l : E.L j = [] := Function.update_self ..
+    have r : E.R j = xs := Function.update_self ..
+    have held h (off : h ≠ j) : E.L h = D.L h ∧ E.R h = D.R h := by simp [E,off]
+    have next : HelperFan fan x E := by
+      have update := fanUpdate i (x i) live (F := E) (by
+        intro z
+        change readAt blank (E.L j) (E.R j) _ = _
+        rw [l,r,sub_zero,encodedOwnerCell,readAt_nil_left,putWord_blank_zero])
+        (fun a ne => held _ (fan.injective.ne ne))
+      simpa only [Function.update_eq_self] using update
+    have bill := compactCharge j S D xs paid
+    simp only [xs,List.length_ofFn] at bill
+    have separate := regs i
+    change [j,tmp,buf].Nodup at separate
+    regs_ne separate
+    obtain ⟨z,F,n,rest,user,cost,done,packed,frame⟩ := ih distinct.of_cons x v S E _ _ stock bill next
+      (fun h mem => bounded h (List.mem_cons_of_mem _ mem))
+      ((held tmp ‹j ≠ tmp›.symm).1.trans tl) ((held tmp ‹j ≠ tmp›.symm).2.trans tr)
+      ((held buf ‹j ≠ buf›.symm).2.trans br)
+    refine ⟨z,F,_,run.seq rest,user.trans same,?_,done,?_,?_⟩
+    · intro js nd
+      have h := cost js nd
+      have cap := bounded i List.mem_cons_self
+      change cleanupWeight (S.L j) (S.R j) ≤ stock at cap
+      rw [List.length_cons, Nat.add_mul is.length 1, Nat.one_mul]
+      omega
+    · intro a mem
+      rcases List.mem_cons.mp mem with rfl | tail
+      · obtain ⟨ll,rr⟩ := frame j (fun b hb => fan.injective.ne ((Fin.castAddEmb 2).injective.ne
+          (fun eq => distinct.notMem (eq ▸ hb))))
+        exact ⟨ll.trans l,rr.trans r⟩
+      · exact packed a tail
+    · intro h off
+      obtain ⟨ll,rr⟩ := frame h (fun b hb => off b (List.mem_cons_of_mem _ hb))
+      obtain ⟨hl,hr⟩ := held h (off i List.mem_cons_self).symm
+      exact ⟨ll.trans hl,rr.trans hr⟩
+
 end IntegerMultBounds.MathlibTM2.M6.BitNode

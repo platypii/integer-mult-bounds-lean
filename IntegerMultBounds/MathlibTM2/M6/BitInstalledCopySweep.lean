@@ -89,7 +89,7 @@ noncomputable local instance : M8.Machine.Net := BinaryRadixEqualShared.supplier
 local notation "B" => rowSwapBlock.tapes+35
 
 /-- From empty private tapes, write the record and basis headers, copy the live parent controls,
-and run all nine in-band COPY windows on the shared owners. -/
+run all nine in-band COPY windows, and return compact owners with all private tapes restored. -/
 theorem installedCopySweep {U K : Type} {T : ℕ} (blocks : ℕ)
     (registers : Fin 39 ↪ Fin T) (directory : Fin 6 → Fin T) (counters : Fin 9 ↪ Fin T)
     (split : Fin (intervalSplitTapes+1) ↪ Fin T) (source temp buffer : Fin T)
@@ -150,16 +150,21 @@ theorem installedCopySweep {U K : Type} {T : ℕ} (blocks : ℕ)
         rate j*(1+(setup j+swaps j*swapVolumeRate p.w)*p.cells)+basisRate j*V+390+
         39*(75*V*142088+6)+13*(76*(Copy.lifecycles[j.val].targets.length+2)*V*142088+12)+22*V+35
       let helper := place (fan ((Fin.last 142080).castAdd 2))
-      ∀ (x : Fin 142081 → Fin V → ZMod 2) u S, HelperFan (fan.trans place) x S →
+      ∀ (x : Fin 142081 → Fin V → ZMod 2) u S stockLimit, HelperFan (fan.trans place) x S →
+        (∀ i : Fin 142081, let k := place (fan (i.castAdd 2))
+          cleanupWeight (S.L k) (S.R k) ≤ stockLimit) →
         MoveControls p r fields cut count tmp buf (embStk parent S) →
         S.R (external 0) = binSyms M.size M → S.R (external 1) = binSyms W.size W →
         S.R (external 2) = binSyms 1 1 → S.R (external 3) = binSyms (p.w+1).size (p.w+1) →
-        S.R copyTmp = [] → S.R copySaved = [] → S.R (external 6) = binSyms p.root.width.size p.cutoff →
+        S.L copyTmp = [] → S.R copyTmp = [] → S.R copySaved = [] → S.R (external 6) = binSyms p.root.width.size p.cutoff →
         (∀ l, (∀ i, fan i ≠ l) → S.L (place l) = [] ∧ S.R (place l) = []) →
         cleanupWeight (S.L helper) (S.R helper) ≤ 2*V+4 →
         ∃ z F n out, Exec machine codeWithHeaders (mk u S) n (mk z F) ∧ z.user = u.user ∧
-          CleanupBound S F n ((178*9*p.cells+9*(8*(S.R (external 6)).length+6)+2)+(2700*p.cells+((List.ofFn bill).sum+1))) ∧ HelperFan (fan.trans place) out F ∧
+          CleanupBound S F n ((178*9*p.cells+9*(8*(S.R (external 6)).length+6)+2)+(2700*p.cells+((List.ofFn bill).sum+1))+4*G+1+142081*(stockLimit+14*V+19)+1) ∧ HelperFan (fan.trans place) out F ∧
           cleanupWeight (F.L helper) (F.R helper) ≤ 2*V+4 ∧
+          (∀ i : Fin 142081, let k := place (fan (i.castAdd 2))
+            F.L k = [] ∧ F.R k = List.ofFn (fun j => SparseRoleCircuit.encode (out i j))) ∧
+          (∀ k, (∀ i, place (fan i) ≠ k) → F.L k = S.L k ∧ F.R k = S.R k) ∧
           InvocationComponentEffect stage phase (p.w+1) ((prime^(p.w+1))^112*p.B) p.stageFactor 1 x out := by
   classical
   obtain ⟨states,build⟩ := installedCopyFanout (U := U) (K := K) blocks registers directory counters split source temp buffer unique sourceOff
@@ -225,9 +230,21 @@ theorem installedCopySweep {U K : Type} {T : ℕ} (blocks : ℕ)
   intro Z outer parentPorts arena external copyTmp copySaved dst parentHeader arenaOff copyRegs machine
   obtain ⟨loader,load⟩ := installCopyControlHeaders machine parentPorts r fields cut count tmp buf dst
     copyTmp copySaved (fun i j => arenaOff _ _) copyRegs
-  refine ⟨(embProg outer Empty.elim writeBasis).seq (loader.seq (embProg arena id program)),?_⟩
-  intro p pos rows label headers child active band W M inst V bill helper x u S live parentReady
-    modulus spectator unit atom ht hs cutWord empty compact
+  let privateSlots := ((List.finRange G).filter fun l => ∀ i, fan i ≠ l).map arena
+  have unique : privateSlots.Nodup := ((List.nodup_finRange G).filter _).map arena.injective
+  have member (k) : k ∈ privateSlots ↔ ∃ l, (∀ i, fan i ≠ l) ∧ arena l = k := by
+    simp [privateSlots]
+  have outsideFan h : arena (fan h) ∉ privateSlots := by
+    rintro hit
+    obtain ⟨l,off,eq⟩ := (member _).mp hit
+    exact off h (arena.injective eq).symm
+  let fullFan := fan.trans arena
+  let pack := (List.finRange 142081).foldr (fun i tail =>
+    (compactOwner (fullFan (i.castAdd 2)) copyTmp copySaved).seq tail) (.act .done : Pr F Z Q prime U)
+  refine ⟨(((embProg outer Empty.elim writeBasis).seq (loader.seq (embProg arena id program))).seq
+    (clearWorkTapes privateSlots)).seq pack,?_⟩
+  intro p pos rows label headers child active band W M inst V bill helper x u S stockLimit live ownerStock parentReady
+    modulus spectator unit atom tmpLeft ht hs cutWord empty compact
   let parent := embStk parentPorts S
   let shared := embStk (fan.trans arena) S
   let valid := fun S : Stacks H prime =>
@@ -393,6 +410,73 @@ theorem installedCopySweep {U K : Type} {T : ℕ} (blocks : ℕ)
   obtain ⟨z,F,placed,_,zu,projection,frame⟩ := exec_emb (body' := machine) (ι := id) arena.injective
     (fun _ => rfl) run v rfl D rfl
   subst E
-  exact ⟨z,F,_,y,started.seq (exec.seq placed),zu.trans (user.trans (same.trans userI)),by simpa only [Copy.copy_count] using costI.seq (paid.seq (CleanupBound.place arena frame cost)),out,stock,effect⟩
+  have core := started.seq (exec.seq placed)
+  have coreCost : CleanupBound S F (n+(m+t)) ((178*9*p.cells+9*(8*(S.R (external 6)).length+6)+2)+
+      (2700*p.cells+((List.ofFn bill).sum+1))) := by
+    simpa only [Copy.copy_count] using costI.seq (paid.seq (CleanupBound.place arena frame cost))
+  obtain ⟨last,sameLast,clear⟩ := clearWorkTapes_exec machine privateSlots unique z F
+  let final := {F with L := fun k => if k ∈ privateSlots then [] else F.L k,
+                       R := fun k => if k ∈ privateSlots then [] else F.R k}
+  have clean k (hit : k ∈ privateSlots) : final.L k = [] ∧ final.R k = [] := by simp [final,hit]
+  have keep k (miss : k ∉ privateSlots) : final.L k = F.L k ∧ final.R k = F.R k := by simp [final,miss]
+  have total := cleanupBound_clearBank privateSlots unique coreCost (Nat.le_refl (tapeCharge cleanupWeight privateSlots F+1))
+    (F := final) clean (fun k => by by_cases hit : k ∈ privateSlots <;> simp [final,hit])
+  have initial k (hit : k ∈ privateSlots) : S.L k = [] ∧ S.R k = [] := by
+    obtain ⟨l,priv,rfl⟩ := (member k).mp hit
+    exact empty l priv
+  have initPrice : tapeCharge cleanupWeight privateSlots S = 4*privateSlots.length := by
+    unfold tapeCharge
+    rw [List.map_congr_left (g := fun _ => 4) (fun k h => by simp [cleanupWeight,(initial k h).1,(initial k h).2])]
+    simp [List.map_const',Nat.mul_comm]
+  have size : privateSlots.length ≤ G := by simpa only [privateSlots,List.length_map,List.length_finRange] using
+    (List.length_filter_le (fun l : Fin G => decide (∀ i, fan i ≠ l)) (List.finRange G))
+  let returnedPrice := (178*9*p.cells+9*(8*(S.R (external 6)).length+6)+2)+
+    (2700*p.cells+((List.ofFn bill).sum+1))+4*G+1
+  have returnedCost : CleanupBound S final (n+(m+t)+(tapeCharge cleanupWeight privateSlots F+1)) returnedPrice := by
+    intro js nd
+    apply (total js nd).trans
+    ·
+      rw [initPrice]
+      exact Nat.add_le_add_left (Nat.add_le_add_right (Nat.add_le_add_left (Nat.mul_le_mul_left 4 size) _) 1) _
+  have represented : HelperFan fullFan y final := by
+    intro h w
+    have cell := out h w
+    simpa only [fullFan,embStk,Function.comp_apply,Function.Embedding.trans_apply,final,ite_eq_right (outsideFan h)] using cell
+  have offFan k (off : ∀ i, arena (fan i) ≠ k) : final.L k = S.L k ∧ final.R k = S.R k := by
+    by_cases hit : k ∈ privateSlots
+    · exact ⟨(clean k hit).1.trans (initial k hit).1.symm,(clean k hit).2.trans (initial k hit).2.symm⟩
+    · have away i : arena i ≠ k := by
+        rintro rfl
+        exact hit ((member _).mpr ⟨i,fun j eq => off j (congrArg arena eq),rfl⟩)
+      obtain ⟨l,r⟩ := frame k away
+      obtain ⟨hl,hr⟩ := held k (fun i _ => away i)
+      exact ⟨(keep k hit).1.trans (l.trans (left ▸ hl)),
+        (keep k hit).2.trans (r.trans ((unchanged k (fun i => away _)).trans hr))⟩
+  have externalOff i (h : Fin (142081+2)) : fullFan h ≠ external i := by
+    apply outer.injective.ne
+    intro eq
+    have e := congrArg Fin.val eq
+    change (fan h).val = G+i.val at e
+    omega
+  have scratch : copyTmp ≠ copySaved := external.injective.ne (by decide)
+  have regs (i : Fin 142081) : [fullFan (i.castAdd 2),copyTmp,copySaved].Nodup := by
+    simp only [List.nodup_cons,List.mem_cons,not_or,List.not_mem_nil,not_false_eq_true,List.nodup_nil,and_true]
+    exact ⟨⟨(externalOff 4 _),(externalOff 5 _)⟩,scratch⟩
+  obtain ⟨z,G',t',packed,user',bill',live',words,off'⟩ := compactReturnedOwners machine fullFan copyTmp copySaved regs
+    (List.finRange _) (List.nodup_finRange _) (V := V) y last S final _ _ stockLimit returnedCost represented
+    (fun i _ => ownerStock i) ((offFan _ (externalOff 4)).1.trans tmpLeft)
+    ((offFan _ (externalOff 4)).2.trans ht) ((offFan _ (externalOff 5)).2.trans hs)
+  have canonical i := words i (List.mem_finRange i)
+  obtain ⟨hl,hr⟩ := canonical (Fin.last 142080)
+  refine ⟨z,G',_,y,(core.seq clear).seq packed,user'.trans (sameLast.trans (zu.trans (user.trans (same.trans userI)))),
+    by simpa only [List.length_finRange,returnedPrice,tapeCharge,cleanupWeight] using bill',live',?_,canonical,?_,effect⟩
+  · change cleanupWeight (G'.L (fullFan ((Fin.last 142080).castAdd 2))) (G'.R (fullFan ((Fin.last 142080).castAdd 2))) ≤ _
+    change G'.L (fullFan ((Fin.last 142080).castAdd 2)) = [] at hl
+    change G'.R (fullFan ((Fin.last 142080).castAdd 2)) = List.ofFn _ at hr
+    rw [hl,hr]
+    simp [cleanupWeight]
+  · intro k miss
+    obtain ⟨ll,rr⟩ := off' k (fun i _ => miss (i.castAdd 2))
+    exact ⟨ll.trans (offFan k miss).1,rr.trans (offFan k miss).2⟩
 
 end IntegerMultBounds.MathlibTM2.M6.BitNode
