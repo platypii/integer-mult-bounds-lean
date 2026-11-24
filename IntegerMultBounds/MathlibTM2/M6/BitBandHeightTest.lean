@@ -19,35 +19,29 @@ private theorem dropBits_run {T Q : ℕ} {U : Type} (src : Fin T) (n : ℕ)
   | succ n ih =>
     simp [dropBits,Action.run,update_rt,ih,Function.update_idem,← List.drop_one,List.drop_drop,Nat.add_comm]
 
-/-- Test whether the maximum-rank branch is still above cutoff at depth k.
-Prefixing the cutoff by six low zeros per level multiplies it by 64^k. -/
-noncomputable def bandTest {T Q : ℕ} {P U : Type} (r : Fin 10 ↪ Fin T) (rank k : ℕ) : Pr P T Q prime U :=
-  .seq (.act (Cover.LabelCycle.pushWord (r 1) (List.replicate (6*k) (bitSymbol false)) .done))
-    (.seq (ordinaryCutoffTest r (rank*42^k)) (.act (dropBits (r 1) (6*k))))
+/-- Compare a multiple of the atom width with a shifted cutoff and restore all ten tapes. -/
+noncomputable def shiftedCutoffTest {T Q : ℕ} {P U : Type} (r : Fin 10 ↪ Fin T) (rank shift : ℕ) : Pr P T Q prime U :=
+  .seq (.act (Cover.LabelCycle.pushWord (r 1) (List.replicate shift (bitSymbol false)) .done))
+    (.seq (ordinaryCutoffTest r rank) (.act (dropBits (r 1) shift)))
 
-theorem bandTest_exec {T Q : ℕ} {P U : Type} (body : P → Pr P T Q prime U)
-    (r : Fin 10 ↪ Fin T) (rank k w L cutoff : ℕ)
-    (fits : ((w+1)*rank).size ≤ L) (cutFits : cutoff < 2^L)
+theorem shiftedCutoffTest_exec {T Q : ℕ} {P U : Type} (body : P → Pr P T Q prime U)
+    (r : Fin 10 ↪ Fin T) (rank shift w L cutoff : ℕ)
+    (large : (w+1)*rank < 2^(shift+L)) (cutFits : cutoff < 2^L)
     (u : HS T Q prime U) (S : Stacks T prime) (clock : (S.R (r 0)).length = w)
     (word : S.R (r 1) = binSyms L cutoff) (empty : ∀ j : Fin 10, 2 ≤ j.val → S.R (r j) = []) :
-    ∃ z t, z.user = u.user ∧ z.scan (r 7) = bitSymbol (decide (cutoff*64^k < (w+1)*rank*42^k)) ∧
-      t ≤ 4*w+23*((w+1)*rank*42^k)+22*(6*k+L)+52 ∧
-      Exec body (bandTest r rank k) (mk u S) t (mk z S) := by
-  let shift := 6*k
+    ∃ z t, z.user = u.user ∧ z.scan (r 7) = bitSymbol (decide (2^shift*cutoff < (w+1)*rank)) ∧
+      t ≤ 4*w+23*((w+1)*rank)+22*(shift+L)+52 ∧
+      Exec body (shiftedCutoffTest r rank shift) (mk u S) t (mk z S) := by
   let zeros := List.replicate shift (bitSymbol false : Fin (prime+4))
   let D := {S with R := Function.update S.R (r 1) (zeros ++ S.R (r 1))}
-  have scale : 2^shift = 64^k := by dsimp [shift]; rw [pow_mul]; rfl
   have digits : D.R (r 1) = binSyms (shift+L) (2^shift*cutoff) := by
     change Function.update _ _ _ _ = _
     rw [Function.update_self,word,binSyms_append,← binSyms_mod shift (2^shift*cutoff),Nat.mul_mod_right,
       binSyms_zero_eq,Nat.mul_div_cancel_left _ (by positivity)]
-  have large : (w+1)*(rank*42^k) < 2^(shift+L) := by
-    rw [pow_add,scale,← Nat.mul_assoc,Nat.mul_comm (64^k)]
-    exact (Nat.mul_lt_mul_of_pos_right (Nat.size_le.mp fits) (show 0 < 42^k by positivity)).trans_le (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by decide) k))
   have cp : 2^shift*cutoff < 2^(shift+L) := by rw [pow_add]; gcongr
   have put := Exec.act (body := body) (Cover.LabelCycle.pushWord (r 1) zeros .done) (mk u S)
   rw [Cover.LabelCycle.pushWord_run,run_done] at put
-  obtain ⟨z,t,user,flag,price,run⟩ := ordinaryCutoffTest_exec body r (rank*42^k) w (shift+L)
+  obtain ⟨z,t,user,flag,price,run⟩ := ordinaryCutoffTest_exec body r rank w (shift+L)
     (2^shift*cutoff) cp (Nat.size_le.mpr large) u D (by simpa [D] using clock) digits (by
       intro j lo
       have ne : j ≠ 1 := by intro eq; subst j; contradiction
@@ -58,8 +52,45 @@ theorem bandTest_exec {T Q : ℕ} {P U : Type} (body : P → Pr P T Q prime U)
     simp [D,zeros,Function.update_idem,Function.update_eq_self]
   rw [reset] at erase
   refine ⟨z,_,user,?_,?_,Exec.seq put (Exec.seq run erase)⟩
-  · simpa only [scale,Nat.mul_comm (64^k),Nat.mul_assoc] using flag
-  · dsimp [shift] at price; rw [← Nat.mul_assoc (w+1)] at price; omega
+  · exact flag
+  · omega
+
+/-- Test whether the maximum-rank branch is still above cutoff at depth k.
+Prefixing the cutoff by six low zeros per level multiplies it by 64^k. -/
+noncomputable def bandTest {T Q : ℕ} {P U : Type} (r : Fin 10 ↪ Fin T) (rank k : ℕ) : Pr P T Q prime U :=
+  shiftedCutoffTest r (rank*42^k) (6*k)
+
+theorem bandTest_exec {T Q : ℕ} {P U : Type} (body : P → Pr P T Q prime U)
+    (r : Fin 10 ↪ Fin T) (rank k w L cutoff : ℕ)
+    (fits : ((w+1)*rank).size ≤ L) (cutFits : cutoff < 2^L)
+    (u : HS T Q prime U) (S : Stacks T prime) (clock : (S.R (r 0)).length = w)
+    (word : S.R (r 1) = binSyms L cutoff) (empty : ∀ j : Fin 10, 2 ≤ j.val → S.R (r j) = []) :
+    ∃ z t, z.user = u.user ∧ z.scan (r 7) = bitSymbol (decide (cutoff*64^k < (w+1)*rank*42^k)) ∧
+      t ≤ 4*w+23*((w+1)*rank*42^k)+22*(6*k+L)+52 ∧
+      Exec body (bandTest r rank k) (mk u S) t (mk z S) := by
+  have scale : 2^(6*k) = 64^k := by rw [pow_mul]; rfl
+  have large : (w+1)*(rank*42^k) < 2^(6*k+L) := by
+    rw [pow_add,scale,← Nat.mul_assoc,Nat.mul_comm (64^k)]
+    exact (Nat.mul_lt_mul_of_pos_right (Nat.size_le.mp fits) (show 0 < 42^k by positivity)).trans_le
+      (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by decide) k))
+  simpa only [bandTest,scale,Nat.mul_comm (64^k),← Nat.mul_assoc] using
+    shiftedCutoffTest_exec body r (rank*42^k) (6*k) w L cutoff large cutFits u S clock word empty
+
+/-- A true flag selects the wider recursive case. A false flag selects the
+installed band machine, including equality at the band boundary. -/
+theorem recursiveBandTest_exec {T Q : ℕ} {P U : Type} (body : P → Pr P T Q prime U)
+    (r : Fin 10 ↪ Fin T) (w L cutoff : ℕ) (fits : (w+1).size ≤ L) (cutFits : cutoff < 2^L)
+    (u : HS T Q prime U) (S : Stacks T prime) (clock : (S.R (r 0)).length = w)
+    (word : S.R (r 1) = binSyms L cutoff) (empty : ∀ j : Fin 10, 2 ≤ j.val → S.R (r j) = []) :
+    ∃ z t, z.user = u.user ∧ z.scan (r 7) = bitSymbol (decide (64*cutoff < 49*(w+1))) ∧
+      t ≤ 4*w+23*(49*(w+1))+22*(6+L)+52 ∧
+      Exec body (shiftedCutoffTest r 49 6) (mk u S) t (mk z S) := by
+  have large : (w+1)*49 < 2^(6+L) := by
+    rw [pow_add]
+    have := Nat.size_le.mp fits
+    omega
+  simpa only [Nat.reducePow,Nat.mul_comm (w+1) 49] using
+    shiftedCutoffTest_exec body r 49 6 w L cutoff large cutFits u S clock word empty
 
 noncomputable def rowWord (k : ℕ) : List (Fin (prime+4)) :=
   let rows := 142080^(k+1)

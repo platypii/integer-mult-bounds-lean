@@ -20,6 +20,16 @@ private structure RecursiveBandNode (height : ℕ) where
   stop : ∀ path : List (Fin nodeChildren5.length), path.length = height →
     (path.foldl (scheduledChild prime) input.node).width ≤ input.cutoff
 
+private def RecursiveBandNode.ofBand (p : CutoffNodeInput) (blocks : ℕ) (positive : p.root.Positive)
+    (rows : 142080^(p.depth+1) ∣ p.root.rows) (label : p.root.beforeH = blocks*prime^(64*p.root.width))
+    (active : p.cutoff < p.node.width) (band : 49*(p.w+1) ≤ 64*p.cutoff) : RecursiveBandNode 11 :=
+  ⟨p,blocks,positive,rows,label,active,band,by
+    intro path length
+    apply Nat.le_of_not_gt
+    intro live
+    have short := scheduledPath_length_lt prime p.node 11 p.cutoff (by rw [p.width]; omega) path live
+    omega⟩
+
 private theorem recursiveBandRecords (U : Type) (height : ℕ) :
     ∃ states : ℕ, ∀ {Q : ℕ}, states ≤ Q →
     ∃ (T : ℕ) (P : Type) (body : P → Pr P T Q prime U) (dst : Fin (142081+2) ↪ Fin T) (rate : ℝ),
@@ -92,12 +102,74 @@ theorem recursiveBandTree (U : Type) :
   obtain ⟨bank,host,code,placed,frame,exec⟩ := install live record apart
   refine ⟨bank,host,code,placed,frame,?_⟩
   intro D enough x p running fuel _
-  let y : RecursiveBandNode 11 := ⟨p,blocks x,positive x,rows x,label x,active x,band x,by
-    intro path length
-    apply Nat.le_of_not_gt
-    intro live
-    have short := scheduledPath_length_lt prime p.node 11 p.cutoff (by rw [p.width]; have := band x; change 49*(p.w+1) ≤ 64*p.cutoff at this; omega) path live
-    omega⟩
+  let y := RecursiveBandNode.ofBand p (blocks x) (positive x) (rows x) (label x) (active x) (band x)
   exact exec D enough y running (fun _ _ => trivial)
+
+/-- Install one entry for the whole band. Its charged execution satisfies
+the selected moment estimate at the width of the actual call. -/
+theorem recursiveBandExecution_closed (U : Type) :
+    ∃ states : ℕ, ∀ {Q : ℕ}, states ≤ Q →
+    ∃ (N : ℕ) (P : Type) (body : P → Pr P N Q prime U) (dst : Fin (142081+2) ↪ Fin N)
+      (D R : ℝ), ∀ {T : ℕ} (live : Fin (142080+2) ↪ Fin T) (record : Fin 34 ↪ Fin T),
+      (∀ i j, 8 ≤ j.val → record j ≠ live i) →
+      let H := 142082+T+N
+      ∃ (bank : Fin N ↪ Fin H) (host : Empty ⊕ P → Pr (Empty ⊕ P) H Q prime U)
+        (code : Pr (Empty ⊕ P) H Q prime U), (∀ f, host (.inr f) = embProg bank Sum.inr (body f)) ∧
+        ChildBankFrame live bank ∧ ∀ (p : CutoffNodeInput) blocks,
+        p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
+        p.root.beforeH = blocks*prime^(64*p.root.width) → p.cutoff < p.node.width →
+        49*(p.w+1) ≤ 64*p.cutoff → ∀ lam : ℝ, M8.Machine.BudgetBound.tau ≤ lam →
+        1-Layer.SelectedMoments.bitSaving < lam →
+        InstalledRecordChildExec p live record dst bank host code
+          ⌊(2*D/(1-((42 : ℝ)/64)^(lam-(1-Layer.SelectedMoments.bitSaving)))*(p.node.width : ℝ)^lam+
+            R*(p.node.width : ℝ)^(1-Layer.SelectedMoments.bitSaving)*
+              (p.cutoff : ℝ)^(1-(1-Layer.SelectedMoments.bitSaving)))*volume prime p.node⌋₊ := by
+  obtain ⟨q,build⟩ := recursiveBandRecords U 11
+  refine ⟨q,?_⟩
+  intro Q room
+  obtain ⟨N,P,body,dst,rate,D,nonneg,install⟩ := build room
+  refine ⟨N,P,body,dst,D,max 0 rate,?_⟩
+  intro T live record apart H
+  obtain ⟨bank,host,code,placed,frame,run⟩ := install live record apart
+  refine ⟨bank,host,code,placed,frame,?_⟩
+  intro p blocks positive rows label active band lam exponent gap
+  let x := RecursiveBandNode.ofBand p blocks positive rows label active band
+  have fits := (cutoffTreeBudget_leaf_mono D (le_max_right 0 rate) p.cutoff _ p.node).trans
+    (Nat.le_floor (cutoffNodeBudget_closed p active rows D (max 0 rate) lam nonneg (le_max_left ..) exponent gap))
+  intro A K place label outer entry dispatch installed data u S fan fields cut len scratch bridge vacant
+  obtain ⟨z,F,t,y,exec,user,paid,result⟩ :=
+    (run D le_rfl x active (fun _ _ => trivial)).2 place label outer entry dispatch installed data u S fan fields cut len scratch bridge vacant
+  exact ⟨z,F,t,y,exec,user,fun js nd => (paid js nd).trans (Nat.add_le_add_left fits _),result⟩
+
+/-- Dispatch from the node clock and cutoff word. The test restores every
+stack before entering either continuation, with a uniform charge per cell. -/
+theorem dispatchRecursiveBand {T Q : ℕ} {P U : Type} (host : P → Pr P T Q prime U)
+    (cmp : Fin 10 ↪ Fin T) (wide band : Pr P T Q prime U) :
+    ∃ code, ∀ (p : CutoffNodeInput) (u : HS T Q prime U) (S : Stacks T prime),
+      (S.R (cmp 0)).length = p.w → S.R (cmp 1) = binSyms p.root.width.size p.cutoff →
+      (∀ j : Fin 10, 2 ≤ j.val → S.R (cmp j) = []) →
+      ∀ (result : Stacks T prime → Prop) price,
+      (∀ v : HS T Q prime U, v.user = u.user →
+        ∃ z F n, Exec host (if 49*(p.w+1) ≤ 64*p.cutoff then band else wide) (mk v S) n (mk z F) ∧
+          z.user = u.user ∧ CleanupBound S F n price ∧ result F) →
+      ∃ z F n, Exec host code (mk u S) n (mk z F) ∧ z.user = u.user ∧
+        CleanupBound S F n (price+10000*p.cells) ∧ result F := by
+  refine ⟨(shiftedCutoffTest cmp 49 6).seq (.cond (fun z => symBit (z.scan (cmp 7))) wide band),?_⟩
+  intro p u S clock word empty result price branch
+  have inherited := directoryDigits_bound prime p.root p.path
+  have width : p.node.width ≤ p.root.width := by unfold CutoffNodeInput.node; omega
+  have fits := Nat.size_le_size (show p.w+1 ≤ p.root.width by rw [p.width] at width; omega)
+  have cut := (p.active.trans width).trans_lt (Nat.lt_size_self p.root.width)
+  obtain ⟨v,t,user,flag,cost,test⟩ := recursiveBandTest_exec host cmp _ _ _ fits cut u S clock word empty
+  obtain ⟨z,F,n,run,same,paid,post⟩ := branch v user
+  have select : Exec host (.cond (fun z => symBit (z.scan (cmp 7))) wide band) (mk v S) (n+1) (mk z F) := by
+    by_cases outside : 64*p.cutoff < 49*(p.w+1)
+    · exact Exec.cond_true (by simp [mk_var,flag,outside]) (by simpa [Nat.not_le_of_gt outside] using run)
+    · exact Exec.cond_false (by simp [mk_var,flag,outside]) (by simpa [Nat.le_of_not_gt outside] using run)
+  refine ⟨z,F,_,test.seq select,same,?_,post⟩
+  intro js nd
+  have h := paid js nd
+  have setup := p.remainderSetup_le 1
+  omega
 
 end IntegerMultBounds.MathlibTM2.M6.BitNode

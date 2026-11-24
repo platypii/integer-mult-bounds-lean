@@ -74,6 +74,22 @@ private theorem nodeAlignment (c : CutoffNodeInput) (active : c.cutoff < c.node.
     _ ≤ c.cutoff*64^c.depth := stop
     _ = _ := by rw [← len,pow_add]; ring
 
+/-- The selected moment bound applies at every active call, with its remaining
+depth and original cutoff. The coefficients are independent of the call path. -/
+theorem cutoffNodeBudget_closed [M8.Machine.Net] (c : CutoffNodeInput) (active : c.cutoff < c.node.width)
+    (rows : 142080^(c.depth+1) ∣ c.root.rows) (D rate lam : ℝ) (hd : 0 ≤ D) (hr : 0 ≤ rate)
+    (exponent : M8.Machine.BudgetBound.tau ≤ lam) (gap : 1-Layer.SelectedMoments.bitSaving < lam) :
+    (cutoffTreeBudget D rate c.cutoff (c.depth-c.path.length) c.node : ℝ) ≤
+      (2*D/(1-((42 : ℝ)/64)^(lam-(1-Layer.SelectedMoments.bitSaving)))*(c.node.width : ℝ)^lam+
+       rate*(c.node.width : ℝ)^(1-Layer.SelectedMoments.bitSaving)*
+         (c.cutoff : ℝ)^(1-(1-Layer.SelectedMoments.bitSaving)))*volume prime c.node := by
+  obtain ⟨width,row,stop⟩ := nodeAlignment c active rows
+  have cells : 0 < c.cells := Nat.mul_pos (pow_pos (pow_pos Shared50ModularControl.prime_prime.pos _) _)
+    (Nat.mul_pos c.idlePositive (by decide))
+  have cut : 0 < c.cutoff := (Nat.mul_pos (pow_pos (by decide : 0 < 42) _) c.base).trans_le c.stop
+  exact cutoffTreeBudget_closed _ _ _ _ _ _ hd hr exponent gap cut
+    (c.cells_share ▸ Nat.mul_pos cells (by decide)) width ((pow_dvd_pow 142080 (Nat.le_succ _)).trans row) stop
+
 /-- Above the cutoff the recurrence uses only width and volume. Once the
 maximum-rank branch stops, additional fuel leaves the bill unchanged. -/
 theorem cutoffTreeBudget_relayout [M8.Machine.Net] (D R : ℝ) (cut h extra : ℕ) (v z : Descriptor)
