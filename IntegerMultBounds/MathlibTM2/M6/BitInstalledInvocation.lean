@@ -1,6 +1,6 @@
 module
 
-public import IntegerMultBounds.MathlibTM2.M6.BitInstalledStageBlocks
+public import IntegerMultBounds.MathlibTM2.M6.BitInstalledInvocationCost
 
 @[expose] public section
 namespace IntegerMultBounds.MathlibTM2.M6.BitNode
@@ -9,11 +9,6 @@ open RecursiveInterchangeLayout Certificates.PR589 M8.Machine.Segments
 open Shared50ModularControl (prime)
 
 noncomputable local instance installedInvocationNet : M8.Machine.Net := BinaryRadixEqualShared.supplierNet
-
-/-- COPY uses its lifecycle index. Each outer phase uses its scheduled MOVE index. -/
-abbrev StagePhaseIndex (part : Option Bool) := Fin (match part with
-  | none => Copy.lifecycles.length
-  | some b => (selectedPhaseSchedule b).1.length)
 
 noncomputable def stagePhaseChild (stage : Fin 9) (phase : StageRun) :
     (part : Option Bool) → StagePhaseIndex part → Fin nodeChildren5.length
@@ -24,24 +19,6 @@ def stagePhaseNumber : Option Bool → Fin 3
   | some false => 0
   | none => 1
   | some true => 2
-
-/-- Local work of an installed phase, including its shared-owner compaction. -/
-noncomputable def installedPhaseWork (N L : ℕ) (p : CutoffNodeInput) (part : Option Bool)
-    (setup swaps rate basisRate : StagePhaseIndex part → ℕ) : ℕ :=
-  let V := (prime^(p.w+1))^16*p.stageWidth
-  let stock := 2*V+4
-  let base := fun j => 2000001100*p.cells+4*(N+intervalSplitTapes+1)+2+
-    rate j*(1+(setup j+swaps j*swapVolumeRate p.w)*p.cells)
-  match part, base, basisRate with
-  | some b, base, basisRate =>
-    let k := (selectedPhaseSchedule b).1.length
-    178*k*p.cells+k*(8*p.root.width.size+6)+2+max 1 k*(300*p.cells)+
-      ((List.ofFn (fun j => base j+3*stock+basisRate j*V+390+142081*(stock+14*V+19)+1)).sum+1)+4*L+1
-  | none, base, basisRate =>
-    let windows := List.ofFn (fun j : CopyIndex => base j+basisRate j*V+390+
-      39*(75*V*142088+6)+13*(76*(Copy.lifecycles[j.val].targets.length+2)*V*142088+12)+22*V+35)
-    (178*9*p.cells+9*(8*p.root.width.size+6)+2)+(2700*p.cells+(windows.sum+1))+4*L+1+
-      142081*(stock+14*V+19)+1
 
 /-- Each of the three installed programs returns the same owner and frame
 invariants and charges its selected recursive children once. -/
@@ -123,8 +100,6 @@ theorem installedInvocationPhase {U K : Type} {T : ℕ} (blocks : ℕ) (stage : 
     refine ⟨z,G,t,_,exec,user,paid,⟨out,compact⟩,frame,?_⟩
     cases b <;> rfl
 
-def invocationPart (j : Fin 3) : Option Bool := if j = 1 then none else some (j == 2)
-
 /-- Run one wide invocation from live parent controls on a single installed
 dispatcher, charging the exact interval of the parent child directory. -/
 theorem installedWideInvocation {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9) (phase : StageRun)
@@ -145,8 +120,8 @@ theorem installedWideInvocation {U K : Type} {T : ℕ} (blocks : ℕ) (stage : F
     let cut := regs 38
     (∀ j k, bank j ≠ regs k) → (∀ j, caller source ≠ bank j) →
     ∃ (Z : ℕ) (fan : Fin (142081+2) ↪ Fin Z) (external : Fin 7 ↪ Fin Z) (parent : Fin (T+N) ↪ Fin Z)
-      (F : Type) (body : F → Pr F Z Q prime U) (code : Pr F Z Q prime U) (L : Fin 3 → ℕ)
-      (setup swaps rate basisRate : ∀ j, StagePhaseIndex (invocationPart j) → ℕ),
+      (F : Type) (body : F → Pr F Z Q prime U) (code : Pr F Z Q prime U) (work : CutoffNodeInput → ℕ),
+    (∃ C : ℝ, ∀ p, (work p : ℝ) ≤ C*((p.cells : ℝ)*((p.w+1 : ℕ) : ℝ)^M8.Machine.BudgetBound.tau)) ∧
     (∀ i j, fan i ≠ parent j) ∧ (∀ i j, fan i ≠ external j) ∧ (∀ i j, external i ≠ parent j) ∧
     ∀ (p : CutoffNodeInput), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
       p.root.beforeH = blocks*prime^(64*p.root.width) →
@@ -158,7 +133,6 @@ theorem installedWideInvocation {U K : Type} {T : ℕ} (blocks : ℕ) (stage : F
           dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N))))
           D R p (child j i)) →
       let V := (prime^(p.w+1))^16*p.stageWidth
-      let localCost := fun j => installedPhaseWork N (L j) p (invocationPart j) (setup j) (swaps j) (rate j) (basisRate j)
       let time := fun i : ℕ => if h : i < nodeChildren5.length then
         cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node ⟨i,h⟩) else 0
       let bounded := fun S : Stacks Z prime => ∀ i : Fin 142081, let k := fan (i.castAdd 2)
@@ -168,7 +142,7 @@ theorem installedWideInvocation {U K : Type} {T : ℕ} (blocks : ℕ) (stage : F
         S.L (external 4) = [] →
         (∀ k, (∀ i, fan i ≠ k) → (∀ i, parent i ≠ k) → (∀ i, external i ≠ k) → S.L k = [] ∧ S.R k = []) →
         ∃ z G t y, Exec body code (mk u S) t (mk z G) ∧ z.user = u.user ∧
-          CleanupBound S G t (localCost 0+(localCost 1+localCost 2)+
+          CleanupBound S G t (work p+
             ((List.range' (stageChildStart stage+runChildStart phase) Geometry.Moves.localPaid.length).map time).sum) ∧
           (HelperFan fan y G ∧ bounded G) ∧
           (∀ k, (∀ i, fan i ≠ k) → G.L k = S.L k ∧ G.R k = S.R k) ∧
@@ -188,7 +162,11 @@ theorem installedWideInvocation {U K : Type} {T : ℕ} (blocks : ℕ) (stage : F
     (fun h l => by rw [extPorts]; exact distinct j h l)
   let placed := fun j k => embProg (arena j) id (body j k)
   obtain ⟨code,execute⟩ := runInstalledStagePhases placed program
-  refine ⟨Z,fan,external,parent,Sigma F,(fun f => embProg id (Sigma.mk f.1) (placed f.1 f.2)),code,L,setup,swaps,rate,basisRate,?_,?_,?_,?_⟩
+  let localCost (p : CutoffNodeInput) j := installedPhaseWork N (L j) p (invocationPart j)
+    (setup j) (swaps j) (rate j) (basisRate j)
+  let work := fun p => localCost p 0+(localCost p 1+localCost p 2)
+  refine ⟨Z,fan,external,parent,Sigma F,(fun f => embProg id (Sigma.mk f.1) (placed f.1 f.2)),code,work,
+    installedInvocationWork_bound N L setup swaps rate basisRate,?_,?_,?_,?_⟩
   · intro i j
     rw [← ownerAt 0 i]
     exact apart 0 _ j
@@ -202,8 +180,8 @@ theorem installedWideInvocation {U K : Type} {T : ℕ} (blocks : ℕ) (stage : F
   · intro i j
     rw [← externalAt 0 i]
     exact apart 0 _ j
-  intro p pos rows label hdr child active recur V localCost time bounded x u initial live stock controls scratch vacant
-  apply execute stage phase (p.w+1) ((prime^(p.w+1))^112*p.B) p.stageFactor fan localCost time initial _ x u ⟨live,stock⟩
+  intro p pos rows label hdr child active recur V time bounded x u initial live stock controls scratch vacant
+  apply execute stage phase (p.w+1) ((prime^(p.w+1))^112*p.B) p.stageFactor fan (localCost p) time initial _ x u ⟨live,stock⟩
   intro j a v S ready saved
   have empty l (off : ∀ i, owners j i ≠ l) : initial.L (arena j l) = [] ∧ initial.R (arena j l) = [] := by
     apply vacant
