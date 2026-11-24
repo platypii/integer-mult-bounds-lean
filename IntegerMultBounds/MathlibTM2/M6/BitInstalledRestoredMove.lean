@@ -67,13 +67,16 @@ theorem installedRestoredMove {U K : Type} {T : ℕ} (blocks : ℕ)
     (∀ j, payload ≠ bank j) → payload ≠ count 2 → (∀ k, payload ≠ regs k) →
     [payload,tmp,count 0].Nodup → [payload,tmp,bank (Fin.succ 0)].Nodup →
     (let q := 7+(CyclicRowCycle.states 142080+5)+4; q+q ≤ Q) →
-    ∀ (wide : Prog) (workers : K → Prog), ∃ (host : Label → Prog) (code : Fin nodeChildren5.length → Pr Label ((T+N)+10) Q prime U),
+    ∀ (wide : Prog) (workers : K → Prog), ∃ (dst : Fin (142081+2) ↪ Fin (T+N)) (host : Label → Prog) (code : Fin nodeChildren5.length → Pr Label ((T+N)+10) Q prime U),
     (∀ k, host (some (.inr k)) = workers k) ∧ ∀ (i : Fin nodeChildren5.length) (p c : CutoffNodeInput)
       (child : c.node = scheduledChild prime p.node i),
       p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
       p.root.beforeH = blocks*prime^(64*p.root.width) → c.root = p.root → c.depth = p.depth →
       c.path = p.path++[i] → c.cutoff = p.cutoff → c.cutoff < c.node.width →
-      49*(nodeChildren5[i.val]*(p.w+1)) ≤ 4096*p.cutoff →
+      (4096*p.cutoff < 49*(nodeChildren5[i.val]*(p.w+1)) →
+        HeaderRowRun host (.call none) (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
+          dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))
+          c (cutoffTreeBudget D R c.cutoff (c.depth-c.path.length) c.node)) →
       ∀ x : Fin p.cells → ZMod 2, ∀ u (initial : Stacks ((T+N)+10) prime),
       let S := embStk place initial
       MoveControls p r fields cut count tmp buf S →
@@ -113,8 +116,8 @@ theorem installedRestoredMove {U K : Type} {T : ℕ} (blocks : ℕ)
   have inject : Function.Injective (parentMoveHeaders r fields cut) :=
     List.nodup_ofFn.mp (List.nodup_append.mp nd).1
   choose code run using fun i => scheduledMoveResetReturn host (raw i) r fields cut count tmp buf inject
-  refine ⟨host,code,labels,?_⟩
-  intro i p c child pos rows label root depth path cutoff active width x u initial S controls archive data bl br off record mass suffix
+  refine ⟨dst,host,code,labels,?_⟩
+  intro i p c child pos rows label root depth path cutoff active childCall x u initial S controls archive data bl br off record mass suffix
   obtain ⟨left,vacant,clock,radix,middle,inherited,parentStop⟩ := controls
   have stop : S.R cut = binSyms c.root.width.size c.cutoff := by simpa only [root,cutoff] using parentStop
   have tmpBlank := vacant tmp (by simp [parentMoveScratch])
@@ -136,7 +139,7 @@ theorem installedRestoredMove {U K : Type} {T : ℕ} (blocks : ℕ)
   obtain ⟨z,G,n,F,exec,user,⟨out,size,empty,free⟩,bill,kept,rest,last⟩ :=
     run i p u initial price post clock radix middle (by simpa only [root,cutoff] using stop) inherited left vacant
       (fun a same => by
-        obtain ⟨b,F,t,step,bu,cost,out,size,clean,free,cleared⟩ := execute i p c child pos rows label root depth path cutoff active (fun above => False.elim ((Nat.not_lt_of_ge width) above)) x a S data bl br tmpBlank.1 tmpBlank.2 bufBlank.2 counts clock radix middle fresh inherited stop off suffix
+        obtain ⟨b,F,t,step,bu,cost,out,size,clean,free,cleared⟩ := execute i p c child pos rows label root depth path cutoff active childCall x a S data bl br tmpBlank.1 tmpBlank.2 bufBlank.2 counts clock radix middle fresh inherited stop off suffix
         rw [mapped] at cost cleared
         exact ⟨b,F,t,bu.trans same,step,cost,cleared,out,size,clean,free⟩) archive
   have external : payload ∉ reset := by

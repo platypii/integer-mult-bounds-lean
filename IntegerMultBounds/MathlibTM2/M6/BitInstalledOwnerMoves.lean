@@ -10,23 +10,25 @@ open RecursiveInterchangeLayout
 open Shared50ModularControl (prime)
 
 /-- A live MOVE paired with the physical phase edge whose child it executes. -/
-structure PhaseBandMove (p : CutoffNodeInput) (stage : Fin 9) (phase : StageRun) where
+structure PhaseBandMove (p : CutoffNodeInput) (stage : Fin 9) (phase : StageRun)
+    (eligible : Fin nodeChildren5.length → Prop := childInFirstBand p) where
   edge : MoveIndex
-  move : BandMoveAt p
+  move : BandMoveAt p eligible
   position : move.index = phaseChildPositions.choose (stage,phase,edge)
 
-/-- An ordered selection of live, in-band phase edges determines the
+/-- An ordered selection of live phase edges determines the
 physical owner sequence without supplying any child execution witnesses. -/
 theorem phaseBandMoves (p : CutoffNodeInput) (blocks : ℕ) (positive : p.root.Positive)
     (rows : 142080^(p.depth+1) ∣ p.root.rows)
     (label : p.root.beforeH = blocks*prime^(64*p.root.width))
     (stage : Fin 9) (phase : StageRun) {k : ℕ} (edges : Fin k ↪ MoveIndex)
     (active : ∀ j, p.cutoff < (scheduledChild prime p.node (phaseChildPositions.choose (stage,phase,edges j))).width)
-    (band : ∀ j, 49*(nodeChildren5[(phaseChildPositions.choose (stage,phase,edges j)).val]*(p.w+1)) ≤ 4096*p.cutoff) :
-    ∃ steps : List (PhaseBandMove p stage phase), steps.map PhaseBandMove.edge = List.ofFn edges.toFun ∧
+    {eligible : Fin nodeChildren5.length → Prop}
+    (allowed : ∀ j, eligible (phaseChildPositions.choose (stage,phase,edges j))) :
+    ∃ steps : List (PhaseBandMove p stage phase eligible), steps.map PhaseBandMove.edge = List.ofFn edges.toFun ∧
       (steps.map (fun op => op.move.index)).Nodup := by
-  choose op position using fun j => BandMoveAt.atIndex p blocks positive rows label _ (active j) (band j)
-  let atEdge (j : Fin k) : PhaseBandMove p stage phase := ⟨edges j,op j,position j⟩
+  choose op position using fun j => BandMoveAt.atIndex (eligible := eligible) p blocks positive rows label _ (active j) (allowed j)
+  let atEdge (j : Fin k) : PhaseBandMove p stage phase eligible := ⟨edges j,op j,position j⟩
   refine ⟨List.ofFn atEdge,by simp [List.map_ofFn,atEdge,Function.comp_def],?_⟩
   rw [List.map_ofFn,List.nodup_ofFn]
   intro i j eq
@@ -56,12 +58,12 @@ theorem phaseBandChildren (p : CutoffNodeInput) (blocks : ℕ) (positive : p.roo
   have fits (i : Fin nodeChildren5.length) (rank : nodeChildren5[i.val] ≤ 7) : 49*(nodeChildren5[i.val]*(p.w+1)) ≤ 4096*p.cutoff :=
     (Nat.mul_le_mul_left 49 (Nat.mul_le_mul_right _ rank)).trans band
   constructor
-  · obtain ⟨steps,order,unique⟩ := phaseBandMoves p blocks positive rows label stage phase
+  · obtain ⟨steps,order,unique⟩ := phaseBandMoves (eligible := childInFirstBand p) p blocks positive rows label stage phase
       (Function.Embedding.refl MoveIndex) (fun _ => active _) (fun j => fits _ (phaseChildRank_le stage phase j))
     exact ⟨steps,order.trans (by rw [List.ofFn_eq_map]; exact List.map_id _),unique⟩
   · intro j
     have rank := copyChildPosition_rank stage phase.1 phase.2 j
-    obtain ⟨op,position⟩ := BandMoveAt.atIndex p blocks positive rows label _ (active _) (fits _ rank.le)
+    obtain ⟨op,position⟩ := BandMoveAt.atIndex (eligible := childInFirstBand p) p blocks positive rows label _ (active _) (fits _ rank.le)
     exact ⟨op,position,by rw [op.node,position,width,rank]⟩
 
 theorem installedOwnerMoves {U K : Type} {T : ℕ} (blocks : ℕ)
@@ -92,15 +94,22 @@ theorem installedOwnerMoves {U K : Type} {T : ℕ} (blocks : ℕ)
     (∀ j, payload ≠ bank j) → payload ≠ count 2 → (∀ k, payload ≠ regs k) →
     [payload,tmp,count 0].Nodup → [payload,tmp,bank (Fin.succ 0)].Nodup →
     (let q := 7+(CyclicRowCycle.states 142080+5)+4; q+q ≤ Q) →
-    ∀ (wide : Prog) (workers : K → Prog), ∃ (host : Label → Prog) (code : Fin nodeChildren5.length → Pr Label ((T+N)+10) Q prime U),
+    ∀ (wide : Prog) (workers : K → Prog), ∃ (dst : Fin (142081+2) ↪ Fin (T+N)) (host : Label → Prog) (code : Fin nodeChildren5.length → Pr Label ((T+N)+10) Q prime U),
     (∀ k, host (some (.inr k)) = workers k) ∧ ∀ (p : CutoffNodeInput),
       p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
       p.root.beforeH = blocks*prime^(64*p.root.width) →
       (∀ k j, bank k ≠ moveSeedHeaders r fields cut j) →
-      ∀ (stage : Fin 9) (phase : StageRun) (steps : List (PhaseBandMove p stage phase)) stock,
+      ∀ eligible : Fin nodeChildren5.length → Prop,
+      (∀ i (c : CutoffNodeInput), eligible i → c.node = scheduledChild prime p.node i → c.root = p.root →
+        c.depth = p.depth → c.path = p.path++[i] → c.cutoff = p.cutoff → c.cutoff < c.node.width →
+        4096*p.cutoff < 49*(nodeChildren5[i.val]*(p.w+1)) →
+        HeaderRowRun host (.call none) (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
+          dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))
+          c (cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node i))) →
+      ∀ (stage : Fin 9) (phase : StageRun) (steps : List (PhaseBandMove p stage phase eligible)) stock,
       1192*p.cells+4 ≤ stock →
       let H := (T+N)+10
-      let select := fun op : PhaseBandMove p stage phase => ownerTape stage phase.1 phase.2 (paidRegister op.edge.val)
+      let select := fun op : PhaseBandMove p stage phase eligible => ownerTape stage phase.1 phase.2 (paidRegister op.edge.val)
       let worker := fun j => embProg place id (host j)
       let ports := fun j : Fin 142081 => Record.payloadBank j (place payload)
       let table := fun label : Fin 142081 × Label => embProg (ports label.1) (Prod.mk label.1) (worker label.2)
@@ -128,10 +137,10 @@ theorem installedOwnerMoves {U K : Type} {T : ℕ} (blocks : ℕ)
   obtain ⟨N,P,D,R,install⟩ := build room
   refine ⟨N,P,D,R,?_⟩
   intro caller regs fields count bank payload tmp buf r cut reset place Label Prog fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity wide workers
-  obtain ⟨host,code,labels,run⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity wide workers
-  refine ⟨host,code,labels,?_⟩
-  intro p pos rows label off stage phase steps stock fits H select worker ports table program ready
-  let price := fun op : PhaseBandMove p stage phase => cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1))
+  obtain ⟨dst,host,code,labels,run⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity wide workers
+  refine ⟨dst,host,code,labels,?_⟩
+  intro p pos rows label off eligible children stage phase steps stock fits H select worker ports table program ready
+  let price := fun op : PhaseBandMove p stage phase eligible => cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1))
     (scheduledChild prime p.node op.move.index)+2000001100*p.cells+3*stock+4*(N+intervalSplitTapes+1)+2
   have resetMap : (parentMoveReset ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers) directory
       (registers 38) counters temp buffer).map caller = reset := by
@@ -163,14 +172,16 @@ theorem installedOwnerMoves {U K : Type} {T : ℕ} (blocks : ℕ)
       exact ⟨l.symm.trans (h.2.2.2 j).1,r.symm.trans (h.2.2.2 j).2⟩
   have routed := moveOwnerSequence worker (place payload) code stage phase PhaseBandMove.edge steps
     (fun op => op.move.apply) price stock ready transfer
-  have indexEq : ∀ op : PhaseBandMove p stage phase, phaseChildPositions.choose (stage,phase,op.edge) = op.move.index :=
+  have indexEq : ∀ op : PhaseBandMove p stage phase eligible, phaseChildPositions.choose (stage,phase,op.edge) = op.move.index :=
     fun op => op.position.symm
   simp only [indexEq] at routed
   apply routed
   intro op _ x u S data size h
   let o := op.move
   obtain ⟨z,F,n,exec,user,cost,out,weight,ctrl,bankFree,suffix,archive⟩ := run o.index p o.child o.node pos rows label
-    o.root o.depth o.path o.cutoff o.active o.band x u S h.1 h.2.2.2 data (fun j => (h.2.1 j).1)
+    o.root o.depth o.path o.cutoff o.active (fun above => by
+      simpa only [o.cutoff,o.depth,o.path,List.length_append,List.length_singleton,o.node] using
+        children o.index o.child o.band o.node o.root o.depth o.path o.cutoff o.active above) x u S h.1 h.2.2.2 data (fun j => (h.2.1 j).1)
     (fun j => (h.2.1 j).2) off h.2.2.1
   refine ⟨z,F,n,exec,user,?_,o.castOutput _ _ _ out,weight.trans fits,ctrl,bankFree,suffix,archive⟩
   intro js nd

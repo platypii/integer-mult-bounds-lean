@@ -109,7 +109,7 @@ theorem installedCopyInterval {U K : Type} {T : ℕ} (blocks : ℕ)
   obtain ⟨N,P,D,R,install⟩ := build room
   refine ⟨N,P,D,R,?_⟩
   intro caller regs fields count bank payload tmp buf r cut place Label Prog fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity wide workers
-  obtain ⟨host,code,labels,run⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity wide workers
+  obtain ⟨_,host,code,labels,run⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity wide workers
   refine ⟨host,labels,?_⟩
   intro H worker ports owner share table stage phase j life src
   let i := copyChildPosition (stage,phase,j)
@@ -124,8 +124,8 @@ theorem installedCopyInterval {U K : Type} {T : ℕ} (blocks : ℕ)
   let lane := phaseIntervalChild 0 7 (p.w+1) W
   let size := phaseIntervalChild_volume (by decide : 0 ≤ 7) (by decide : 7 ≤ 8) (p.w+1) W
   have rank : nodeChildren5[index.val] = 7 := copyChildPosition_rank stage phase.1 phase.2 j
-  obtain ⟨op,atIndex⟩ := BandMoveAt.atIndex p blocks pos rows label index active
-    (by rw [rank]; exact band)
+  obtain ⟨op,atIndex⟩ := BandMoveAt.atIndex (eligible := childInFirstBand p) p blocks pos rows label index active
+    (by rw [childInFirstBand,rank]; exact band)
   let reset := parentMoveReset r fields cut count tmp buf
   have resetMap : (parentMoveReset ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers) directory
       (registers 38) counters temp buffer).map caller = reset := by
@@ -160,7 +160,7 @@ theorem installedCopyInterval {U K : Type} {T : ℕ} (blocks : ℕ)
   have runInterval := execute (by
     intro x u S data h
     obtain ⟨z,F,n,exec,user,cost,out,_,ctrl,bankFree,suffix,archive⟩ := run op.index p op.child op.node pos rows label
-      op.root op.depth op.path op.cutoff op.active op.band x u S h.1 h.2.2.2 data (fun k => (h.2.1 k).1)
+      op.root op.depth op.path op.cutoff op.active (fun above => ((Nat.not_lt_of_ge op.band) above).elim) x u S h.1 h.2.2.2 data (fun k => (h.2.1 k).1)
       (fun k => (h.2.1 k).2) off h.2.2.1
     rw [atIndex] at exec cost
     refine ⟨z,F,n,exec,user,?_,op.castOutput _ _ _ out,ctrl,bankFree,suffix,archive⟩
