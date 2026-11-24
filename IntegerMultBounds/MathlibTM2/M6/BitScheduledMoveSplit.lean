@@ -65,7 +65,10 @@ theorem scheduledMoveSplit {P U : Type} {T Q : ℕ}
         rw [← scheduledChildVolume p i, ← child]
         simp only [record,volume,packedDescriptor,CopyChildLayout.spectators]
         ring
-      ∀ price, HeaderRowRun host (.call entry) fan dst (moveSeedHeaders r fields cut) cmp c price →
+      ∀ (privateTape : Fin T → Prop),
+      (∀ j, privateTape j → (∀ k, bank k ≠ j) ∧ j ≠ count 2 ∧ ∀ k, j ≠ regs k) →
+      (∀ j, privateTape j → S.L j = [] ∧ S.R j = []) →
+      ∀ price, HeaderRowRun host (.call entry) fan dst (moveSeedHeaders r fields cut) cmp privateTape c price →
       ∃ z F n, Exec host ((prep.seq (.call entry)).seq merge) (mk u S) n (mk z F) ∧ z.user = u.user ∧
         CleanupBound S F n (price+2000000000*p.cells+12) ∧
         RecordPayload (bank (moveReturnPorts 0)) (fun _ => blank) 0
@@ -81,7 +84,7 @@ theorem scheduledMoveSplit {P U : Type} {T Q : ℕ}
   obtain ⟨merge,finish⟩ := placedChargedMergeReturn empty ports capacity
   let prep := (headers.seq (loadCompactWord payload tmp (bank (Fin.succ 0)))).seq pack
   refine ⟨stateMapProg id id Empty.elim prep,stateMapProg id id Empty.elim merge,?_⟩
-  intro host entry p c child x u S data left free tl tr br countBlank clock radix middle fresh inherited cutoff headersOff record mass price branch
+  intro host entry p c child x u S data left free tl tr br countBlank clock radix middle fresh inherited cutoff headersOff record mass privateTape outside vacant price branch
   have size : c.cells*142080 = p.cells := by rw [c.cells_share,child,scheduledChildVolume]
   have pos : 0 < c.cells := Nat.mul_pos (pow_pos (pow_pos Shared50ModularControl.prime_prime.pos _) _)
     (Nat.mul_pos c.idlePositive (by decide))
@@ -123,7 +126,12 @@ theorem scheduledMoveSplit {P U : Type} {T Q : ℕ}
   norm_num [intervalSplitTapes] at splitCost
   have allHeaders j := ((rest _ (fun k => headersOff k j)).2.trans
     (unchanged _ (headersOff _ j).symm)).trans (words j)
-  obtain ⟨last,G,m,call,same,callCost,out⟩ := branch _ z F rows allHeaders
+  obtain ⟨last,G,m,call,same,callCost,out⟩ := branch _ z F (by
+    intro j hj
+    obtain ⟨off,countOff,regsOff⟩ := outside j hj
+    have kept := same j countOff regsOff
+    exact ⟨(rest j off).1.trans (kept.1.trans (vacant j hj).1),
+      (rest j off).2.trans ((unchanged j (off _).symm).trans (kept.2.trans (vacant j hj).2))⟩) rows allHeaders
     ((congrArg List.length (kept 0)).trans width) ((kept 1).trans cutAt)
     (fun j hj => (kept j).trans (clear j hj))
   obtain ⟨y,returned,action⟩ := out
