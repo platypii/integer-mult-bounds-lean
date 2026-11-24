@@ -8,6 +8,37 @@ open IntegerMultBounds.Machine IntegerMultBounds.Networks Stack Host Cover.Fallb
 open RecursiveInterchangeLayout
 open Shared50ModularControl (prime)
 
+/-- Parent controls shared by every MOVE occurrence at a given node. -/
+structure MoveControls {T : ℕ} (p : CutoffNodeInput) (r : Fin 38 ↪ Fin T)
+    (fields : Fin 6 → Fin T) (cut : Fin T) (count : Fin 9 ↪ Fin T) (tmp buf : Fin T)
+    (S : Stacks T prime) : Prop where
+  left : ∀ i, S.L (parentMoveHeaders r fields cut i) = []
+  scratch : ∀ j ∈ parentMoveScratch r count tmp buf, S.L j = [] ∧ S.R j = []
+  clock : (S.R (r 0)).length = p.w
+  radix : S.R (r 1) = binSyms (prime^(p.w+1)).size (prime^(p.w+1))
+  middle : S.R (r 2) = (Routines.hdr p.node 4).map bitSymbol
+  inherited : ∀ j, j ≠ 3 → j ≠ 4 → S.R (fields j) = (Routines.hdr (role p.node 142080) j).map bitSymbol
+  stop : S.R cut = binSyms p.root.width.size p.cutoff
+
+theorem MoveControls.restore {T p r fields cut count tmp buf} {S F : Stacks T prime}
+    (ready : MoveControls p r fields cut count tmp buf S)
+    (frame : ∀ j ∈ parentMoveReset r fields cut count tmp buf, F.L j = S.L j ∧ F.R j = S.R j) :
+    MoveControls p r fields cut count tmp buf F := by
+  have head i := frame _ (List.mem_append_left _ (List.mem_ofFn.mpr ⟨i,rfl⟩) :
+    parentMoveHeaders r fields cut i ∈ parentMoveReset r fields cut count tmp buf)
+  refine ⟨fun i => (head i).1.trans (ready.left i),?_,?_,?_,?_,?_,?_⟩
+  · intro j member
+    obtain ⟨l,h⟩ := frame _ (List.mem_append_right _ member)
+    exact ⟨l.trans (ready.scratch j member).1,h.trans (ready.scratch j member).2⟩
+  · exact (congrArg List.length (head 0).2).trans ready.clock
+  · exact (head 1).2.trans ready.radix
+  · exact (head 2).2.trans ready.middle
+  · intro j h g
+    fin_cases j <;> first | contradiction | exact (head 4).2.trans (ready.inherited _ h g) |
+      exact (head 5).2.trans (ready.inherited _ h g) | exact (head 6).2.trans (ready.inherited _ h g) |
+      exact (head 7).2.trans (ready.inherited _ h g)
+  · exact (head 3).2.trans ready.stop
+
 theorem installedRestoredMove {U K : Type} {T : ℕ} (blocks : ℕ)
     (registers : Fin 39 ↪ Fin T) (directory : Fin 6 → Fin T) (counters : Fin 9 ↪ Fin T)
     (split : Fin (intervalSplitTapes+1) ↪ Fin T) (source temp buffer : Fin T)
@@ -45,16 +76,10 @@ theorem installedRestoredMove {U K : Type} {T : ℕ} (blocks : ℕ)
       49*(nodeChildren5[i.val]*(p.w+1)) ≤ 4096*p.cutoff →
       ∀ x : Fin p.cells → ZMod 2, ∀ u (initial : Stacks ((T+N)+10) prime),
       let S := embStk place initial
-      (∀ i, S.L (parentMoveHeaders r fields cut i) = []) →
-      (∀ j ∈ parentMoveScratch r count tmp buf, S.L j = [] ∧ S.R j = []) →
+      MoveControls p r fields cut count tmp buf S →
       (∀ j : Fin 10, initial.L (j.natAdd (T+N)) = [] ∧ initial.R (j.natAdd (T+N)) = []) →
       RecordPayload payload (fun _ => blank) 0 x S →
       (∀ j, S.L (bank j) = []) → (∀ j, S.R (bank j) = []) →
-      (S.R (r 0)).length = p.w →
-      S.R (r 1) = binSyms (prime^(p.w+1)).size (prime^(p.w+1)) →
-      S.R (r 2) = (Routines.hdr p.node 4).map bitSymbol →
-      (∀ j, j ≠ 3 → j ≠ 4 → S.R (fields j) = (Routines.hdr (role p.node 142080) j).map bitSymbol) →
-      S.R cut = binSyms c.root.width.size c.cutoff →
       (∀ k j, bank k ≠ moveSeedHeaders r fields cut j) →
       let record := packedDescriptor c.node.width (CopyChildLayout.spectators c.node)
       let mass : volume prime record = p.cells := by
@@ -67,7 +92,7 @@ theorem installedRestoredMove {U K : Type} {T : ℕ} (blocks : ℕ)
         RecordPayload (place payload) (fun _ => blank) 0
           (Shared50RecursiveNodeRows.transpose (one_dvd record.rows) (fun j => x (j.cast mass))) G ∧
         cleanupWeight (G.L (place payload)) (G.R (place payload)) ≤ 1192*p.cells+4 ∧
-        (∀ j ∈ reset, G.L (place j) = S.L j ∧ G.R (place j) = S.R j) ∧
+        MoveControls p r fields cut count tmp buf (embStk place G) ∧
         (∀ j, G.L (place (bank j)) = [] ∧ G.R (place (bank j)) = []) ∧
         (∀ j : Fin N, G.L (place (j.natAdd T)) = [] ∧ G.R (place (j.natAdd T)) = []) ∧
         ∀ j : Fin 10, G.L (j.natAdd (T+N)) = [] ∧ G.R (j.natAdd (T+N)) = [] := by
@@ -89,7 +114,9 @@ theorem installedRestoredMove {U K : Type} {T : ℕ} (blocks : ℕ)
     List.nodup_ofFn.mp (List.nodup_append.mp nd).1
   choose code run using fun i => scheduledMoveResetReturn host (raw i) r fields cut count tmp buf inject
   refine ⟨host,code,labels,?_⟩
-  intro i p c child pos rows label root depth path cutoff active width x u initial S left vacant archive data bl br clock radix middle inherited stop off record mass suffix
+  intro i p c child pos rows label root depth path cutoff active width x u initial S controls archive data bl br off record mass suffix
+  obtain ⟨left,vacant,clock,radix,middle,inherited,parentStop⟩ := controls
+  have stop : S.R cut = binSyms c.root.width.size c.cutoff := by simpa only [root,cutoff] using parentStop
   have tmpBlank := vacant tmp (by simp [parentMoveScratch])
   have bufBlank := vacant buf (by simp [parentMoveScratch])
   have counts j : S.R (count j) = [] :=
@@ -120,7 +147,7 @@ theorem installedRestoredMove {U K : Type} {T : ℕ} (blocks : ℕ)
   obtain ⟨l,h⟩ := rest _ external
   change G.L (place payload) = F.L payload at l
   change G.R (place payload) = F.R payload at h
-  refine ⟨z,G,n,exec,user,bill,?_,?_,kept,?_,?_,last⟩
+  refine ⟨z,G,n,exec,user,bill,?_,?_,MoveControls.restore ⟨left,vacant,clock,radix,middle,inherited,parentStop⟩ kept,?_,?_,last⟩
   · intro j
     simpa only [l,h] using out j
   · simpa only [l,h] using size
