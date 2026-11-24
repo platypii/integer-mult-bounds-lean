@@ -1,5 +1,6 @@
 module
 
+public import IntegerMultBounds.MathlibTM2.M6.BitCompactInvocation
 public import IntegerMultBounds.MathlibTM2.M6.BitInstalledScalarPhase
 public import IntegerMultBounds.MathlibTM2.M6.BitInstalledCopySweep
 
@@ -148,7 +149,11 @@ theorem runInstalledStagePhases {Z Q : ℕ} {U : Type} {P : Fin 3 → Type}
     let host := fun f : Σ j, P j => embProg id (Sigma.mk f.1) (body f.1 f.2)
     ∃ code : Pr (Σ j, P j) Z Q prime U, ∀ (stage : Fin 9) (phase : StageRun) (w B' K : ℕ),
       let V := (prime^w)^16*(B'*prime^(64*(w*64))*K)
-      ∀ (fan : Fin (142081+2) ↪ Fin Z) (price : Fin 3 → ℕ) (initial : Stacks Z prime),
+      ∀ (fan : Fin (142081+2) ↪ Fin Z) (localCost : Fin 3 → ℕ) (time : ℕ → ℕ) (initial : Stacks Z prime),
+      let moves := fun b => (List.ofFn (fun j =>
+        time (phaseChildPositions.choose (stage,phase,selectedPhaseIndex b j)).val)).sum
+      let copies := (List.ofFn (fun j : CopyIndex => time (copyChildPosition (stage,phase,j)).val)).sum
+      let price := fun j : Fin 3 => localCost j + (if j = 1 then copies else moves (j == 2))
       let ready := fun (x : Fin 142081 → Fin V → ZMod 2) (S : Stacks Z prime) =>
         HelperFan fan x S ∧ ∀ i : Fin 142081, let k := fan (i.castAdd 2)
           cleanupWeight (S.L k) (S.R k) ≤ 2*V+4
@@ -159,12 +164,13 @@ theorem runInstalledStagePhases {Z Q : ℕ} {U : Type} {P : Fin 3 → Type}
           CleanupBound S F t (price j) ∧ ready y F ∧ frame S F ∧ InvocationComponentEffect stage phase w B' K j x y) →
       ∀ x u, ready x initial →
         ∃ z F t y, Exec host code (mk u initial) t (mk z F) ∧ z.user = u.user ∧
-          CleanupBound initial F t (price 0+(price 1+price 2)) ∧ ready y F ∧ frame initial F ∧
+          CleanupBound initial F t (localCost 0+(localCost 1+localCost 2)+
+            ((List.range' (stageChildStart stage+runChildStart phase) Geometry.Moves.localPaid.length).map time).sum) ∧ ready y F ∧ frame initial F ∧
           BorrowedStep stage w B' K phase x y := by
   intro host
   let part := fun j => embProg id (Sigma.mk j) (phaseCode j)
   refine ⟨(part 0).seq ((part 1).seq (part 2)),?_⟩
-  intro stage phase w B' K V fan price initial ready frame run
+  intro stage phase w B' K V fan localCost time initial moves copies price ready frame run
   have step (j : Fin 3) x u S (start : ready x S) (saved : frame initial S) :
       ∃ v F t y, Exec host (part j) (mk u S) t (mk v F) ∧ v.user = u.user ∧
       CleanupBound S F t (price j) ∧ ready y F ∧ frame initial F ∧ InvocationComponentEffect stage phase w B' K j x y := by
@@ -180,7 +186,12 @@ theorem runInstalledStagePhases {Z Q : ℕ} {U : Type} {P : Fin 3 → Type}
   obtain ⟨a,A,l,x₁,left,userA,billA,readyA,frameA,effectA⟩ := step 0 x u initial start (fun _ _ => ⟨rfl,rfl⟩)
   obtain ⟨b,D,m,x₂,copy,userB,billB,readyB,frameB,effectB⟩ := step 1 x₁ a A readyA frameA
   obtain ⟨c,F,t,y,right,userC,billC,done,frameC,effectC⟩ := step 2 x₂ b D readyB frameB
-  exact ⟨c,F,_,y,left.seq (copy.seq right),userC.trans (userB.trans userA),
-    billA.seq (billB.seq billC),done,frameC,invocationComponentEffects stage phase x x₁ x₂ y effectA effectB effectC⟩
+  refine ⟨c,F,_,y,left.seq (copy.seq right),userC.trans (userB.trans userA),
+    ?_,done,frameC,invocationComponentEffects stage phase x x₁ x₂ y effectA effectB effectC⟩
+  have children : moves false+(copies+moves true) = _ := compactInvocation_bill stage phase time
+  have cost := billA.seq (billB.seq billC)
+  change CleanupBound _ _ _ ((localCost 0+moves false)+((localCost 1+copies)+(localCost 2+moves true))) at cost
+  rw [← children]
+  convert cost using 1 <;> omega
 
 end IntegerMultBounds.MathlibTM2.M6.BitNode

@@ -87,6 +87,10 @@ theorem sharedCompactCopyWindows {Q : ℕ} {U : Type} (stage : Fin 9) (run : Sta
 noncomputable local instance installedCopySweepNet : M8.Machine.Net := BinaryRadixEqualShared.supplierNet
 local notation "B" => rowSwapBlock.tapes+35
 
+private theorem copySweepCost_split (init headers children windows release compact : ℕ) :
+    init+(headers+(children+windows+1))+release+1+compact+1 =
+      init+(headers+(windows+1))+release+1+compact+1+children := by omega
+
 /-- From empty private tapes, write the record and basis headers, copy the live parent controls,
 run all nine live COPY windows, and return compact owners with all private tapes restored. -/
 theorem installedCopySweep {U K : Type} {T : ℕ} (blocks : ℕ)
@@ -138,9 +142,8 @@ theorem installedCopySweep {U K : Type} {T : ℕ} (blocks : ℕ)
       let M := prime^(p.w+1)
       let _ : NeZero M := ⟨pow_ne_zero _ Shared50ModularControl.prime_prime.ne_zero⟩
       let V := M^16*W
-      let bill := fun j : J =>
-        cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (child j)+
-        2000001100*p.cells+4*(N+intervalSplitTapes+1)+2+
+      let tree := fun j : J => cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (child j)
+      let overhead := fun j : J => 2000001100*p.cells+4*(N+intervalSplitTapes+1)+2+
         rate j*(1+(setup j+swaps j*swapVolumeRate p.w)*p.cells)+basisRate j*V+390+
         39*(75*V*142088+6)+13*(76*(Copy.lifecycles[j.val].targets.length+2)*V*142088+12)+22*V+35
       let helper := place (fan ((Fin.last 142080).castAdd 2))
@@ -152,7 +155,7 @@ theorem installedCopySweep {U K : Type} {T : ℕ} (blocks : ℕ)
         (∀ l, (∀ i, fan i ≠ l) → S.L (place l) = [] ∧ S.R (place l) = []) →
         cleanupWeight (S.L helper) (S.R helper) ≤ 2*V+4 →
         ∃ z F n out, Exec machine codeWithHeaders (mk u S) n (mk z F) ∧ z.user = u.user ∧
-          CleanupBound S F n ((178*9*p.cells+9*(8*(S.R (external 6)).length+6)+2)+(2700*p.cells+((List.ofFn bill).sum+1))+4*G+1+142081*(stockLimit+14*V+19)+1) ∧ HelperFan (fan.trans place) out F ∧
+          CleanupBound S F n ((178*9*p.cells+9*(8*p.root.width.size+6)+2)+(2700*p.cells+((List.ofFn overhead).sum+1))+4*G+1+142081*(stockLimit+14*V+19)+1+(List.ofFn tree).sum) ∧ HelperFan (fan.trans place) out F ∧
           (∀ i : Fin 142081, let k := place (fan (i.castAdd 2))
             cleanupWeight (F.L k) (F.R k) = 2*V+4) ∧
           (∀ i : Fin 142081, let k := place (fan (i.castAdd 2))
@@ -222,7 +225,7 @@ theorem installedCopySweep {U K : Type} {T : ℕ} (blocks : ℕ)
     (compactOwner (fullFan (i.castAdd 2)) copyTmp copySaved).seq tail) (.act .done : Pr F Z Q prime U)
   refine ⟨((loader.seq (embProg arena id program)).seq
     release).seq pack,?_⟩
-  intro p pos rows label headers child active recurse W M inst V bill helper x u S stockLimit live ownerStock controls tmpLeft empty compact
+  intro p pos rows label headers child active recurse W M inst V tree overhead helper x u S stockLimit live ownerStock controls tmpLeft empty compact
   obtain ⟨parentReady,modulus,spectator,unit,atom,ht,hs,cutWord⟩ := controls
   let parent := embStk parentPorts S
   let shared := embStk (fan.trans arena) S
@@ -252,12 +255,13 @@ theorem installedCopySweep {U K : Type} {T : ℕ} (blocks : ℕ)
     apply (privateView j _ (off j k)).2.trans
     apply h.trans
     exact headerEq k
+  let bill := fun j => tree j + overhead j
   have runWindows := windows (p.w+1) ((prime^(p.w+1))^112*p.B) p.stageFactor bill (by
     intro j x u S live frame compact
     obtain ⟨workerView,pre,post,empty,_⟩ := seeds j
     obtain ⟨z,F,n,y,exec,user,paid,out,stock,_,effect⟩ := execute j p pos rows label headers (active j) (recurse j)
       record (fun _ => blank) 0 (fun _ => 0) x u S (localSeed j) empty (workerView ▸ stored) (workerView ▸ free) (workerView ▸ ctrl) pre post live frame compact
-    exact ⟨z,F,n,y,exec,user,paid,out,stock.le,effect⟩)
+    exact ⟨z,F,n,y,exec,user,by simpa only [bill,tree,overhead,Nat.add_assoc] using paid,out,stock.le,effect⟩)
   let extra := fun i : Fin (B+H) => ∃ k, (place (header k)).natAdd B = i
   let basisSeed := fun j : J => (writer j).seed p.w W record
   obtain ⟨basisImage,_,basisAt,_⟩ := sweep basisSeed shared
@@ -325,7 +329,13 @@ theorem installedCopySweep {U K : Type} {T : ℕ} (blocks : ℕ)
     ((offFan _ (externalOff 4)).2.trans ht) ((offFan _ (externalOff 5)).2.trans hs)
   have canonical i := words i (List.mem_finRange i)
   refine ⟨z,G',_,y,(core.seq clear).seq packed,user'.trans (sameLast.trans (zu.trans (user.trans same))),
-    by simpa only [List.length_finRange,tapeCharge,cleanupWeight] using bill',live',?_,canonical,?_,effect⟩
+     ?_,live',?_,canonical,?_,effect⟩
+  · have split : (List.ofFn bill).sum = (List.ofFn tree).sum + (List.ofFn overhead).sum := by
+      simp only [bill,List.sum_ofFn,Finset.sum_add_distrib]
+    have paid : CleanupBound S G' (m+t+tClear+t') ((178*9*p.cells+9*(8*(S.R (external 6)).length+6)+2)+(2700*p.cells+((List.ofFn bill).sum+1))+4*G+1+142081*(stockLimit+14*V+19)+1) := by
+      simpa only [List.length_finRange,tapeCharge,cleanupWeight] using bill'
+    rw [split,cutWord,length_binSyms,copySweepCost_split] at paid
+    exact paid
   · intro i
     obtain ⟨hl,hr⟩ := canonical i
     change cleanupWeight (G'.L (fullFan (i.castAdd 2))) (G'.R (fullFan (i.castAdd 2))) = _

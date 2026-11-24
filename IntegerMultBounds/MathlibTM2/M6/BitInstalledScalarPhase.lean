@@ -392,8 +392,8 @@ theorem installedScalarPhase {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 
       let M := prime^(p.w+1)
       let V := M^16*W
       let stock := 2*V+4
-      let bill := fun j => cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node (child j))+
-        2000001100*p.cells+4*(N+intervalSplitTapes+1)+2+rate j*(1+(setup j+swaps j*swapVolumeRate p.w)*p.cells)+
+      let tree := fun j => cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node (child j))
+      let overhead := fun j => 2000001100*p.cells+4*(N+intervalSplitTapes+1)+2+rate j*(1+(setup j+swaps j*swapVolumeRate p.w)*p.cells)+
         3*stock+basisRate j*V+390
       ∀ (x : Fin 142081 → Fin V → ZMod 2) u S, HelperFan (fan.trans arena) x S →
         (∀ i : Fin 142081, cleanupWeight (S.L (arena (fan (i.castAdd 2)))) (S.R (arena (fan (i.castAdd 2)))) ≤ stock) →
@@ -401,9 +401,9 @@ theorem installedScalarPhase {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 
         (∀ l, (∀ i, fan i ≠ l) → S.L (arena l) = [] ∧ S.R (arena l) = []) →
         ∃ z F t, Exec placed program (mk u S) t (mk z F) ∧ z.user = u.user ∧
           CleanupBound S F t (((178*(selectedPhaseSchedule afterCopy).1.length*p.cells+
-            (selectedPhaseSchedule afterCopy).1.length*(8*(S.R (external 6)).length+6)+2)+
+            (selectedPhaseSchedule afterCopy).1.length*(8*p.root.width.size+6)+2)+
             max 1 (selectedPhaseSchedule afterCopy).1.length*(300*p.cells))+
-            ((List.ofFn (fun j => bill j+142081*(stock+14*V+19)+1)).sum+1)+4*L+1) ∧
+            ((List.ofFn (fun j => overhead j+142081*(stock+14*V+19)+1)).sum+1)+4*L+1+(List.ofFn tree).sum) ∧
           HelperFan (fan.trans arena) (invocationPhaseOutput (w := p.w+1) (W := W) stage phase afterCopy x) F ∧
           (∀ i : Fin 142081, cleanupWeight (F.L (arena (fan (i.castAdd 2)))) (F.R (arena (fan (i.castAdd 2)))) ≤ stock) ∧
           ∀ l, (∀ i, arena (fan i) ≠ l) → F.L l = S.L l ∧ F.R l = S.R l := by
@@ -417,7 +417,7 @@ theorem installedScalarPhase {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 
   obtain ⟨init,load⟩ := initializeWindowBanks placed outer parentPorts writer fan r fields cut count tmp buf target privateTarget apart regsOk
   obtain ⟨release,releaseRun⟩ := releaseWindowBank placed arena fan
   refine ⟨(init.seq (embProg arena id code)).seq release,?_⟩
-  intro p pos rows label headers child active recurse W M V stock bill x u S live bounded controls empty
+  intro p pos rows label headers child active recurse W M V stock tree overhead x u S live bounded controls empty
   obtain ⟨parentReady,modulus,spectator,unit,atom,ht,hs,cutWord⟩ := controls
   let reset := parentMoveReset r fields cut count tmp buf
   have resetMap : (parentMoveReset ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers) directory
@@ -477,7 +477,20 @@ theorem installedScalarPhase {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 
     exact ⟨hl.trans ll,hr.trans rr⟩
   obtain ⟨last,final,n,finish,sameLast,total,kept,off⟩ := releaseRun z S G _ _
     (paid.seq (CleanupBound.place arena held cost)) empty outside
-  refine ⟨last,final,_,(exec.seq executed).seq finish,sameLast.trans (zu.trans (sameUser.trans user)),total,?_,?_,off⟩
+  refine ⟨last,final,_,(exec.seq executed).seq finish,sameLast.trans (zu.trans (sameUser.trans user)),?_,?_,?_,off⟩
+  · let rawBill := fun j => tree j+
+        2000001100*p.cells+4*(N+intervalSplitTapes+1)+2+rate j*(1+(setup j+swaps j*swapVolumeRate p.w)*p.cells)+
+        3*stock+basisRate j*V+390
+    have paid : CleanupBound S final (m+t+n) (((178*(selectedPhaseSchedule afterCopy).1.length*p.cells+
+            (selectedPhaseSchedule afterCopy).1.length*(8*(S.R (external 6)).length+6)+2)+
+            max 1 (selectedPhaseSchedule afterCopy).1.length*(300*p.cells))+
+            ((List.ofFn (fun j => rawBill j+142081*(stock+14*V+19)+1)).sum+1)+4*L+1) := total
+    have split : (List.ofFn (fun j => rawBill j+142081*(stock+14*V+19)+1)).sum =
+        (List.ofFn tree).sum+(List.ofFn (fun j => overhead j+142081*(stock+14*V+19)+1)).sum := by
+      simp only [rawBill,tree,overhead,List.sum_ofFn,Finset.sum_add_distrib,Nat.add_assoc]
+    rw [cutWord,length_binSyms,split] at paid
+    convert paid using 1
+    ac_rfl
   · intro h z
     obtain ⟨l,r⟩ := kept h
     simpa only [embStk,Function.comp_apply,Function.Embedding.trans_apply,l,r] using out h z
