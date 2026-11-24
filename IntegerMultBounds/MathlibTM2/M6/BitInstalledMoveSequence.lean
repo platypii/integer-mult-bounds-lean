@@ -8,6 +8,13 @@ open IntegerMultBounds.Machine IntegerMultBounds.Networks Stack Host Cover.Fallb
 open RecursiveInterchangeLayout
 open Shared50ModularControl (prime)
 
+/-- The recursive hypothesis at one scheduled child, priced in its parent's directory. -/
+def ScheduledChildCall [M8.Machine.Net] (run : CutoffNodeInput → ℕ → Prop) (D R : ℝ)
+    (p : CutoffNodeInput) (i : Fin nodeChildren5.length) : Prop :=
+  ∀ c : CutoffNodeInput, c.node = scheduledChild prime p.node i → c.root = p.root → c.depth = p.depth →
+    c.path = p.path++[i] → c.cutoff = p.cutoff → c.cutoff < c.node.width →
+    run c (cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node i))
+
 def childInFirstBand (p : CutoffNodeInput) (i : Fin nodeChildren5.length) : Prop :=
   49*(nodeChildren5[i.val]*(p.w+1)) ≤ 4096*p.cutoff
 
@@ -109,12 +116,10 @@ theorem installedMoveSequence {U K : Type} {T : ℕ} (blocks : ℕ)
       p.root.beforeH = blocks*prime^(64*p.root.width) →
       (∀ k j, bank k ≠ moveSeedHeaders r fields cut j) →
       ∀ eligible : Fin nodeChildren5.length → Prop,
-      (∀ i (c : CutoffNodeInput), eligible i → c.node = scheduledChild prime p.node i → c.root = p.root →
-        c.depth = p.depth → c.path = p.path++[i] → c.cutoff = p.cutoff → c.cutoff < c.node.width →
-        4096*p.cutoff < 49*(nodeChildren5[i.val]*(p.w+1)) →
-        HeaderRowRun host (.call none) (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
-          dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))
-          c (cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node i))) →
+      (∀ i, eligible i → 4096*p.cutoff < 49*(nodeChildren5[i.val]*(p.w+1)) →
+        ScheduledChildCall (HeaderRowRun host (.call none) (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
+          dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N))))
+          D R p i) →
       ∀ (steps : List (BandMoveAt p eligible)) stock, 1192*p.cells+4 ≤ stock →
       ∀ x : Fin p.cells → ZMod 2, ∀ u (S : Stacks ((T+N)+10) prime),
       let B := embStk place S
@@ -154,7 +159,7 @@ theorem installedMoveSequence {U K : Type} {T : ℕ} (blocks : ℕ)
     intro x u S B controls data weight empty free archive
     obtain ⟨v,F,n,exec,user,bill,out,size,ready,clean,suffix,last⟩ := run op.index p op.child op.node pos rows label op.root op.depth op.path op.cutoff op.active (fun above => by
       simpa only [op.cutoff,op.depth,op.path,List.length_append,List.length_singleton,op.node] using
-        children op.index op.child op.band op.node op.root op.depth op.path op.cutoff op.active above) x u S controls archive data (fun j => (empty j).1) (fun j => (empty j).2) off free
+        children op.index op.band above op.child op.node op.root op.depth op.path op.cutoff op.active) x u S controls archive data (fun j => (empty j).1) (fun j => (empty j).2) off free
     have next : RecordPayload (place payload) (fun _ => blank) 0 (op.apply x) F := by
       exact op.castOutput x _ _ out
     obtain ⟨z,G,m,tail,same,cost,result⟩ := ih (op.apply x) v F ready next (size.trans fits) clean suffix last

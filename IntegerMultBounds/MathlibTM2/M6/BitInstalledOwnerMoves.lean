@@ -100,12 +100,10 @@ theorem installedOwnerMoves {U K : Type} {T : ℕ} (blocks : ℕ)
       p.root.beforeH = blocks*prime^(64*p.root.width) →
       (∀ k j, bank k ≠ moveSeedHeaders r fields cut j) →
       ∀ eligible : Fin nodeChildren5.length → Prop,
-      (∀ i (c : CutoffNodeInput), eligible i → c.node = scheduledChild prime p.node i → c.root = p.root →
-        c.depth = p.depth → c.path = p.path++[i] → c.cutoff = p.cutoff → c.cutoff < c.node.width →
-        4096*p.cutoff < 49*(nodeChildren5[i.val]*(p.w+1)) →
-        HeaderRowRun host (.call none) (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
-          dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))
-          c (cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node i))) →
+      (∀ i, eligible i → 4096*p.cutoff < 49*(nodeChildren5[i.val]*(p.w+1)) →
+        ScheduledChildCall (HeaderRowRun host (.call none) (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
+          dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N))))
+          D R p i) →
       ∀ (stage : Fin 9) (phase : StageRun) (steps : List (PhaseBandMove p stage phase eligible)) stock,
       1192*p.cells+4 ≤ stock →
       let H := (T+N)+10
@@ -181,7 +179,7 @@ theorem installedOwnerMoves {U K : Type} {T : ℕ} (blocks : ℕ)
   obtain ⟨z,F,n,exec,user,cost,out,weight,ctrl,bankFree,suffix,archive⟩ := run o.index p o.child o.node pos rows label
     o.root o.depth o.path o.cutoff o.active (fun above => by
       simpa only [o.cutoff,o.depth,o.path,List.length_append,List.length_singleton,o.node] using
-        children o.index o.child o.band o.node o.root o.depth o.path o.cutoff o.active above) x u S h.1 h.2.2.2 data (fun j => (h.2.1 j).1)
+        children o.index o.band above o.child o.node o.root o.depth o.path o.cutoff o.active) x u S h.1 h.2.2.2 data (fun j => (h.2.1 j).1)
     (fun j => (h.2.1 j).2) off h.2.2.1
   refine ⟨z,F,n,exec,user,?_,o.castOutput _ _ _ out,weight.trans fits,ctrl,bankFree,suffix,archive⟩
   intro js nd

@@ -42,7 +42,7 @@ theorem installedCopyFanout {U K : Type} {T : ℕ} (blocks : ℕ)
     [payload,tmp,count 0].Nodup → [payload,tmp,bank (Fin.succ 0)].Nodup →
     (let q := 7+(CyclicRowCycle.states 142080+5)+4; q+q ≤ Q) →
     rowSwapBlock.states ≤ Q →
-    ∀ (wide : Prog) (workers : K → Prog), ∃ (host : Label → Prog),
+    ∀ (wide : Prog) (workers : K → Prog), ∃ (childDst : Fin (142081+2) ↪ Fin (T+N)) (host : Label → Prog),
     (∀ k, host (some (.inr k)) = workers k) ∧
     let H := (T+N)+10
     let worker := fun j => embProg place id (host j)
@@ -67,7 +67,10 @@ theorem installedCopyFanout {U K : Type} {T : ℕ} (blocks : ℕ)
       (∀ k j, bank k ≠ moveSeedHeaders r fields cut j) →
       let i := copyChildPosition (stage,phase,j)
       p.cutoff < (scheduledChild prime p.node i).width →
-      49*(7*(p.w+1)) ≤ 4096*p.cutoff →
+      (4096*p.cutoff < 49*(7*(p.w+1)) →
+        ScheduledChildCall (HeaderRowRun host (.call none) (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
+          childDst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N))))
+          D R p i) →
       let valid := fun S : Stacks H prime =>
         MoveControls p r fields cut count tmp buf (embStk place S) ∧
         (∀ j, S.L (place (bank j)) = [] ∧ S.R (place (bank j)) = []) ∧
@@ -115,8 +118,8 @@ theorem installedCopyFanout {U K : Type} {T : ℕ} (blocks : ℕ)
   obtain ⟨N,P,D,R,install⟩ := build room
   refine ⟨N,P,D,R,?_⟩
   intro caller regs fields count bank payload tmp buf r cut place Label Prog fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity wide workers
-  obtain ⟨host,labels,make⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity wide workers
-  refine ⟨host,labels,?_⟩
+  obtain ⟨childDst,host,labels,make⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity wide workers
+  refine ⟨childDst,host,labels,?_⟩
   intro H worker ports owner share table stage phase j life
   let src := (scheduledRecordPorts ports) 24
   obtain ⟨A,B',L,embed,fan,a,b,shared,privateBank,privateA,privateB,seeds,wrap⟩ := make stage phase j
@@ -130,7 +133,7 @@ theorem installedCopyFanout {U K : Type} {T : ℕ} (blocks : ℕ)
     (convert.seq (embProg fan Empty.elim (foreign (liftQ (finish ix) right))))
   let hsrc := fan (helper.castAdd 2)
   refine ⟨(embProg ext id window).seq (compactOwner (ext hsrc) ((0 : Fin 2).natAdd L) ((1 : Fin 2).natAdd L)),setup,swaps,rate,basisRate,?_⟩
-  intro p pos rows label headers i active band valid W M inst ready clean price V work record dest head initial x u initialStacks prepared seeded seed preparedEmpty stored free privateReady pre post live samePrivate compact loadCost localCost
+  intro p pos rows label headers i active recurse valid W M inst ready clean price V work record dest head initial x u initialStacks prepared seeded seed preparedEmpty stored free privateReady pre post live samePrivate compact loadCost localCost
   let S := embStk ext initialStacks
   have privatePort k (outside : ∀ j, fan j ≠ k) : S.L k = seeded.L k ∧ S.R k = seeded.R k :=
     samePrivate _ (fun j => ext.injective.ne (outside j))
@@ -165,7 +168,7 @@ theorem installedCopyFanout {U K : Type} {T : ℕ} (blocks : ℕ)
         obtain ⟨l,r⟩ := fromSeed _ (privateB k ne)
         rw [l,r]
         exact post k ne h
-      obtain ⟨y,G,m,word,runW,same,cost,represented,read⟩ := run p pos rows label headers active band
+      obtain ⟨y,G,m,word,runW,same,cost,represented,read⟩ := run p pos rows label headers active recurse
         record dest head initial _ v E seed bankOK stored free privateReady loaded before after
       refine ⟨y,G,m,word,runW,?_,same,by simpa only [HelperFan,Function.update_idem] using represented,
         by simpa only [Function.update_self] using read,fun _ h => h.elim⟩

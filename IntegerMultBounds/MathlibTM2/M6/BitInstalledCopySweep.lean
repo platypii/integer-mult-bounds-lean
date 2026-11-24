@@ -89,7 +89,7 @@ noncomputable local instance : M8.Machine.Net := BinaryRadixEqualShared.supplier
 local notation "B" => rowSwapBlock.tapes+35
 
 /-- From empty private tapes, write the record and basis headers, copy the live parent controls,
-run all nine in-band COPY windows, and return compact owners with all private tapes restored. -/
+run all nine live COPY windows, and return compact owners with all private tapes restored. -/
 theorem installedCopySweep {U K : Type} {T : ℕ} (blocks : ℕ)
     (registers : Fin 39 ↪ Fin T) (directory : Fin 6 → Fin T) (counters : Fin 9 ↪ Fin T)
     (split : Fin (intervalSplitTapes+1) ↪ Fin T) (source temp buffer : Fin T)
@@ -117,7 +117,7 @@ theorem installedCopySweep {U K : Type} {T : ℕ} (blocks : ℕ)
     [payload,tmp,count 0].Nodup → [payload,tmp,bank (Fin.succ 0)].Nodup →
     (let q := 7+(CyclicRowCycle.states 142080+5)+4; q+q ≤ Q) →
     rowSwapBlock.states ≤ Q →
-    ∀ (wide : Prog) (workers : K → Prog), ∃ (host : Label → Prog),
+    ∀ (wide : Prog) (workers : K → Prog), ∃ (childDst : Fin (142081+2) ↪ Fin (T+N)) (host : Label → Prog),
     (∀ k, host (some (.inr k)) = workers k) ∧
     ∀ (stage : Fin 9) (phase : StageRun),
     let J := Fin Copy.lifecycles.length
@@ -139,7 +139,11 @@ theorem installedCopySweep {U K : Type} {T : ℕ} (blocks : ℕ)
       p.root.beforeH = blocks*prime^(64*p.root.width) →
       (∀ k j, bank k ≠ moveSeedHeaders r fields cut j) →
       let child := fun j : J => scheduledChild prime p.node (copyChildPosition (stage,phase,j))
-      (∀ j, p.cutoff < (child j).width) → 49*(7*(p.w+1)) ≤ 4096*p.cutoff →
+      (∀ j, p.cutoff < (child j).width) →
+      (∀ j : J, 4096*p.cutoff < 49*(7*(p.w+1)) →
+        ScheduledChildCall (HeaderRowRun host (.call none) (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
+          childDst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N))))
+          D R p (copyChildPosition (stage,phase,j))) →
       let W := p.stageWidth
       let M := prime^(p.w+1)
       let _ : NeZero M := ⟨pow_ne_zero _ Shared50ModularControl.prime_prime.ne_zero⟩
@@ -173,8 +177,8 @@ theorem installedCopySweep {U K : Type} {T : ℕ} (blocks : ℕ)
   obtain ⟨N,P,D,R,install⟩ := build enough
   refine ⟨N,P,D,R,?_⟩
   intro caller regs fields count bank payload tmp buf r cut Label Prog fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity wide workers
-  obtain ⟨host,labels,make⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity wide workers
-  refine ⟨host,labels,?_⟩
+  obtain ⟨childDst,host,labels,make⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity wide workers
+  refine ⟨childDst,host,labels,?_⟩
   intro stage phase J
   let place := Fin.castAddEmb 10 (n := T+N)
   let H := (T+N)+10
@@ -243,7 +247,7 @@ theorem installedCopySweep {U K : Type} {T : ℕ} (blocks : ℕ)
     (compactOwner (fullFan (i.castAdd 2)) copyTmp copySaved).seq tail) (.act .done : Pr F Z Q prime U)
   refine ⟨(((embProg outer Empty.elim writeBasis).seq (loader.seq (embProg arena id program))).seq
     (clearWorkTapes privateSlots)).seq pack,?_⟩
-  intro p pos rows label headers child active band W M inst V bill helper x u S stockLimit live ownerStock parentReady
+  intro p pos rows label headers child active recurse W M inst V bill helper x u S stockLimit live ownerStock parentReady
     modulus spectator unit atom tmpLeft ht hs cutWord empty compact
   let parent := embStk parentPorts S
   let shared := embStk (fan.trans arena) S
@@ -335,7 +339,7 @@ theorem installedCopySweep {U K : Type} {T : ℕ} (blocks : ℕ)
   have runWindows := windows (p.w+1) ((prime^(p.w+1))^112*p.B) p.stageFactor bill (by
     intro j x u S live frame compact
     obtain ⟨workerView,pre,post,empty,_⟩ := seeds j
-    obtain ⟨z,F,n,y,exec,user,paid,out,stock,_,effect⟩ := execute j p pos rows label headers (active j) band
+    obtain ⟨z,F,n,y,exec,user,paid,out,stock,_,effect⟩ := execute j p pos rows label headers (active j) (recurse j)
       record (fun _ => blank) 0 (fun _ => 0) x u S (localSeed j) empty (workerView ▸ stored) (workerView ▸ free) (workerView ▸ ctrl) pre post live frame compact
     exact ⟨z,F,n,y,exec,user,paid,out,stock.le,effect⟩)
   let extra := fun i : Fin (B+H) => ∃ k, (place (header k)).natAdd B = i

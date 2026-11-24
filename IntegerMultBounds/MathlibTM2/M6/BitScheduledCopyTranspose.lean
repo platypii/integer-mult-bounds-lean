@@ -12,7 +12,7 @@ open Shared50ModularControl (prime)
 Packing the interval's H and D coordinates gives the exact permutation
 under which the installed child computes the required transpose. -/
 theorem copyPackedTranspose (p : CutoffNodeInput) (stage : Fin 9) (phase : StageRun)
-    (j : CopyIndex) (op : BandMoveAt p) (position : op.index = copyChildPosition (stage,phase,j)) :
+    (j : CopyIndex) {eligible : Fin nodeChildren5.length → Prop} (op : BandMoveAt p eligible) (position : op.index = copyChildPosition (stage,phase,j)) :
     let interval := phaseIntervalChild 0 7 (p.w+1) p.stageWidth
     let size := phaseIntervalChild_volume (by decide : 0 ≤ 7) (by decide : 7 ≤ 8) (p.w+1) p.stageWidth
     let pack := (packedChildPosition interval size).trans (finCongr p.stageCells)

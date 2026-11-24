@@ -42,7 +42,7 @@ theorem installedCopyInterval {U K : Type} {T : ℕ} (blocks : ℕ)
     [payload,tmp,count 0].Nodup → [payload,tmp,bank (Fin.succ 0)].Nodup →
     (let q := 7+(CyclicRowCycle.states 142080+5)+4; q+q ≤ Q) →
     rowSwapBlock.states ≤ Q →
-    ∀ (wide : Prog) (workers : K → Prog), ∃ (host : Label → Prog),
+    ∀ (wide : Prog) (workers : K → Prog), ∃ (dst : Fin (142081+2) ↪ Fin (T+N)) (host : Label → Prog),
     (∀ k, host (some (.inr k)) = workers k) ∧
     let H := (T+N)+10
     let worker := fun j => embProg place id (host j)
@@ -67,7 +67,10 @@ theorem installedCopyInterval {U K : Type} {T : ℕ} (blocks : ℕ)
       (∀ k j, bank k ≠ moveSeedHeaders r fields cut j) →
       let i := copyChildPosition (stage,phase,j)
       p.cutoff < (scheduledChild prime p.node i).width →
-      49*(7*(p.w+1)) ≤ 4096*p.cutoff →
+      (4096*p.cutoff < 49*(7*(p.w+1)) →
+        ScheduledChildCall (HeaderRowRun host (.call none) (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
+          dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N))))
+          D R p i) →
       let valid := fun S : Stacks H prime =>
         MoveControls p r fields cut count tmp buf (embStk place S) ∧
         (∀ j, S.L (place (bank j)) = [] ∧ S.R (place (bank j)) = []) ∧
@@ -109,8 +112,8 @@ theorem installedCopyInterval {U K : Type} {T : ℕ} (blocks : ℕ)
   obtain ⟨N,P,D,R,install⟩ := build room
   refine ⟨N,P,D,R,?_⟩
   intro caller regs fields count bank payload tmp buf r cut place Label Prog fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity wide workers
-  obtain ⟨_,host,code,labels,run⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity wide workers
-  refine ⟨host,labels,?_⟩
+  obtain ⟨dst,host,code,labels,run⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity wide workers
+  refine ⟨dst,host,labels,?_⟩
   intro H worker ports owner share table stage phase j life src
   let i := copyChildPosition (stage,phase,j)
   obtain ⟨program,setup,swaps,rate,compile⟩ := copyPayloadBank worker (code i) (place payload) swapCapacity
@@ -120,12 +123,11 @@ theorem installedCopyInterval {U K : Type} {T : ℕ} (blocks : ℕ)
   obtain ⟨qa,qb⟩ := max_le_iff.mp fits
   obtain ⟨code,basisRate,convert⟩ := wrap table program qa qb
   refine ⟨code,setup,swaps,rate,basisRate,?_⟩
-  intro p pos rows label off index active band valid W M inst ready clean price V work record dest q initial x u S seed seedFrame stored free privateReady live pre post
+  intro p pos rows label off index active recurse valid W M inst ready clean price V work record dest q initial x u S seed seedFrame stored free privateReady live pre post
   let lane := phaseIntervalChild 0 7 (p.w+1) W
   let size := phaseIntervalChild_volume (by decide : 0 ≤ 7) (by decide : 7 ≤ 8) (p.w+1) W
   have rank : nodeChildren5[index.val] = 7 := copyChildPosition_rank stage phase.1 phase.2 j
-  obtain ⟨op,atIndex⟩ := BandMoveAt.atIndex (eligible := childInFirstBand p) p blocks pos rows label index active
-    (by rw [childInFirstBand,rank]; exact band)
+  obtain ⟨op,atIndex⟩ := BandMoveAt.atIndex (eligible := fun _ => True) p blocks pos rows label index active trivial
   let reset := parentMoveReset r fields cut count tmp buf
   have resetMap : (parentMoveReset ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers) directory
       (registers 38) counters temp buffer).map caller = reset := by
@@ -160,7 +162,10 @@ theorem installedCopyInterval {U K : Type} {T : ℕ} (blocks : ℕ)
   have runInterval := execute (by
     intro x u S data h
     obtain ⟨z,F,n,exec,user,cost,out,_,ctrl,bankFree,suffix,archive⟩ := run op.index p op.child op.node pos rows label
-      op.root op.depth op.path op.cutoff op.active (fun above => ((Nat.not_lt_of_ge op.band) above).elim) x u S h.1 h.2.2.2 data (fun k => (h.2.1 k).1)
+      op.root op.depth op.path op.cutoff op.active (fun above => by
+        rw [atIndex,rank] at above
+        have child := recurse above op.child (atIndex ▸ op.node) op.root op.depth (atIndex ▸ op.path) op.cutoff op.active
+        simpa only [op.depth,op.path,op.cutoff,op.node,atIndex,List.length_append,List.length_singleton] using child) x u S h.1 h.2.2.2 data (fun k => (h.2.1 k).1)
       (fun k => (h.2.1 k).2) off h.2.2.1
     rw [atIndex] at exec cost
     refine ⟨z,F,n,exec,user,?_,op.castOutput _ _ _ out,ctrl,bankFree,suffix,archive⟩

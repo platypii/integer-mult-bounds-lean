@@ -15,7 +15,7 @@ returned record is transposed in interval order and the swap workspace is free. 
 theorem scheduledCopyPack [M8.Machine.Net] {P U : Type} {T Q : ℕ}
     (body : P → Pr P T Q prime U) (worker : Pr P T Q prime U)
     (ports : Fin (rowSwapBlock.tapes+35) ↪ Fin T) (capacity : rowSwapBlock.states ≤ Q) :
-    ∃ (code : Pr P T Q prime U) (setup swaps rate : ℕ), ∀ (p : CutoffNodeInput) stage phase j (op : BandMoveAt p),
+    ∃ (code : Pr P T Q prime U) (setup swaps rate : ℕ), ∀ (p : CutoffNodeInput) stage phase j {eligible : Fin nodeChildren5.length → Prop} (op : BandMoveAt p eligible),
       op.index = copyChildPosition (stage,phase,j) →
       let W := p.stageWidth
       let M := prime^(p.w+1)
@@ -47,7 +47,7 @@ theorem scheduledCopyPack [M8.Machine.Net] {P U : Type} {T Q : ℕ}
   let before := 1+6*Fast.Main.mnProgPush enter
   let after := 1+6*Fast.Main.mnProgPush leave
   refine ⟨(lift enter).seq (worker.seq (lift leave)),setup,swaps,4*before+after,?_⟩
-  intro p stage phase j op index W M lane size ready clean record dest q price privateReady keep call input u S stored free fresh
+  intro p stage phase j eligible op index W M lane size ready clean record dest q price privateReady keep call input u S stored free fresh
   have pos : 0 < W := by
     have cells : 0 < p.cells := Nat.mul_pos (pow_pos (pow_pos Shared50ModularControl.prime_prime.pos _) _)
       (Nat.mul_pos p.idlePositive (by decide))

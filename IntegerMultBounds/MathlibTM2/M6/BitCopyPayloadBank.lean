@@ -20,7 +20,7 @@ theorem copyPayloadBank [M8.Machine.Net] {P U : Type} {T Q : ℕ}
     let source := (scheduledRecordPorts (Function.Embedding.refl (Fin N))) 24
     let place := Record.payloadBank source slot
     let host := fun j => embProg place id (body j)
-    ∃ (code : Pr P (N+T) Q prime U) (setup swaps rate : ℕ), ∀ (p : CutoffNodeInput) stage phase j (op : BandMoveAt p),
+    ∃ (code : Pr P (N+T) Q prime U) (setup swaps rate : ℕ), ∀ (p : CutoffNodeInput) stage phase j {eligible : Fin nodeChildren5.length → Prop} (op : BandMoveAt p eligible),
       op.index = copyChildPosition (stage,phase,j) →
       let W := p.stageWidth
       let M := prime^(p.w+1)
@@ -52,7 +52,7 @@ theorem copyPayloadBank [M8.Machine.Net] {P U : Type} {T Q : ℕ}
   have priv k (h : k ≠ slot) : place k = k.natAdd N := Record.payloadBank_private _ _ _ h
   obtain ⟨code,setup,swaps,rate,pack⟩ := scheduledCopyPack host (embProg place id worker) ports capacity
   refine ⟨code,setup,swaps,rate,?_⟩
-  intro p stage phase j op position W M lane size ready clean record dest q price valid transfer child
+  intro p stage phase j eligible op position W M lane size ready clean record dest q price valid transfer child
   intro input start initial words clear available
   refine pack p stage phase j op position record dest q price (fun S => valid (embStk place S)) ?_ ?_ input start initial words clear available
   · intro S F frame
