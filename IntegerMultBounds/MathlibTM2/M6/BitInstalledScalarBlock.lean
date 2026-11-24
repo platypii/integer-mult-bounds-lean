@@ -8,18 +8,15 @@ open IntegerMultBounds.Machine IntegerMultBounds.Networks Stack Host Cover.Fallb
 open RecursiveInterchangeLayout Certificates.PR589 M8.Machine.Segments
 open Shared50ModularControl (prime)
 
-noncomputable local instance : M8.Machine.Net := BinaryRadixEqualShared.supplierNet
+noncomputable local instance installedScalarBlockNet : M8.Machine.Net := BinaryRadixEqualShared.supplierNet
 
 local notation "B" => rowSwapBlock.tapes+35
 
-/-- Execute the scalar prefix, installed basis conversion and scalar suffix at one phase position. -/
-theorem installedScalarMoveBlock {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9) (phase : StageRun) (afterCopy : Bool)
+def ScalarMoveBlocksOn {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9) (phase : StageRun) (afterCopy : Bool)
     (registers : Fin 39 ↪ Fin T) (directory : Fin 6 → Fin T) (counters : Fin 9 ↪ Fin T)
     (split : Fin (intervalSplitTapes+1) ↪ Fin T) (source temp buffer : Fin T)
-    (unique : (parentMoveReset ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers) directory (registers 38) counters temp buffer).Nodup)
-    (sourceOff : source ∉ parentMoveReset ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers) directory (registers 38) counters temp buffer) :
-    ∃ states : ℕ, ∀ {Q : ℕ}, states ≤ Q →
-    ∃ (N : ℕ) (P : Type) (D R : ℝ),
+    {N Q : ℕ} {P : Type} (D R : ℝ) (dst : Fin (142081+2) ↪ Fin (T+N))
+    (host : Option (P ⊕ K) → Pr (Option (P ⊕ K)) (T+N) Q prime U) : Prop :=
     let caller := Fin.castAddEmb N (n := T)
     let regs := registers.trans caller
     let fields := caller ∘ directory
@@ -32,20 +29,6 @@ theorem installedScalarMoveBlock {U K : Type} {T : ℕ} (blocks : ℕ) (stage : 
     let cut := regs 38
     let place := Fin.castAddEmb 10 (n := T+N)
     let Label := Option (P ⊕ K)
-    let Prog := Pr Label (T+N) Q prime U
-    (∀ j k, fields j ≠ r k) → (∀ k, count 2 ≠ regs k) → (∀ j, fields j ≠ count 2) →
-    (∀ j k, bank j ≠ regs k) → (∀ j, bank j ≠ count 2) →
-    (∀ j, bank j ≠ tmp) → (∀ j, bank j ≠ buf) → tmp ≠ buf →
-    (∀ k, tmp ≠ regs k ∧ buf ≠ regs k) → tmp ≠ count 2 → buf ≠ count 2 →
-    (∀ j, payload ≠ bank j) → payload ≠ count 2 → (∀ k, payload ≠ regs k) →
-    [payload,tmp,count 0].Nodup → [payload,tmp,bank (Fin.succ 0)].Nodup →
-    (let q := 7+(CyclicRowCycle.states 142080+5)+4; q+q ≤ Q) →
-    rowSwapBlock.states ≤ Q →
-    ∀ (wide : Prog) (workers : K → Prog), ∃ (dst : Fin (142081+2) ↪ Fin (T+N)) (host : Label → Prog),
-    (∀ k, host (some (.inr k)) = workers k) ∧
-    HeaderRowClosure host none wide (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
-      dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))
-      blocks D R ∧
     let H := (T+N)+10
     let worker := fun j => embProg place id (host j)
     let ports := Fin.castAddEmb H (n := B)
@@ -99,21 +82,25 @@ theorem installedScalarMoveBlock {U K : Type} {T : ℕ} (blocks : ℕ) (stage : 
         ∃ z F n, Exec (fun j => embProg embed id (table j)) code (mk u S) n (mk z F) ∧
           z.user = u.user ∧ CleanupBound S F n (price+rate*(1+(setup+swaps*swapVolumeRate p.w)*p.cells)+
             3*cleanupWeight (S.L (embed src)) (S.R (embed src))+basisRate*V+390) ∧
-          HelperFan fan (selectedMoveOutput (w := p.w+1) (W := W) stage phase afterCopy j x) F) := by
+          HelperFan fan (selectedMoveOutput (w := p.w+1) (W := W) stage phase afterCopy j x) F)
+
+theorem BasisIntervalsOn.scalarMoveBlocks {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9) (phase : StageRun) (afterCopy : Bool)
+    (registers : Fin 39 ↪ Fin T) (directory : Fin 6 → Fin T) (counters : Fin 9 ↪ Fin T)
+    (split : Fin (intervalSplitTapes+1) ↪ Fin T) (source temp buffer : Fin T) :
+    ∃ states : ℕ, ∀ {N Q : ℕ} {P : Type} {D R : ℝ} {dst : Fin (142081+2) ↪ Fin (T+N)}
+      {host : Option (P ⊕ K) → Pr (Option (P ⊕ K)) (T+N) Q prime U},
+      states ≤ Q → BasisIntervalsOn blocks registers directory counters split source temp buffer D R dst host →
+      ScalarMoveBlocksOn blocks stage phase afterCopy registers directory counters split source temp buffer D R dst host := by
   classical
-  obtain ⟨core,build⟩ := installedBasisInterval (U := U) (K := K) blocks registers directory counters split source temp buffer unique sourceOff
   choose need wrap using fun j => scalarAroundBasisInterval stage phase afterCopy j
-  refine ⟨max core (Finset.univ.sup need),?_⟩
-  intro Q room
-  obtain ⟨N,P,D,R,install⟩ := build ((le_max_left ..).trans room)
-  refine ⟨N,P,D,R,?_⟩
-  intro caller regs fields count bank payload tmp buf r cut place Label Prog fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity wide workers
-  obtain ⟨dst,host,labels,closure,make⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity wide workers
-  refine ⟨dst,host,labels,closure,?_⟩
+  refine ⟨Finset.univ.sup need,?_⟩
+  intro N Q P D R dst host allFit make
+  unfold ScalarMoveBlocksOn
+  intro caller regs fields count bank payload tmp buf r cut place Label
   intro H worker ports owner share table j spec src
   obtain ⟨A,B',L,embed,fan,a,b,shared,privateBank,privateA,privateB,seeds,mid,setup,swaps,rate,basisRate,run⟩ :=
     make stage phase (.inr (selectedPhaseIndex afterCopy j))
-  have capacity := (Finset.le_sup (f := need) (Finset.mem_univ j)).trans ((le_max_right ..).trans room)
+  have capacity := (Finset.le_sup (f := need) (Finset.mem_univ j)).trans allFit
   obtain ⟨code,scalarRate,execute⟩ := wrap j capacity fan (fun k => embProg embed id (table k)) mid
   refine ⟨A,B',L,embed,fan,a,b,shared,privateBank,privateA,privateB,seeds,code,setup,swaps,rate,basisRate+scalarRate,?_⟩
   intro p pos rows label off i active recur valid W M inst ready clean price V work record dest q initial x u S seed saved words vacant privateReady live pre post
@@ -150,5 +137,7 @@ theorem installedScalarMoveBlock {U K : Type} {T : ℕ} (blocks : ℕ) (stage : 
   rw [← atOwner,Nat.add_mul basisRate scalarRate V]
   dsimp only [bill]
   omega
+
+-- Separate dispatcher installation is available at ee44c559.
 
 end IntegerMultBounds.MathlibTM2.M6.BitNode

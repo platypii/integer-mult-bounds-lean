@@ -49,15 +49,12 @@ noncomputable def basisOccurrence : CopyIndex ⊕ MoveIndex → BasisOccurrence
     exact (show Geometry.moveRank edge.1 edge.2 = max a b-min a b by
       simpa only [phaseIntervalChild,Nat.mul_one] using (phaseIntervalChild_width checked 1 1).symm)
 
-/-- Compile all COPY and MOVE basis conversions on one dispatcher. Each occurrence selects
-its owner and its recursive child from the same stage directory. -/
-theorem installedBasisInterval {U K : Type} {T : ℕ} (blocks : ℕ)
+/-- Basis conversions available on a fixed recursive dispatcher at prices D and R. -/
+def BasisIntervalsOn {U K : Type} {T : ℕ} (blocks : ℕ)
     (registers : Fin 39 ↪ Fin T) (directory : Fin 6 → Fin T) (counters : Fin 9 ↪ Fin T)
     (split : Fin (intervalSplitTapes+1) ↪ Fin T) (source temp buffer : Fin T)
-    (unique : (parentMoveReset ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers) directory (registers 38) counters temp buffer).Nodup)
-    (sourceOff : source ∉ parentMoveReset ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers) directory (registers 38) counters temp buffer) :
-    ∃ states : ℕ, ∀ {Q : ℕ}, states ≤ Q →
-    ∃ (N : ℕ) (P : Type) (D R : ℝ),
+    {N Q : ℕ} {P : Type} (D R : ℝ) (dst : Fin (142081+2) ↪ Fin (T+N))
+    (host : Option (P ⊕ K) → Pr (Option (P ⊕ K)) (T+N) Q prime U) : Prop :=
     let caller := Fin.castAddEmb N (n := T)
     let regs := registers.trans caller
     let fields := caller ∘ directory
@@ -70,20 +67,6 @@ theorem installedBasisInterval {U K : Type} {T : ℕ} (blocks : ℕ)
     let cut := regs 38
     let place := Fin.castAddEmb 10 (n := T+N)
     let Label := Option (P ⊕ K)
-    let Prog := Pr Label (T+N) Q prime U
-    (∀ j k, fields j ≠ r k) → (∀ k, count 2 ≠ regs k) → (∀ j, fields j ≠ count 2) →
-    (∀ j k, bank j ≠ regs k) → (∀ j, bank j ≠ count 2) →
-    (∀ j, bank j ≠ tmp) → (∀ j, bank j ≠ buf) → tmp ≠ buf →
-    (∀ k, tmp ≠ regs k ∧ buf ≠ regs k) → tmp ≠ count 2 → buf ≠ count 2 →
-    (∀ j, payload ≠ bank j) → payload ≠ count 2 → (∀ k, payload ≠ regs k) →
-    [payload,tmp,count 0].Nodup → [payload,tmp,bank (Fin.succ 0)].Nodup →
-    (let q := 7+(CyclicRowCycle.states 142080+5)+4; q+q ≤ Q) →
-    rowSwapBlock.states ≤ Q →
-    ∀ (wide : Prog) (workers : K → Prog), ∃ (dst : Fin (142081+2) ↪ Fin (T+N)) (host : Label → Prog),
-    (∀ k, host (some (.inr k)) = workers k) ∧
-    HeaderRowClosure host none wide (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
-      dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))
-      blocks D R ∧
     let H := (T+N)+10
     let worker := fun j => embProg place id (host j)
     let ports := Fin.castAddEmb H (n := B)
@@ -139,7 +122,44 @@ theorem installedBasisInterval {U K : Type} {T : ℕ} (blocks : ℕ)
             3*cleanupWeight (S.L (embed src)) (S.R (embed src))+basisRate*V+390) ∧
           HelperFan fan (Function.update x helper y) F ∧
           ∀ s h, y (copyAddress.symm (AffineFieldProgram.run (selectedWord (p.w+1) spec.edge) s,h)) =
-            x helper (copyAddress.symm (s,h))) := by
+            x helper (copyAddress.symm (s,h)))
+
+/-- Compile all COPY and MOVE basis conversions on one dispatcher. Each occurrence selects
+its owner and its recursive child from the same stage directory. -/
+theorem installedBasisInterval {U K : Type} {T : ℕ} (blocks : ℕ)
+    (registers : Fin 39 ↪ Fin T) (directory : Fin 6 → Fin T) (counters : Fin 9 ↪ Fin T)
+    (split : Fin (intervalSplitTapes+1) ↪ Fin T) (source temp buffer : Fin T)
+    (unique : (parentMoveReset ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers) directory (registers 38) counters temp buffer).Nodup)
+    (sourceOff : source ∉ parentMoveReset ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers) directory (registers 38) counters temp buffer) :
+    ∃ states : ℕ, ∀ {Q : ℕ}, states ≤ Q →
+    ∃ (N : ℕ) (P : Type) (D R : ℝ),
+    let caller := Fin.castAddEmb N (n := T)
+    let regs := registers.trans caller
+    let fields := caller ∘ directory
+    let count := counters.trans caller
+    let bank := split.trans caller
+    let payload := caller source
+    let tmp := caller temp
+    let buf := caller buffer
+    let r := (Fin.castLEEmb (by decide : 38 ≤ 39)).trans regs
+    let cut := regs 38
+    let place := Fin.castAddEmb 10 (n := T+N)
+    let Label := Option (P ⊕ K)
+    let Prog := Pr Label (T+N) Q prime U
+    (∀ j k, fields j ≠ r k) → (∀ k, count 2 ≠ regs k) → (∀ j, fields j ≠ count 2) →
+    (∀ j k, bank j ≠ regs k) → (∀ j, bank j ≠ count 2) →
+    (∀ j, bank j ≠ tmp) → (∀ j, bank j ≠ buf) → tmp ≠ buf →
+    (∀ k, tmp ≠ regs k ∧ buf ≠ regs k) → tmp ≠ count 2 → buf ≠ count 2 →
+    (∀ j, payload ≠ bank j) → payload ≠ count 2 → (∀ k, payload ≠ regs k) →
+    [payload,tmp,count 0].Nodup → [payload,tmp,bank (Fin.succ 0)].Nodup →
+    (let q := 7+(CyclicRowCycle.states 142080+5)+4; q+q ≤ Q) →
+    rowSwapBlock.states ≤ Q →
+    ∀ (wide : Prog) (workers : K → Prog), ∃ (dst : Fin (142081+2) ↪ Fin (T+N)) (host : Label → Prog),
+    (∀ k, host (some (.inr k)) = workers k) ∧
+    HeaderRowClosure host none wide (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
+      dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))
+      blocks D R ∧
+    BasisIntervalsOn blocks registers directory counters split source temp buffer D R dst host := by
   obtain ⟨q,build⟩ := installedRestoredMove (U := U) (K := K) blocks registers directory counters split source temp buffer unique sourceOff
   classical
   let J := CopyIndex ⊕ MoveIndex
@@ -155,6 +175,8 @@ theorem installedBasisInterval {U K : Type} {T : ℕ} (blocks : ℕ)
   intro caller regs fields count bank payload tmp buf r cut place Label Prog fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity wide workers
   obtain ⟨dst,host,code,labels,closure,run⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity wide workers
   refine ⟨dst,host,labels,closure,?_⟩
+  unfold BasisIntervalsOn
+  intro _caller _regs _fields _count _bank _payload _tmp _buf _r _cut _place _Label
   intro H worker ports owner share table stage phase j spec src
   let i := spec.child stage phase
   obtain ⟨program,setup,swaps,rate,compile⟩ := intervalPayloadBank worker (code i) (place payload) swapCapacity spec.lo spec.hi spec.ordered spec.fits

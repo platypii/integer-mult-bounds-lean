@@ -84,7 +84,7 @@ theorem sharedCompactCopyWindows {Q : ℕ} {U : Type} (stage : Fin 9) (run : Sta
   exact ⟨z,F,t,y,exec,same,by simpa only [List.ofFn_eq_map,Nat.add_zero,workerCost,ite_true] using paid,done.1,done.2,
     copyWindowTrace stage run.1 run.2 x y steps⟩
 
-noncomputable local instance : M8.Machine.Net := BinaryRadixEqualShared.supplierNet
+noncomputable local instance installedCopySweepNet : M8.Machine.Net := BinaryRadixEqualShared.supplierNet
 local notation "B" => rowSwapBlock.tapes+35
 
 /-- From empty private tapes, write the record and basis headers, copy the live parent controls,
@@ -93,9 +93,10 @@ theorem installedCopySweep {U K : Type} {T : ℕ} (blocks : ℕ)
     (registers : Fin 39 ↪ Fin T) (directory : Fin 6 → Fin T) (counters : Fin 9 ↪ Fin T)
     (split : Fin (intervalSplitTapes+1) ↪ Fin T) (source temp buffer : Fin T)
     (unique : (parentMoveReset ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers) directory (registers 38) counters temp buffer).Nodup)
-    (sourceOff : source ∉ parentMoveReset ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers) directory (registers 38) counters temp buffer) :
-    ∃ states : ℕ, ∀ {Q : ℕ}, states ≤ Q →
-    ∃ (N : ℕ) (P : Type) (D R : ℝ),
+    (sourceOff : source ∉ parentMoveReset ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers) directory (registers 38) counters temp buffer)
+    {N Q : ℕ} {P : Type} {D R : ℝ} {childDst : Fin (142081+2) ↪ Fin (T+N)}
+    {host : Option (P ⊕ K) → Pr (Option (P ⊕ K)) (T+N) Q prime U}
+    (make : CopyFanoutsOn blocks registers directory counters split source temp buffer D R childDst host) :
     let caller := Fin.castAddEmb N (n := T)
     let regs := registers.trans caller
     let fields := caller ∘ directory
@@ -107,20 +108,7 @@ theorem installedCopySweep {U K : Type} {T : ℕ} (blocks : ℕ)
     let r := (Fin.castLEEmb (by decide : 38 ≤ 39)).trans regs
     let cut := regs 38
     let Label := Option (P ⊕ K)
-    let Prog := Pr Label (T+N) Q prime U
-    (∀ j k, fields j ≠ r k) → (∀ k, count 2 ≠ regs k) → (∀ j, fields j ≠ count 2) →
-    (∀ j k, bank j ≠ regs k) → (∀ j, bank j ≠ count 2) →
-    (∀ j, bank j ≠ tmp) → (∀ j, bank j ≠ buf) → tmp ≠ buf →
-    (∀ k, tmp ≠ regs k ∧ buf ≠ regs k) → tmp ≠ count 2 → buf ≠ count 2 →
-    (∀ j, payload ≠ bank j) → payload ≠ count 2 → (∀ k, payload ≠ regs k) →
-    [payload,tmp,count 0].Nodup → [payload,tmp,bank (Fin.succ 0)].Nodup →
-    (let q := 7+(CyclicRowCycle.states 142080+5)+4; q+q ≤ Q) →
-    rowSwapBlock.states ≤ Q →
-    ∀ (wide : Prog) (workers : K → Prog), ∃ (childDst : Fin (142081+2) ↪ Fin (T+N)) (host : Label → Prog),
-    (∀ k, host (some (.inr k)) = workers k) ∧
-    HeaderRowClosure host none wide (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
-      childDst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))
-      blocks D R ∧
+    (∀ j k, bank j ≠ regs k) → (∀ j, payload ≠ bank j) →
     ∀ (stage : Fin 9) (phase : StageRun),
     let J := Fin Copy.lifecycles.length
     ∃ (G : ℕ) (fan : Fin (142081+2) ↪ Fin G) (F : Type) (body : F → Pr F G Q prime U)
@@ -173,14 +161,7 @@ theorem installedCopySweep {U K : Type} {T : ℕ} (blocks : ℕ)
           (∀ k, (∀ i, place (fan i) ≠ k) → F.L k = S.L k ∧ F.R k = S.R k) ∧
           InvocationComponentEffect stage phase (p.w+1) ((prime^(p.w+1))^112*p.B) p.stageFactor 1 x out := by
   classical
-  obtain ⟨states,build⟩ := installedCopyFanout (U := U) (K := K) blocks registers directory counters split source temp buffer unique sourceOff
-  refine ⟨states,?_⟩
-  intro Q enough
-  obtain ⟨N,P,D,R,install⟩ := build enough
-  refine ⟨N,P,D,R,?_⟩
-  intro caller regs fields count bank payload tmp buf r cut Label Prog fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity wide workers
-  obtain ⟨childDst,host,labels,closure,make⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity wide workers
-  refine ⟨childDst,host,labels,closure,?_⟩
+  intro caller regs fields count bank payload tmp buf r cut Label bankOff payloadBank
   intro stage phase J
   let place := Fin.castAddEmb 10 (n := T+N)
   let H := (T+N)+10

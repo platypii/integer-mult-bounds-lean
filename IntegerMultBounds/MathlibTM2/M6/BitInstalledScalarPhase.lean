@@ -151,7 +151,7 @@ theorem sharedScalarPhase {Q : ℕ} {U : Type} (stage : Fin 9) (phase : StageRun
     (by simpa only [InvocationPhaseTrace] using effect)
   exact ⟨z,F,t,exec,user,by simpa only [List.ofFn_eq_map,Nat.add_zero,workerCost,ite_true,bill] using paid,eq ▸ done.1,done.2⟩
 
-noncomputable local instance : M8.Machine.Net := BinaryRadixEqualShared.supplierNet
+noncomputable local instance installedScalarPhaseNet : M8.Machine.Net := BinaryRadixEqualShared.supplierNet
 local notation "B" => rowSwapBlock.tapes+35
 
 /-- Both scalar phases execute from prepared private banks, with every selected child charged at its directory position. -/
@@ -159,9 +159,9 @@ private theorem preparedScalarPhase {U K : Type} {T : ℕ} (blocks : ℕ) (stage
     (registers : Fin 39 ↪ Fin T) (directory : Fin 6 → Fin T) (counters : Fin 9 ↪ Fin T)
     (split : Fin (intervalSplitTapes+1) ↪ Fin T) (source temp buffer : Fin T)
     (unique : (parentMoveReset ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers) directory (registers 38) counters temp buffer).Nodup)
-    (sourceOff : source ∉ parentMoveReset ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers) directory (registers 38) counters temp buffer) :
-    ∃ states : ℕ, ∀ {Q : ℕ}, states ≤ Q →
-    ∃ (N : ℕ) (P : Type) (D R : ℝ),
+    {N Q : ℕ} {P : Type} {D R : ℝ} {dst : Fin (142081+2) ↪ Fin (T+N)}
+    {host : Option (P ⊕ K) → Pr (Option (P ⊕ K)) (T+N) Q prime U}
+    (make : ScalarMoveBlocksOn blocks stage phase afterCopy registers directory counters split source temp buffer D R dst host) :
     let caller := Fin.castAddEmb N (n := T)
     let regs := registers.trans caller
     let fields := caller ∘ directory
@@ -174,20 +174,6 @@ private theorem preparedScalarPhase {U K : Type} {T : ℕ} (blocks : ℕ) (stage
     let cut := regs 38
     let place := Fin.castAddEmb 10 (n := T+N)
     let Label := Option (P ⊕ K)
-    let Prog := Pr Label (T+N) Q prime U
-    (∀ j k, fields j ≠ r k) → (∀ k, count 2 ≠ regs k) → (∀ j, fields j ≠ count 2) →
-    (∀ j k, bank j ≠ regs k) → (∀ j, bank j ≠ count 2) →
-    (∀ j, bank j ≠ tmp) → (∀ j, bank j ≠ buf) → tmp ≠ buf →
-    (∀ k, tmp ≠ regs k ∧ buf ≠ regs k) → tmp ≠ count 2 → buf ≠ count 2 →
-    (∀ j, payload ≠ bank j) → payload ≠ count 2 → (∀ k, payload ≠ regs k) →
-    [payload,tmp,count 0].Nodup → [payload,tmp,bank (Fin.succ 0)].Nodup →
-    (let q := 7+(CyclicRowCycle.states 142080+5)+4; q+q ≤ Q) →
-    rowSwapBlock.states ≤ Q →
-    ∀ (wide : Prog) (workers : K → Prog), ∃ (dst : Fin (142081+2) ↪ Fin (T+N)) (host : Label → Prog),
-    (∀ k, host (some (.inr k)) = workers k) ∧
-    HeaderRowClosure host none wide (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
-      dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))
-      blocks D R ∧
     let H := (T+N)+10
     let worker := fun j => embProg place id (host j)
     let ports := Fin.castAddEmb H (n := B)
@@ -246,14 +232,7 @@ private theorem preparedScalarPhase {U K : Type} {T : ℕ} (blocks : ℕ) (stage
             HelperFan fan (invocationPhaseOutput (w := p.w+1) (W := W) stage phase afterCopy x) F ∧
             ∀ i : Fin 142081, cleanupWeight (F.L (fan (i.castAdd 2))) (F.R (fan (i.castAdd 2))) ≤ stock := by
   classical
-  obtain ⟨states,build⟩ := installedScalarMoveBlock (U := U) (K := K) blocks stage phase afterCopy registers directory counters split source temp buffer unique sourceOff
-  refine ⟨states,?_⟩
-  intro Q enough
-  obtain ⟨N,P,D,R,install⟩ := build enough
-  refine ⟨N,P,D,R,?_⟩
-  intro caller regs fields count bank payload tmp buf r cut place Label Prog fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity wide workers
-  obtain ⟨dst,host,labels,closure,make⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity wide workers
-  refine ⟨dst,host,labels,closure,?_⟩
+  intro caller regs fields count bank payload tmp buf r cut place Label
   intro H worker ports owner share table J
   choose A B' L embed fan a b atOwner privateBank privateA privateB layout code setup swaps rate basisRate execute using make
   let body := fun j k => embProg (embed j) id (table k)
@@ -366,9 +345,10 @@ theorem installedScalarPhase {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 
     (registers : Fin 39 ↪ Fin T) (directory : Fin 6 → Fin T) (counters : Fin 9 ↪ Fin T)
     (split : Fin (intervalSplitTapes+1) ↪ Fin T) (source temp buffer : Fin T)
     (unique : (parentMoveReset ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers) directory (registers 38) counters temp buffer).Nodup)
-    (sourceOff : source ∉ parentMoveReset ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers) directory (registers 38) counters temp buffer) :
-    ∃ states : ℕ, ∀ {Q : ℕ}, states ≤ Q →
-    ∃ (N : ℕ) (P : Type) (D R : ℝ),
+    (sourceOff : source ∉ parentMoveReset ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers) directory (registers 38) counters temp buffer)
+    {N Q : ℕ} {P : Type} {D R : ℝ} {dst : Fin (142081+2) ↪ Fin (T+N)}
+    {host : Option (P ⊕ K) → Pr (Option (P ⊕ K)) (T+N) Q prime U}
+    (blocksOn : ScalarMoveBlocksOn blocks stage phase afterCopy registers directory counters split source temp buffer D R dst host) :
     let caller := Fin.castAddEmb N (n := T)
     let regs := registers.trans caller
     let fields := caller ∘ directory
@@ -381,20 +361,7 @@ theorem installedScalarPhase {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 
     let cut := regs 38
     let place := Fin.castAddEmb 10 (n := T+N)
     let Label := Option (P ⊕ K)
-    let Prog := Pr Label (T+N) Q prime U
-    (∀ j k, fields j ≠ r k) → (∀ k, count 2 ≠ regs k) → (∀ j, fields j ≠ count 2) →
-    (∀ j k, bank j ≠ regs k) → (∀ j, bank j ≠ count 2) →
-    (∀ j, bank j ≠ tmp) → (∀ j, bank j ≠ buf) → tmp ≠ buf →
-    (∀ k, tmp ≠ regs k ∧ buf ≠ regs k) → tmp ≠ count 2 → buf ≠ count 2 →
-    (∀ j, payload ≠ bank j) → payload ≠ count 2 → (∀ k, payload ≠ regs k) →
-    [payload,tmp,count 0].Nodup → [payload,tmp,bank (Fin.succ 0)].Nodup →
-    (let q := 7+(CyclicRowCycle.states 142080+5)+4; q+q ≤ Q) →
-    rowSwapBlock.states ≤ Q →
-    ∀ (wide : Prog) (workers : K → Prog), ∃ (dst : Fin (142081+2) ↪ Fin (T+N)) (host : Label → Prog),
-    (∀ k, host (some (.inr k)) = workers k) ∧
-    HeaderRowClosure host none wide (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
-      dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))
-      blocks D R ∧
+    (∀ j k, bank j ≠ regs k) → (∀ j, payload ≠ bank j) →
     let H := (T+N)+10
     let worker := fun j => embProg place id (host j)
     let ports := Fin.castAddEmb H (n := B)
@@ -444,14 +411,8 @@ theorem installedScalarPhase {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 
           (∀ i : Fin 142081, cleanupWeight (F.L (arena (fan (i.castAdd 2)))) (F.R (arena (fan (i.castAdd 2)))) ≤ stock) ∧
           ∀ l, (∀ i, arena (fan i) ≠ l) → F.L l = S.L l ∧ F.R l = S.R l := by
   classical
-  obtain ⟨states,build⟩ := preparedScalarPhase (U := U) (K := K) blocks stage phase afterCopy registers directory counters split source temp buffer unique sourceOff
-  refine ⟨states,?_⟩
-  intro Q enough
-  obtain ⟨N,P,D,R,install⟩ := build enough
-  refine ⟨N,P,D,R,?_⟩
-  intro caller regs fields count bank payload tmp buf r cut place Label Prog fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity wide workers
-  obtain ⟨dst,host,labels,closure,make⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity wide workers
-  refine ⟨dst,host,labels,closure,?_⟩
+  intro caller regs fields count bank payload tmp buf r cut place Label bankOff payloadBank
+  have make := preparedScalarPhase blocks stage phase afterCopy registers directory counters split source temp buffer unique blocksOn
   intro H worker ports owner share table J
   obtain ⟨L,fan,F,body,code,writer,location,target,setup,swaps,rate,basisRate,atHeader,privateTarget,offRecords,prepare⟩ := make
   refine ⟨L,fan,F,body,target,setup,swaps,rate,basisRate,?_⟩

@@ -9,18 +9,15 @@ open IntegerMultBounds.Machine IntegerMultBounds.Networks Stack Host Cover.Fallb
 open RecursiveInterchangeLayout Certificates.PR589 M8.Machine.Segments
 open Shared50ModularControl (prime)
 
-noncomputable local instance : M8.Machine.Net := BinaryRadixEqualShared.supplierNet
+noncomputable local instance installedCopyIntervalNet : M8.Machine.Net := BinaryRadixEqualShared.supplierNet
 
 local notation "B" => rowSwapBlock.tapes+35
 
-/-- Run a complete installed COPY window, including source load, target updates and helper erasure. -/
-theorem installedCopyFanout {U K : Type} {T : ℕ} (blocks : ℕ)
+def CopyFanoutsOn {U K : Type} {T : ℕ} (blocks : ℕ)
     (registers : Fin 39 ↪ Fin T) (directory : Fin 6 → Fin T) (counters : Fin 9 ↪ Fin T)
     (split : Fin (intervalSplitTapes+1) ↪ Fin T) (source temp buffer : Fin T)
-    (unique : (parentMoveReset ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers) directory (registers 38) counters temp buffer).Nodup)
-    (sourceOff : source ∉ parentMoveReset ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers) directory (registers 38) counters temp buffer) :
-    ∃ states : ℕ, ∀ {Q : ℕ}, states ≤ Q →
-    ∃ (N : ℕ) (P : Type) (D R : ℝ),
+    {N Q : ℕ} {P : Type} (D R : ℝ) (dst : Fin (142081+2) ↪ Fin (T+N))
+    (host : Option (P ⊕ K) → Pr (Option (P ⊕ K)) (T+N) Q prime U) : Prop :=
     let caller := Fin.castAddEmb N (n := T)
     let regs := registers.trans caller
     let fields := caller ∘ directory
@@ -33,20 +30,6 @@ theorem installedCopyFanout {U K : Type} {T : ℕ} (blocks : ℕ)
     let cut := regs 38
     let place := Fin.castAddEmb 10 (n := T+N)
     let Label := Option (P ⊕ K)
-    let Prog := Pr Label (T+N) Q prime U
-    (∀ j k, fields j ≠ r k) → (∀ k, count 2 ≠ regs k) → (∀ j, fields j ≠ count 2) →
-    (∀ j k, bank j ≠ regs k) → (∀ j, bank j ≠ count 2) →
-    (∀ j, bank j ≠ tmp) → (∀ j, bank j ≠ buf) → tmp ≠ buf →
-    (∀ k, tmp ≠ regs k ∧ buf ≠ regs k) → tmp ≠ count 2 → buf ≠ count 2 →
-    (∀ j, payload ≠ bank j) → payload ≠ count 2 → (∀ k, payload ≠ regs k) →
-    [payload,tmp,count 0].Nodup → [payload,tmp,bank (Fin.succ 0)].Nodup →
-    (let q := 7+(CyclicRowCycle.states 142080+5)+4; q+q ≤ Q) →
-    rowSwapBlock.states ≤ Q →
-    ∀ (wide : Prog) (workers : K → Prog), ∃ (childDst : Fin (142081+2) ↪ Fin (T+N)) (host : Label → Prog),
-    (∀ k, host (some (.inr k)) = workers k) ∧
-    HeaderRowClosure host none wide (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
-      childDst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))
-      blocks D R ∧
     let H := (T+N)+10
     let worker := fun j => embProg place id (host j)
     let ports := Fin.castAddEmb H (n := B)
@@ -72,7 +55,7 @@ theorem installedCopyFanout {U K : Type} {T : ℕ} (blocks : ℕ)
       p.cutoff < (scheduledChild prime p.node i).width →
       (4096*p.cutoff < 49*(7*(p.w+1)) →
         ScheduledChildCall (HeaderRowRun host (.call none) (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
-          childDst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N))))
+          dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N))))
           D R p i) →
       let valid := fun S : Stacks H prime =>
         MoveControls p r fields cut count tmp buf (embStk place S) ∧
@@ -108,21 +91,24 @@ theorem installedCopyFanout {U K : Type} {T : ℕ} (blocks : ℕ)
             basisRate*V+390+39*loadCost+13*localCost+22*V+35) ∧
           HelperFan full out F ∧ cleanupWeight (F.L (full (helper.castAdd 2))) (F.R (full (helper.castAdd 2))) = 2*V+4 ∧
           (∀ j : Fin 2, F.L (j.natAdd L) = [] ∧ F.R (j.natAdd L) = []) ∧ CopyFanoutEffect stage phase.1 phase.2 life (List.getElem_mem ..)
-            (p.w+1) ((prime^(p.w+1))^112*p.B) p.stageFactor x out) := by
-  obtain ⟨states,build⟩ := installedBasisInterval (U := U) (K := K) blocks registers directory counters split source temp buffer unique sourceOff
+            (p.w+1) ((prime^(p.w+1))^112*p.B) p.stageFactor x out)
+
+theorem BasisIntervalsOn.copyFanouts {U K : Type} {T : ℕ} (blocks : ℕ)
+    (registers : Fin 39 ↪ Fin T) (directory : Fin 6 → Fin T) (counters : Fin 9 ↪ Fin T)
+    (split : Fin (intervalSplitTapes+1) ↪ Fin T) (source temp buffer : Fin T) :
+    ∃ states : ℕ, ∀ {N Q : ℕ} {P : Type} {D R : ℝ} {dst : Fin (142081+2) ↪ Fin (T+N)}
+      {host : Option (P ⊕ K) → Pr (Option (P ⊕ K)) (T+N) Q prime U},
+      states ≤ Q → BasisIntervalsOn blocks registers directory counters split source temp buffer D R dst host →
+      CopyFanoutsOn blocks registers directory counters split source temp buffer D R dst host := by
   classical
   let I := Fin 9 × (Fin 32 × Fin 5) × Fin Copy.lifecycles.length
   choose loadStates finishStates load finish fanout using fun i : I =>
     copyFanoutWithLoadBound i.1 i.2.1.1 i.2.1.2 Copy.lifecycles[i.2.2.val] (List.getElem_mem ..)
   let need := fun i : I => max (loadStates i) (finishStates i)
-  refine ⟨max states (Finset.univ.sup need),?_⟩
-  intro Q enough
-  obtain ⟨room,allFit⟩ := max_le_iff.mp enough
-  obtain ⟨N,P,D,R,install⟩ := build room
-  refine ⟨N,P,D,R,?_⟩
-  intro caller regs fields count bank payload tmp buf r cut place Label Prog fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity wide workers
-  obtain ⟨childDst,host,labels,closure,make⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity wide workers
-  refine ⟨childDst,host,labels,closure,?_⟩
+  refine ⟨Finset.univ.sup need,?_⟩
+  intro N Q P D R dst host allFit make
+  unfold CopyFanoutsOn
+  intro caller regs fields count bank payload tmp buf r cut place Label
   intro H worker ports owner share table stage phase j life
   let src := (scheduledRecordPorts ports) 24
   obtain ⟨A,B',L,embed,fan,a,b,shared,privateBank,privateA,privateB,seeds,wrap⟩ := make stage phase (.inl j)
@@ -208,5 +194,7 @@ theorem installedCopyFanout {U K : Type} {T : ℕ} (blocks : ℕ)
   rw [show hsrc = embed src from shared.symm]
   change fee+4*cleanupWeight (S.L (embed src)) (S.R (embed src))+14*V+19 ≤ fee+22*V+35
   omega
+
+-- Separate dispatcher installation is available at ee44c559.
 
 end IntegerMultBounds.MathlibTM2.M6.BitNode
