@@ -199,12 +199,12 @@ theorem rankAtomTranspose_read {r g : ℕ} (v : Descriptor) (width : v.width = r
 
 /-- Unpack the adjacent rank fields, execute their scheduled transpose and repack the word. -/
 theorem routedRankTranspose_read (v : Descriptor) (width : v.width = 64) (w : ℕ)
-    (r : Fin 65) :
+    (r : Fin 65) (route : List (Fin 64 × Fin 64) :=
+      (goodChildPackSchedule r.val (64-r.val)).flatMap adjacentDigitPairs) :
     let g := 64-r.val
     let split : 64 = r.val+g := (Nat.add_sub_of_le (Nat.le_of_lt_succ r.isLt)).symm
     let lane := {rankDescriptor (prime^w) r.val g v with width := r.val*w}
     let V := volume prime lane
-    let ops := (goodChildPackSchedule r.val g).flatMap adjacentDigitPairs
     let view := fun ij : Fin 64 × Fin 64 => {(RecursiveInterchangeLayout.child (prime^w) 1 1 v ij.1 ij.2) with width := w}
     ∀ (size : ∀ ij, volume prime (view ij) = V),
     let act := fun (x : Fin V → ZMod 2) ij (j : Fin V) =>
@@ -217,12 +217,12 @@ theorem routedRankTranspose_read (v : Descriptor) (width : v.width = 64) (w : �
     let fields := fun h t =>
       let pair := childFields hg tg (h,t)
       Fin.append (fun j : Fin 64 => pair.1 (j.cast split)) (fun j : Fin 64 => pair.2 (j.cast split))
-    let packed := fun h t => ops.foldl exchangeDigits (fields h t)
-    ∀ word, let unpacked := ops.reverse.foldl act word
+    let packed := fun h t => route.foldl exchangeDigits (fields h t)
+    ∀ word, let unpacked := route.reverse.foldl act word
             let changed := Shared50RecursiveNodeRows.transpose (one_dvd lane.rows) unpacked
-            ext (ops.foldl act changed) (addr (packed y x)) = ext word (addr (packed x y)) := by
-  intro g split lane V ops view size act a row before mid post addr hg tg x y fields packed word unpacked changed
-  apply routedChild_read v width w ops size a row before mid post word changed (fields x y) (fields y x)
+            ext (route.foldl act changed) (addr (packed y x)) = ext word (addr (packed x y)) := by
+  intro g split lane V view size act a row before mid post addr hg tg x y fields packed word unpacked changed
+  apply routedChild_read v width w route size a row before mid post word changed (fields x y) (fields y x)
   have read := rankAtomTranspose_read v (width.trans split) w unpacked a row before mid post hg tg x y
   have rankCast {n : ℕ} (h : 64 = n) (f : Fin n → ZMod (prime^w)) :
       (rank (fun j : Fin 64 => f (j.cast h))).val = (rank f).val := by

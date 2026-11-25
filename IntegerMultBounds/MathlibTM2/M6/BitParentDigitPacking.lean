@@ -22,8 +22,7 @@ theorem parentDigitPacking [M8.Machine.Net] {Config U : Type} {Q : ℕ}
       (label : Option (Empty ⊕ Empty) → P) (caller : P → Pr P (72+M) Q prime U),
     (∀ f, caller (label f) = embProg place label (table f)) →
     (∀ i : Fin 72, place (i.castAdd N) = i.castAdd M) →
-    ∀ (r : Fin 65) (unpack : Bool),
-    let route := (goodChildPackSchedule r.val (64-r.val)).flatMap adjacentDigitPairs
+    ∀ (route : List (Fin 64 × Fin 64)) (unpack : Bool),
     let ops := if unpack then route.reverse else route
     let lane := fun c ij => headerView (v c) 0 0 (w c) (.digits ij)
     let wide := fun d : Descriptor => {d with afterD := d.afterD*142080}
@@ -45,7 +44,7 @@ theorem parentDigitPacking [M8.Machine.Net] {Config U : Type} {Q : ℕ}
         ∀ j, j ≠ slot → F.L j = S.L j ∧ F.R j = S.R j := by
   obtain ⟨C,localRate,N,table,nonneg,leaf⟩ := descriptorIntervalLeaf (U := U) capacity mergeCap
   refine ⟨C,localRate,N,table,nonneg,?_⟩
-  intro P M place label caller calls front r unpack route ops lane wide V bank slot host act
+  intro P M place label caller calls front route unpack ops lane wide V bank slot host act
   let price := fun c => ⌊(C*(w c : ℝ)^M8.Machine.BudgetBound.tau)*(volume prime (v c)*142080 : ℕ)⌋₊+
     localRate*volume prime (v c)+16*(cut c).length
   have worker (ij : Fin 64 × Fin 64) (c : Config) :
@@ -74,8 +73,7 @@ theorem withParentDigitPacking [M8.Machine.Net] {Config U : Type} {Q : ℕ}
       (label : Option (Empty ⊕ Empty) → P) (caller : P → Pr P (72+M) Q prime U),
     (∀ f, caller (label f) = embProg place label (table f)) →
     (∀ i : Fin 72, place (i.castAdd N) = i.castAdd M) →
-    ∀ r : Fin 65,
-    let route := (goodChildPackSchedule r.val (64-r.val)).flatMap adjacentDigitPairs
+    ∀ route : List (Fin 64 × Fin 64),
     let lane := fun c ij => headerView (v c) 0 0 (w c) (.digits ij)
     let wide := fun d : Descriptor => {d with afterD := d.afterD*142080}
     let V := fun c => volume prime (wide (v c))
@@ -102,9 +100,9 @@ theorem withParentDigitPacking [M8.Machine.Net] {Config U : Type} {Q : ℕ}
         ∀ j, j ≠ slot → F.L j = S.L j ∧ F.R j = S.R j := by
   obtain ⟨C,localRate,N,table,nonneg,compile⟩ := parentDigitPacking (U := U) capacity mergeCap v w width live pos cut L fits
   refine ⟨C,localRate,N,table,nonneg,?_⟩
-  intro P M place label caller calls front r route lane wide V bank slot host act
-  obtain ⟨rp,unpack,forward⟩ := compile place label caller calls front r true
-  obtain ⟨ru,pack,backward⟩ := compile place label caller calls front r false
+  intro P M place label caller calls front route lane wide V bank slot host act
+  obtain ⟨rp,unpack,forward⟩ := compile place label caller calls front route true
+  obtain ⟨ru,pack,backward⟩ := compile place label caller calls front route false
   refine ⟨rp+ru,unpack,pack,?_⟩
   intro child price modify ready c run x u S stored init cells atomCost result
   have transfer {D F : Stacks (29+(72+M)) prime} (h : ready c D)
