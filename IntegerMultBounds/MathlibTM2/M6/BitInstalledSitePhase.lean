@@ -73,6 +73,45 @@ private theorem scheduledScalarWindows {P U I : Type} {T Q V : ℕ}
       simpa only [List.map_cons,List.sum_cons,Nat.add_assoc] using paid.seq bill
   exact run order [] (by simp) u S compact
 
+/-- Recover the next window's caller controls and private tape contents from
+the return of a prefix of distinct windows. -/
+theorem ScalarWindowReturn.nextWindow {I : Type} {T V : ℕ} {order pre tail : List I} {i : I}
+    (distinct : order.Nodup) (split : order = pre++i::tail)
+    {fan : Fin (142081+2) ↪ Fin T} {work : I → List (Fin T)} {data growth S D}
+    {p : CutoffNodeInput} (cells : V = p.cells)
+    (prior : ScalarWindowReturn (V := V) fan (pre.flatMap work) data (growth*p.cells) S D)
+    {base fixed out returned aux slots rate parent}
+    (initial : SiteMoveReady base fixed out returned aux slots p rate S parent) (large : 6 ≤ rate)
+    (outside : ∀ i k, k ∈ work i → k ∉ Set.range fan)
+    (disjoint : ∀ i j, i ≠ j → (work i).Disjoint (work j))
+    (baseIn : ∀ k, k ≠ rowSource → base k ∈ work i) (outIn : ∀ k, out k ∈ work i)
+    (common : ∀ k, k ∈ Set.range fixed ∨ k ∈ Set.range returned ∨ k ∈ Set.range aux →
+      k ∉ Set.range fan ∧ ∀ j, k ∉ work j) :
+    SiteMoveReady base fixed out returned aux slots p (rate+growth) D parent ∧
+    (∀ k ∈ work i, D.L k = S.L k ∧ D.R k = S.R k) ∧ D.L (aux 0) = S.L (aux 0) := by
+  have fresh : i ∉ pre := by
+    have nd : (pre++i::tail).Nodup := split ▸ distinct
+    exact fun h => (List.nodup_append.mp nd).2.2 i h i List.mem_cons_self rfl
+  have unused k (h : k ∈ work i) : k ∉ pre.flatMap work := by
+    intro used
+    obtain ⟨j,hj,mem⟩ := List.mem_flatMap.mp used
+    exact disjoint i j (fun e => fresh (e ▸ hj)) h mem
+  have localOff k (h : k ∈ work i) := And.intro (outside i k h) (unused k h)
+  have sharedOff k (h : k ∈ Set.range fixed ∨ k ∈ Set.range returned ∨ k ∈ Set.range aux) :
+      k ∉ Set.range fan ∧ k ∉ pre.flatMap work := by
+    refine ⟨(common k h).1,?_⟩
+    rintro mem
+    obtain ⟨j,_,hj⟩ := List.mem_flatMap.mp mem
+    exact (common k h).2 j hj
+  have ready := prior.nextReady cells initial large
+    (fun k hk => localOff _ (baseIn k hk))
+    (fun k => sharedOff _ (Or.inl ⟨k,rfl⟩))
+    (fun k => sharedOff _ (Or.inr (Or.inl ⟨k,rfl⟩)))
+    (fun k => localOff _ (outIn k))
+    (fun k => sharedOff _ (Or.inr (Or.inr ⟨k,rfl⟩)))
+  have auxAt := sharedOff (aux 0) (Or.inr (Or.inr ⟨0,rfl⟩))
+  exact ⟨ready,fun k hk => prior.frame k (outside i k hk) (unused k hk),(prior.frame _ auxAt.1 auxAt.2).1⟩
+
 /-- Compose the installed MOVE windows on either side of COPY on the
 existing procedure table. Each literal window price appears once. -/
 theorem installedSitePhase {P U : Type} {T Q w W : ℕ} (stage : Fin 9) (phase : StageRun)
@@ -155,35 +194,15 @@ theorem preparedSitePhase {P U : Type} {T Q : ℕ} (stage : Fin 9) (phase : Stag
   apply installedSitePhase stage phase afterCopy host fan code work growth price outside x u S compact
   intro pre i tail split v D prior
   rw [total] at prior
-  have fresh : i ∉ pre := by
-    have nd : (pre++i::tail).Nodup := split ▸ List.nodup_finRange _
-    exact fun h => (List.nodup_append.mp nd).2.2 i h i List.mem_cons_self rfl
-  have unused k (h : k ∈ work i) : k ∉ pre.flatMap work := by
-    intro used
-    obtain ⟨j,hj,mem⟩ := List.mem_flatMap.mp used
-    exact disjoint i j (fun e => fresh (e ▸ hj)) h mem
-  have localOff k (h : k ∈ work i) := And.intro (outside i k h) (unused k h)
-  have sharedOff k (h : k ∈ Set.range fixed ∨ k ∈ Set.range returned ∨ k ∈ Set.range aux) :
-      k ∉ Set.range fan ∧ k ∉ pre.flatMap work := by
-    refine ⟨(common k h).1,?_⟩
-    rintro mem
-    obtain ⟨j,_,hj⟩ := List.mem_flatMap.mp mem
-    exact (common k h).2 j hj
   have cells : (prime^(p.w+1))^16*W = p.cells := p.stageCells
-  have ready := prior.nextReady cells (initial i) (by omega)
-    (fun k hk => localOff _ (baseIn i k hk))
-    (fun k => sharedOff _ (Or.inl ⟨k,rfl⟩))
-    (fun k => sharedOff _ (Or.inr (Or.inl ⟨k,rfl⟩)))
-    (fun k => localOff _ (outIn i k))
-    (fun k => sharedOff _ (Or.inr (Or.inr ⟨k,rfl⟩)))
+  obtain ⟨ready,keep,tmp⟩ := prior.nextWindow (List.nodup_finRange _) split cells (initial i) (by omega)
+    outside disjoint (baseIn i) (outIn i) common
   have le : rate+(pre.map scalarRate).sum ≤ limit := by
     dsimp only [limit]
     rw [List.ofFn_eq_map,show List.finRange _ = pre++i::tail from split,List.map_append,List.sum_append]
     omega
   have scale := Nat.mul_le_mul_right p.cells le
-  have auxAt := sharedOff (aux 0) (Or.inr (Or.inr ⟨0,rfl⟩))
-  apply step i _ v D prior.fanData (fun k hk => prior.frame k (outside i k hk) (unused k hk))
-    (prior.frame _ auxAt.1 auxAt.2).1
+  apply step i _ v D prior.fanData keep tmp
   · intro k
     obtain ⟨l,r⟩ := prior.words k
     simp only [l,r,cleanupWeight,List.length_nil,List.length_ofFn,Nat.mul_zero,Nat.zero_add,cells]

@@ -10,18 +10,16 @@ open IntegerMultBounds.Machine IntegerMultBounds.Networks Stack Host Cover.Fallb
 open Cover RecursiveInterchangeLayout Certificates.PR589 M8.Machine.Segments
 open Shared50ModularControl (prime)
 
-/-- Allocate every scalar site of a phase around the same owner fan. The
+/-- Allocate a finite family of interval sites around the same owner fan. The
 disjointness of the cleared tape lists persists under placement in the node. -/
-theorem placeScalarPhase (stage : Fin 9) (phase : StageRun) (afterCopy : Bool) {L : ℕ}
+theorem placeIntervalSites {J : Type} [Fintype J] (owner : J → Fin 142081) {L : ℕ}
     (base : Fin rowT ↪ Fin L) (out : Fin (142081+2) ↪ Fin L) (apart : ∀ j k, base j ≠ out k) :
-    let J := Fin (selectedPhaseSchedule afterCopy).1.length
     let N := rowSwapBlock.tapes+35
     let ports := Fin.castAddEmb L (n := N)
     let src := (scheduledRecordPorts (Function.Embedding.refl (Fin N))) 24
     let share := Record.payloadBank src (base rowSource)
     let row := base.trans share
     let result := out.trans share
-    let owner := fun j : J => (basisOccurrence (.inr (selectedPhaseIndex afterCopy j))).owner stage phase
     ∀ A B : J → List (FlatCoordinateSchedule.Op 16),
     ∃ (G : ℕ) (fan : Fin (142081+2) ↪ Fin G) (site : J → Fin (N+L) ↪ Fin G)
       (a : ∀ j, Fin (FlatCoordinateCleanSchedule.tapeCount (A j)) ↪ Fin G)
@@ -49,7 +47,7 @@ theorem placeScalarPhase (stage : Fin 9) (phase : StageRun) (afterCopy : Bool) {
     (∀ j k, k ≠ rowSource → (embed j) (row k) ∈ work j) ∧
     ∀ j k, (embed j) (result k) ∈ work j := by
   classical
-  intro J N ports src share row result owner A B
+  intro N ports src share row result A B
   have localLayout : SiteIntervalLayout ports row result :=
     placedRowIntervalLayout base out apart (Function.Embedding.refl _)
   choose H inner owners pre post headers layout using fun j => placeSiteBasis (A j) (B j) ports row result localLayout (owner j)
@@ -102,6 +100,39 @@ theorem placeScalarPhase (stage : Fin 9) (phase : StageRun) (afterCopy : Bool) {
     · subst h
       exact (placed j).freeOut k ⟨_,(placed j).fanSlot.trans eq⟩
     · exact (other j h hit).2.2.2.2 ⟨k,eq.symm⟩
+
+/-- Redirect the two control tapes while keeping the selected owner and all
+interval tapes fixed. Clearing the private workspace uses exactly the same list. -/
+theorem SiteBasisLayout.changeControls {T A B a b ports base out fan owner}
+    (layout : SiteBasisLayout (T := T) A B a b ports base out fan owner)
+    (localFan : Fin (142081+2) ↪ Fin T)
+    (owners : ∀ i : Fin 142081, localFan (i.castAdd 2) = fan (i.castAdd 2))
+    (privateControl : ∀ i : Fin 2, let k := localFan (i.natAdd 142081)
+      k ∉ Set.range a ∧ k ∉ Set.range b ∧ k ∉ Set.range ports ∧ k ∉ Set.range base ∧ k ∉ Set.range out) :
+    SiteBasisLayout A B a b ports base out localFan owner ∧
+      scalarWindowWork a b ports base out localFan = scalarWindowWork a b ports base out fan := by
+  have placed : SiteBasisLayout A B a b ports base out localFan owner := by
+    refine {layout with fanSlot := layout.fanSlot.trans (owners owner).symm, fanOff := ?_}
+    intro i ne
+    induction i using Fin.addCases with
+    | left j => rw [owners]; exact layout.fanOff _ ne
+    | right j => exact privateControl j
+  refine ⟨placed,?_⟩
+  unfold scalarWindowWork
+  apply List.filter_congr
+  intro k _
+  by_cases hit : k ∈ Set.range a ∨ k ∈ Set.range b ∨ k ∈ Set.range ports ∨ k ∈ Set.range base ∨ k ∈ Set.range out
+  · have onlyOwner {f : Fin (142081+2) ↪ Fin T} (h : SiteBasisLayout A B a b ports base out f owner) :
+        k ∈ Set.range f ↔ k = a (segmentSource A) := by
+      constructor
+      · rintro ⟨i,rfl⟩
+        by_cases eq : i = owner.castAdd 2
+        · exact eq ▸ h.fanSlot.symm
+        · obtain ⟨ha,hb,hp,hr,ho⟩ := h.fanOff i eq
+          exact False.elim (hit.elim ha (fun t => t.elim hb (fun u => u.elim hp (fun v => v.elim hr ho))))
+      · exact fun eq => ⟨owner.castAdd 2,h.fanSlot.symm.trans eq.symm⟩
+    simp only [onlyOwner layout,onlyOwner placed]
+  · simp only [hit,and_false]
 
 private theorem stageWidth_le_cells (p : CutoffNodeInput) : p.stageWidth ≤ p.cells := by
   rw [← p.stageCells]
@@ -501,6 +532,62 @@ theorem closeCopyControls {P U : Type} {T Q V : ℕ} (host : P → Pr P T Q prim
     have h : k ∉ controls := fun hk => unused (List.mem_append_right _ hk)
     simpa [F,h] using frame k (outside k off h) (fun hk => unused (List.mem_append_left _ hk))
 
+/-- Marking the private COPY counters and writing the length word preserves
+the prepared row at its entry rate. Only the two fresh tapes change. -/
+theorem SiteMoveReady.privateCopyControls {T p rate base fixed out returned aux slots S parent}
+    (ready : @SiteMoveReady T base fixed out returned aux slots p rate S parent)
+    (ctr : Fin 2 ↪ Fin T) (V : ℕ) (cells : V = p.cells) (large : 600 ≤ rate)
+    (apart : ∀ i, ctr i ∉ Set.range base ∧ ctr i ∉ Set.range fixed ∧ ctr i ∉ Set.range out ∧
+      ctr i ∉ Set.range returned ∧ ctr i ∉ Set.range aux)
+    (fresh : ∀ i, S.R (ctr i) = []) :
+    let controls := (List.finRange 2).map ctr
+    let D := {S with L := fun k => if k ∈ controls then [separator] else S.L k,
+                     R := Function.update S.R (ctr 1) (binSyms V.size V)}
+    SiteMoveReady base fixed out returned aux slots p rate D parent := by
+  intro controls D
+  have keep (k : Fin T) (off : k ∉ Set.range ctr) : D.L k = S.L k ∧ D.R k = S.R k := by
+    have free : k ∉ controls := fun h => by
+      obtain ⟨j,_,eq⟩ := List.mem_map.mp h
+      exact off ⟨j,eq⟩
+    exact ⟨ite_eq_right free,Function.update_of_ne (fun eq => off ⟨1,eq.symm⟩) ..⟩
+  have outside {n : ℕ} (port : Fin n ↪ Fin T) (disj : ∀ i, ctr i ∉ Set.range port) (k : Fin n) :=
+    keep (port k) (fun ⟨i,eq⟩ => disj i ⟨k,eq.symm⟩)
+  have row := outside base (fun i => (apart i).1)
+  refine { ready with
+    loaded := fun k h => ⟨(row k).1.trans (ready.loaded k h).1,(row k).2.trans (ready.loaded k h).2⟩
+    payload := by simpa only [(row rowSource).1,(row rowSource).2] using ready.payload
+    exterior := ?_
+    fixedFree := ?_
+    returnedFree := ?_
+    outFree := ?_
+    tmp := ?_
+    saved := ?_ }
+  · intro k hk off
+    by_cases hit : k ∈ Set.range ctr
+    · obtain ⟨i,rfl⟩ := hit
+      have mem : ctr i ∈ controls := List.mem_map.mpr ⟨i,List.mem_finRange i,rfl⟩
+      have positive : 0 < V := by have := p.remainderSetup_le 1; omega
+      have size := Nat.size_le.mpr (Nat.lt_two_pow_self (n := V))
+      have enough := Nat.mul_le_mul_right p.cells large
+      by_cases eq : ctr i = ctr 1
+      · simp only [D,eq,ite_eq_left (eq ▸ mem : ctr 1 ∈ controls),Function.update_self,cleanupWeight,List.length_cons,
+          List.length_nil,length_binSyms]
+        omega
+      · simp only [D,ite_eq_left mem,Function.update_of_ne eq,fresh,cleanupWeight,List.length_cons,List.length_nil]
+        omega
+    · simpa only [(keep k hit).1,(keep k hit).2] using ready.exterior k hk off
+  · intro k
+    have h := outside fixed (fun i => (apart i).2.1) k
+    exact ⟨h.1.trans (ready.fixedFree k).1,h.2.trans (ready.fixedFree k).2⟩
+  · intro k
+    have h := outside returned (fun i => (apart i).2.2.2.1) k
+    exact ⟨h.1.trans (ready.returnedFree k).1,h.2.trans (ready.returnedFree k).2⟩
+  · intro k
+    have h := outside out (fun i => (apart i).2.2.1) k
+    exact ⟨h.1.trans (ready.outFree k).1,h.2.trans (ready.outFree k).2⟩
+  · exact (outside aux (fun i => (apart i).2.2.2.2) 0).2.trans ready.tmp
+  · exact (outside aux (fun i => (apart i).2.2.2.2) 1).2.trans ready.saved
+
 /-- Prepare the private COPY controls from the preceding scalar fan, execute
 the sweep and clear both controls. The preparation pays the clearing reserve. -/
 theorem runCopyControls {P U : Type} {T Q : ℕ} (host : P → Pr P T Q prime U)
@@ -652,17 +739,31 @@ theorem copyPhaseRun {P U : Type} {T Q w B K : ℕ} (stage : Fin 9) (phase : Sta
     let V := (prime^w)^16*(B*prime^(64*(w*64))*K)
     let X := Fin 142081 → Fin V → ZMod 2
     let order := List.finRange Copy.lifecycles.length
-    ∀ (code : CopyIndex → Pr P T Q prime U) (work : CopyIndex → List (Fin T)) (price : CopyIndex → ℕ),
+    ∀ (code : CopyIndex → Pr P T Q prime U) (work : CopyIndex → List (Fin T)) (price : CopyIndex → ℕ)
+      (p : CutoffNodeInput) (rate : ℕ) (cells : V = p.cells) (large : 6 ≤ rate)
+      (base : CopyIndex → Fin rowT ↪ Fin T) (out : CopyIndex → Fin (142081+2) ↪ Fin T)
+      (fixed : Fin rowT ↪ Fin T) (returned : Fin (142081+2) ↪ Fin T)
+      (aux : Fin 2 ↪ Fin T) (slots : List (Fin T)) (parent : CopyIndex → Stacks rowT prime),
     (∀ i k, k ∈ work i → k ∉ Set.range fan) →
+    (∀ i j, i ≠ j → (work i).Disjoint (work j)) →
+    (∀ i k, k ≠ rowSource → base i k ∈ work i) → (∀ i k, out i k ∈ work i) →
+    (∀ k, k ∈ Set.range fixed ∨ k ∈ Set.range returned ∨ k ∈ Set.range aux →
+      k ∉ Set.range fan ∧ ∀ i, k ∉ work i) →
     ∀ (x : X) u S, ScalarWindowReturn fan [] x 0 S S →
-    (∀ pre i tail, order = pre++i::tail → ∀ (data : X) v D, ScalarWindowReturn fan (pre.flatMap work) data 0 S D →
+    (∀ i, SiteMoveReady (base i) fixed (out i) returned aux slots p rate S (parent i)) →
+    (∀ i (data : X) v D, HelperFan fan data D →
+      (∀ k ∈ work i, D.L k = S.L k ∧ D.R k = S.R k) →
+      D.L (aux 0) = S.L (aux 0) →
+      (∀ k : Fin 142081, cleanupWeight (D.L (fan (k.castAdd 2))) (D.R (fan (k.castAdd 2))) ≤ rate*p.cells) →
+      SiteMoveReady (base i) fixed (out i) returned aux slots p rate D (parent i) →
       ∃ z F n y, Exec host (code i) (mk v D) n (mk z F) ∧ z.user = v.user ∧ CleanupBound D F n (price i) ∧
         ScalarWindowReturn fan (work i) y 0 D F ∧ CopyFanoutEffect stage phase.1 phase.2 Copy.lifecycles[i.val]
           (List.getElem_mem ..) w B K data y) →
     ∃ z F n y, Exec host (order.foldr (fun i tail => (code i).seq tail) (.act .done)) (mk u S) n (mk z F) ∧
       z.user = u.user ∧ CleanupBound S F n ((List.ofFn price).sum+1) ∧ ScalarWindowReturn fan (order.flatMap work) y 0 S F ∧
       InvocationComponentEffect stage phase w B K 1 x y := by
-  intro V X order code work price off x u S initial step
+  intro V X order code work price p rate cells large base out fixed returned aux slots parent
+    off disjoint baseIn outIn common x u S initial prepared step
   let trace (ls : List CopyIndex) (x y : X) := ls.foldr (fun i next a =>
     ∃ b, CopyFanoutEffect stage phase.1 phase.2 Copy.lifecycles[i.val] (List.getElem_mem ..) w B K a b ∧ next b)
     (fun a => a = y) x
@@ -676,7 +777,17 @@ theorem copyPhaseRun {P U : Type} {T Q w B K : ℕ} (stage : Fin 9) (phase : Sta
       simp only [List.append_nil] at split
       exact ⟨v,D,1,data,Exec.act ..,rfl,fun _ _ => by simp; omega,split ▸ ready,rfl⟩
     | cons i ls ih =>
-      obtain ⟨q,E,m,b,exec,user,paid,ret,effect⟩ := step pre i ls split data v D ready
+      have prior : ScalarWindowReturn fan (pre.flatMap work) data (0*p.cells) S D := by simpa using ready
+      obtain ⟨row,keep,tmp⟩ := prior.nextWindow (List.nodup_finRange _) split cells (prepared i) large
+        off disjoint (baseIn i) (outIn i) common
+      have stock (k : Fin 142081) := ready.words k
+      have bound k : cleanupWeight (D.L (fan (Fin.castAdd 2 k))) (D.R (fan (k.castAdd 2))) ≤ rate*p.cells := by
+        obtain ⟨l,r⟩ := stock k
+        simp only [l,r,cleanupWeight,List.length_nil,List.length_ofFn,Nat.mul_zero,Nat.zero_add,cells]
+        have pos : 0 < p.cells := by have := p.remainderSetup_le 1; omega
+        have enough := Nat.mul_le_mul_right p.cells large
+        omega
+      obtain ⟨q,E,m,b,exec,user,paid,ret,effect⟩ := step i data v D ready.fanData keep tmp bound (by simpa using row)
       have next := ready.seq ret (fun k hk => by
         obtain ⟨j,_,hj⟩ := List.mem_flatMap.mp hk
         exact off j k hj)
@@ -686,5 +797,37 @@ theorem copyPhaseRun {P U : Type} {T Q w B K : ℕ} (stage : Fin 9) (phase : Sta
   obtain ⟨z,F,n,y,exec,user,paid,done,effect⟩ := run order [] (by simp) x u S initial
   exact ⟨z,F,n,y,exec,user,by simpa only [List.ofFn_eq_map] using paid,done,
     copyWindowTrace stage phase.1 phase.2 x y effect⟩
+
+/-- Compose the two scalar phases and the COPY sweep on a single dispatcher.
+All three cleanup bounds telescope across the actual intermediate stacks. -/
+theorem installedInvocationRun {P U : Type} {T Q w B K : ℕ} (stage : Fin 9) (phase : StageRun)
+    (host : P → Pr P T Q prime U) (before copy after : Pr P T Q prime U)
+    (fan : Fin (142081+2) ↪ Fin T) (left mid right : List (Fin T))
+    (offLeft : ∀ k ∈ left, k ∉ Set.range fan) (offMid : ∀ k ∈ mid, k ∉ Set.range fan)
+    (a b c growthBefore growthAfter : ℕ) :
+    let W := B*prime^(64*(w*64))*K
+    let X := Fin 142081 → Fin ((prime^w)^16*W) → ZMod 2
+    ∀ (x : X) u S,
+    let loaded := invocationPhaseOutput (w := w) (W := W) stage phase false x
+    (∃ v D n, Exec host before (mk u S) n (mk v D) ∧ v.user = u.user ∧
+      CleanupBound S D n a ∧ ScalarWindowReturn fan left loaded growthBefore S D) →
+    (∀ v D, ScalarWindowReturn fan left loaded growthBefore S D →
+      ∃ q E m y, Exec host copy (mk v D) m (mk q E) ∧ q.user = v.user ∧ CleanupBound D E m b ∧
+        ScalarWindowReturn fan mid y 0 D E ∧ InvocationComponentEffect stage phase w B K 1 loaded y) →
+    (∀ y q E, ScalarWindowReturn fan (left++mid) y growthBefore S E →
+      ∃ z F t, Exec host after (mk q E) t (mk z F) ∧ z.user = q.user ∧ CleanupBound E F t c ∧
+        ScalarWindowReturn fan right (invocationPhaseOutput (w := w) (W := W) stage phase true y) growthAfter E F) →
+    ∃ z F t y, Exec host (before.seq (copy.seq after)) (mk u S) t (mk z F) ∧ z.user = u.user ∧
+      CleanupBound S F t (a+(b+c)) ∧ ScalarWindowReturn fan ((left++mid)++right) y (growthBefore+growthAfter) S F ∧
+      BorrowedStep stage w B K phase x y := by
+  intro W X x u S loaded ⟨v,D,n,first,vu,pa,start⟩ sweep finish
+  obtain ⟨q,E,m,y,middle,qv,pb,copied,effect⟩ := sweep v D start
+  have prior := start.seq copied offLeft
+  rw [Nat.add_zero] at prior
+  obtain ⟨z,F,t,last,zq,pc,result⟩ := finish y q E prior
+  refine ⟨z,F,_,_,first.seq (middle.seq last),zq.trans (qv.trans vu),pa.seq (pb.seq pc),prior.seq result ?_,?_⟩
+  · intro k hk
+    exact (List.mem_append.mp hk).elim (offLeft k) (offMid k)
+  · exact invocationComponentEffects stage phase x loaded y _ rfl effect rfl
 
 end IntegerMultBounds.MathlibTM2.M6.BitNode
