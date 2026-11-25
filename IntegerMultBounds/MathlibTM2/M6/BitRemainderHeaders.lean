@@ -11,7 +11,7 @@ open IntegerMultBounds.Networks.Shared50ModularControl (prime)
 open FlatCoordinateSchedule (bits)
 variable {T Q : ℕ} {P U : Type}
 
-private theorem sequenceHeaders_exec {k : ℕ} (body : P → Pr P T Q prime U)
+theorem sequenceHeaders_exec {k : ℕ} (body : P → Pr P T Q prime U)
     (program : Fin k → Pr P T Q prime U) (dst : Fin k ↪ Fin T) (word : Fin k → List (Fin (prime+4)))
     (cost : Fin k → ℕ) (ok : (Fin T → List (Fin (prime+4))) → Prop)
     (stable : ∀ R F, ok R → (∀ i, (∀ j, i ≠ dst j) → F i = R i) → ok F)
@@ -106,7 +106,7 @@ noncomputable def intervalWidth (r : Fin 9 ↪ Fin T) (rank : ℕ) : Pr P T Q pr
   (Node.umul rank (r 0) (r 8) (r 2)).seq
     ((unaryBinary (r 8) (r 1) (r 2) (r 3) (r 4) (r 5) (r 6) (r 7)).seq (bclear (r 8)))
 
-private theorem intervalWidth_exec (body : P → Pr P T Q prime U) (r : Fin 9 ↪ Fin T) (rank a : ℕ)
+theorem intervalWidth_exec (body : P → Pr P T Q prime U) (r : Fin 9 ↪ Fin T) (rank a : ℕ)
     (u : HS T Q prime U) (S : Stacks T prime) (atom : (S.R (r 0)).length = a)
     (empty : ∀ i : Fin 9, i ≠ 0 → S.R (r i) = []) :
     ∃ z n, z.user = u.user ∧ n ≤ 4*a+4 + (21*(rank*a)+10 + (2*(rank*a)+2)) ∧
@@ -230,7 +230,7 @@ theorem intervalHeaders_exec (body : P → Pr P T Q prime U) (bank : Fin 72 ↪ 
     (List.finRange 6) (List.nodup_finRange _) u S ⟨base,unit,suffix,atom,scratch⟩ (fun i _ => empty i)
   exact ⟨z,D,t,user,time,run,left,fun i => done i (List.mem_finRange _),fun k off => frame k (fun j _ => off j)⟩
 
-private theorem powerHeaderCost_le (d H B M W : ℕ) (degree : d ≤ 128) (width : H ≤ M)
+theorem powerHeaderCost_le (d H B M W : ℕ) (degree : d ≤ 128) (width : H ≤ M)
     (seed : B ≤ W) (radix : 1 ≤ M) (positive : 1 ≤ W) :
     dimensionTime H B d + (4*(d*H+B)+6) ≤ 1000000*(M*M*W) := by
   have m2 : M ≤ M*M := Nat.le_mul_of_pos_right _ radix
