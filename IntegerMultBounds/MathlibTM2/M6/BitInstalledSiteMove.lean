@@ -9,30 +9,7 @@ open IntegerMultBounds.Machine IntegerMultBounds.Networks Stack Host Cover.Fallb
 open Cover RecursiveInterchangeLayout Certificates.PR589 M8.Machine.Segments
 open Shared50ModularControl (prime)
 
-/-- At a prepared MOVE the payload and the two variable directory words
-are the only non-header tapes that can contribute more than the blank charge. -/
-theorem RowMoveReady.savedStock {T p stock} {base : Fin rowT ↪ Fin T} {S : Stacks T prime}
-    (ready : RowMoveReady base p stock S) (minimum : 4 ≤ stock)
-    (directory : ∀ i : Fin 6, i = 3 ∨ i = 4 →
-      cleanupWeight (S.L (base (rowDirectory i))) (S.R (base (rowDirectory i))) ≤ stock)
-    (slots : List (Fin T)) :
-    tapeCharge cleanupWeight slots S ≤ slots.length * max (600*p.cells) stock := by
-  obtain ⟨controls,payload,workspace⟩ := ready
-  apply controls.savedStock base slots stock
-  intro k _ off
-  have blank (empty : S.L k = [] ∧ S.R k = []) : cleanupWeight (S.L k) (S.R k) ≤ stock := by
-    simpa [cleanupWeight,empty.1,empty.2] using minimum
-  by_cases inside : k ∈ Set.range (rowSmall.trans base)
-  · obtain ⟨j,rfl⟩ := inside
-    have cover : ∀ j : Fin 57, (∃ i, rowParentHeaders i = rowSmall j) ∨ rowSmall j ∈ rowScratch ∨
-        rowSmall j = rowSource ∨ rowSmall j = rowDirectory 3 ∨ rowSmall j = rowDirectory 4 := by decide
-    rcases cover j with ⟨i,h⟩ | h | h | h | h
-    · exact False.elim (off i (congrArg base h))
-    · exact blank (controls.scratch _ h)
-    · simpa only [Function.Embedding.trans_apply,h] using payload
-    · simpa only [Function.Embedding.trans_apply,h] using directory 3 (Or.inl rfl)
-    · simpa only [Function.Embedding.trans_apply,h] using directory 4 (Or.inr rfl)
-  · exact blank (workspace k inside)
+-- The whole-host RowMoveReady stock estimate is available at 8fe39eef.
 
 /-- Split a scheduled MOVE, call the fixed dispatcher, then merge its returned rows. -/
 theorem installedSiteMoveSplit {U P : Type} {T Q : ℕ}
@@ -171,25 +148,25 @@ theorem installedSiteMoveSplit {U P : Type} {T Q : ℕ}
       first | exact hb ⟨_,h⟩ | exact ho ⟨_,h⟩
   exact outside k eq
 
-/-- Run the shared recursive entry from a prepared row worker. Its directory,
-payload, and saved frame contribute only a fixed rate per parent cell. -/
-theorem installedReadySiteMove {U P : Type} {T Q : ℕ}
-    (base : Fin rowT ↪ Fin T) (out : Fin (142081+2) ↪ Fin T) (apart : ∀ i j, base i ≠ out j)
-    (fixed : Fin rowT ↪ Fin T) (returned : Fin (142081+2) ↪ Fin T)
-    (aux : Fin 2 ↪ Fin T) (slots : List (Fin T)) (unique : slots.Nodup) (entry route : P)
-    (fixedOff : ∀ i j, fixed i ≠ base j) (returnedOff : ∀ i j, returned i ≠ base j)
-    (auxOff : ∀ i j, aux i ≠ base j) (i : Fin nodeChildren5.length)
-    (capacity : let q := 7+(CyclicRowCycle.states 142080+5)+4; q+q ≤ Q) (rate : ℕ)
-    (large : 600 ≤ rate) :
-    ∃ code : Pr P T Q prime U, ∃ overhead : ℕ, ∀ host : P → Pr P T Q prime U,
-      InstalledRowSite host entry route fixed returned (rowFan.trans base) out (base ∘ rowHeaders) aux slots →
+/-- Execution contract for a seeded MOVE calling the common recursive entry. -/
+def SeededSiteMove {U P : Type} {T Q : ℕ} (host : P → Pr P T Q prime U)
+    (code : Pr P T Q prime U) (entry : P) (base fixed : Fin rowT ↪ Fin T)
+    (out returned : Fin (142081+2) ↪ Fin T) (aux : Fin 2 ↪ Fin T) (slots : List (Fin T))
+    (i : Fin nodeChildren5.length) (rate overhead : ℕ) : Prop :=
       ∀ (p c : CutoffNodeInput) (child : c.node = scheduledChild prime p.node i),
       c.root = p.root → c.cutoff = p.cutoff →
       ∀ x : Fin p.cells → ZMod 2, ∀ u (S : Stacks T prime),
       RecordPayload (base rowSource) (fun _ => blank) 0 x S →
-      RowMoveReady base p (rate*p.cells) S →
-      (∀ j : Fin 6, j = 3 ∨ j = 4 →
-        cleanupWeight (S.L (base (rowDirectory j))) (S.R (base (rowDirectory j))) ≤ rate*p.cells) →
+      ∀ parent : Stacks rowT prime,
+      MoveControls p ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans rowRegisters)
+        rowDirectory (rowRegisters 38) rowCounters rowTemp rowBuffer parent →
+      (∀ k, (∀ h, rowParentHeaders h ≠ k) → parent.L k = [] ∧ parent.R k = []) →
+      (∀ k, k ≠ rowSource → S.L (base k) = parent.L k ∧ S.R (base k) = parent.R k) →
+      cleanupWeight (S.L (base rowSource)) (S.R (base rowSource)) ≤ rate*p.cells →
+      (∀ k ∈ slots, k ∉ Set.range base → cleanupWeight (S.L k) (S.R k) ≤ rate*p.cells) →
+      (∀ k, S.L (fixed k) = [] ∧ S.R (fixed k) = []) →
+      (∀ k, S.L (returned k) = [] ∧ S.R (returned k) = []) →
+      (∀ k, S.L (out k) = [] ∧ S.R (out k) = []) → S.R (aux 0) = [] → S.R (aux 1) = [] →
       ∀ price, MoveRowRun host (.call entry) fixed returned c price →
       let record := packedDescriptor c.node.width (CopyChildLayout.spectators c.node)
       let mass : volume prime record = p.cells := by
@@ -201,27 +178,63 @@ theorem installedReadySiteMove {U P : Type} {T Q : ℕ}
         RecordPayload (base rowSource) (fun _ => blank) 0
           (Shared50RecursiveNodeRows.transpose (one_dvd record.rows) (fun j => x (j.cast mass))) F ∧
         (F.L (base rowSource)).length+(F.R (base rowSource)).length ≤ 298*p.cells ∧
-        ∀ j, j ∉ Set.range base → j ∉ Set.range out → F.L j = S.L j ∧ F.R j = S.R j := by
+        ∀ j, j ∉ Set.range base → j ∉ Set.range out → F.L j = S.L j ∧ F.R j = S.R j
+
+noncomputable def siteMoveRate (slots rate : ℕ) : ℕ :=
+  let frameRate := (slots+1)*rate
+  (prime+9)*(frameRate+2000000000)+3*frameRate+2100000000+4*rowT
+
+/-- Run the shared recursive entry from a prepared row worker. Its directory,
+payload, and saved frame contribute only a fixed rate per parent cell. -/
+theorem installedSeededSiteMove {U P : Type} {T Q : ℕ}
+    (base : Fin rowT ↪ Fin T) (out : Fin (142081+2) ↪ Fin T) (apart : ∀ i j, base i ≠ out j)
+    (fixed : Fin rowT ↪ Fin T) (returned : Fin (142081+2) ↪ Fin T)
+    (aux : Fin 2 ↪ Fin T) (slots : List (Fin T)) (unique : slots.Nodup) (entry route : P)
+    (fixedOff : ∀ i j, fixed i ≠ base j) (returnedOff : ∀ i j, returned i ≠ base j)
+    (auxOff : ∀ i j, aux i ≠ base j) (i : Fin nodeChildren5.length)
+    (capacity : let q := 7+(CyclicRowCycle.states 142080+5)+4; q+q ≤ Q) (rate : ℕ)
+    (large : 600 ≤ rate) :
+    ∃ code : Pr P T Q prime U, ∀ host : P → Pr P T Q prime U,
+      InstalledRowSite host entry route fixed returned (rowFan.trans base) out (base ∘ rowHeaders) aux slots →
+      SeededSiteMove host code entry base fixed out returned aux slots i rate (siteMoveRate slots.length rate) := by
   obtain ⟨code,run⟩ := installedSiteMoveSplit (U := U) base out apart fixed returned aux slots unique
     entry route fixedOff returnedOff auxOff i capacity
   let frameRate := (slots.length+1)*rate
-  refine ⟨code,(prime+9)*(frameRate+2000000000)+3*frameRate+2100000000+4*rowT,?_⟩
-  intro host site p c child root cutoff x u S data ready directory price worker record mass
-  obtain ⟨ctrl,stock,workspace⟩ := ready
-  have outside {j} (off : ∀ k, j ≠ base k) := workspace j (fun ⟨k,e⟩ => off _ e.symm)
-  have bank j : S.L (base (rowSplit j)) = [] ∧ S.R (base (rowSplit j)) = [] := by
-    apply workspace
-    rintro ⟨k,eq⟩
-    have h := congrArg Fin.val (base.injective eq)
+  refine ⟨code,?_⟩
+  intro host site p c child root cutoff x u S data parent controls empty loaded bounded exterior fixedFree returnedFree outFree auxTmp auxSaved price worker record mass
+  have ctrl : MoveControls p _ _ _ _ _ _ (embStk base S) := controls.restore (by
+    intro j mem
+    apply loaded
+    rintro rfl
+    exact (by decide : rowSource ∉ parentMoveReset
+      ((Fin.castLEEmb (Nat.le_succ 38)).trans rowRegisters) rowDirectory
+      (rowRegisters 38) rowCounters rowTemp rowBuffer) mem)
+  have privateBlank j (src : j ≠ rowSource) (off : ∀ h, rowParentHeaders h ≠ j) := by
+    obtain ⟨l,r⟩ := loaded j src
+    obtain ⟨hl,hr⟩ := empty j off
+    exact And.intro (l.trans hl) (r.trans hr)
+  have outsideSmall (j : Fin (intervalSplitTapes+1)) (k : Fin 57) : rowSmall k ≠ rowSplit j := by
+    intro eq
+    have h := congrArg Fin.val eq
     change k.val = 57+j.val at h
     omega
+  have bank j := privateBlank (rowSplit j) (outsideSmall j 56).symm (fun h => by
+    fin_cases h <;> apply outsideSmall)
   have scratch := ctrl.scratch
   have tmp := scratch rowTemp (by simp [parentMoveScratch])
   have buf := scratch rowBuffer (by simp [parentMoveScratch])
   have positive : 0 < p.cells := by have := p.remainderSetup_le 1; omega
   have rateBound := Nat.mul_le_mul_left rate positive
-  have saved := (show RowMoveReady base p (rate*p.cells) S from ⟨ctrl,stock,workspace⟩).savedStock
-    (by omega) directory slots
+  have saved := ctrl.savedStock base slots
+    (rate*p.cells) (fun k hk off => by
+      by_cases inside : k ∈ Set.range base
+      · obtain ⟨j,rfl⟩ := inside
+        by_cases src : j = rowSource
+        · exact src ▸ bounded
+        obtain ⟨l,r⟩ := privateBlank j src (fun h eq => off h (congrArg base eq))
+        simp only [l,r,cleanupWeight,List.length_nil,Nat.mul_zero,Nat.add_zero,Nat.zero_add]
+        omega
+      · exact exterior k hk inside)
   rw [max_eq_right (Nat.mul_le_mul_right p.cells large)] at saved
   have scale : rate*p.cells ≤ frameRate*p.cells := by
     dsimp [frameRate]
@@ -229,9 +242,8 @@ theorem installedReadySiteMove {U P : Type} {T Q : ℕ}
     omega
   apply run host site p c child x u S data (fun j => (bank j).1) (fun j => (bank j).2)
     tmp.1 tmp.2 buf.2 _ ctrl.clock ctrl.radix ctrl.middle _ ctrl.inherited
-    (root ▸ cutoff ▸ ctrl.stop) (fun j => outside (fixedOff j)) (fun j => outside (returnedOff j))
-    (fun j => outside (fun k => (apart k j).symm)) (outside (auxOff 0)).2 (outside (auxOff 1)).2
-    price worker frameRate _ (stock.trans scale)
+    (root ▸ cutoff ▸ ctrl.stop) fixedFree returnedFree outFree auxTmp auxSaved
+    price worker frameRate _ (bounded.trans scale)
   · intro j
     exact (scratch _ (List.mem_append_left _ (List.mem_append_right _ (List.mem_ofFn.mpr ⟨j,rfl⟩)))).2
   · intro j hj
@@ -241,5 +253,47 @@ theorem installedReadySiteMove {U P : Type} {T Q : ℕ}
   · dsimp [frameRate]
     rw [Nat.succ_mul,Nat.add_mul,Nat.mul_assoc]
     omega
+
+/-- Compile all scheduled MOVE sites against one recursive table. Both node branches
+can use the compiled programs, so their definitions may be chosen after installation. -/
+theorem installScheduledMoves {I W U : Type} {T Q : ℕ}
+    (site : I → Fin rowT ↪ Fin T) (result : I → Fin (142081+2) ↪ Fin T)
+    (apart : ∀ i j k, site i j ≠ result i k) (index : I → Fin nodeChildren5.length)
+    (capacity : let q := 7+(CyclicRowCycle.states 142080+5)+4; q+q ≤ Q)
+    (rate : ℕ) (large : 600 ≤ rate) :
+    let B := rowT+((142081+2)+2)
+    let caller := Fin.castAddEmb B (n := T)
+    let privateBank := Fin.natAddEmb T (m := B)
+    let fixed := (Fin.castAddEmb ((142081+2)+2) (n := rowT)).trans privateBank
+    let rest := (Fin.natAddEmb rowT (m := (142081+2)+2)).trans privateBank
+    let returned := (Fin.castAddEmb 2 (n := 142081+2)).trans rest
+    let aux := (Fin.natAddEmb (142081+2) (m := 2)).trans rest
+    ∃ (k : ℕ) (ports : Fin k ↪ Fin (T+B)),
+    let Label := Option ((I ⊕ W) ⊕ (Fin k × Bool))
+    let Prog := Pr Label (T+B) Q prime U
+    let slots := frameSlots ports
+    let frame := fun f : Fin k × Bool => some (Sum.inr f) (α := (I ⊕ W) ⊕ (Fin k × Bool))
+    let child : Prog := ((.call none) : Prog).seq (clearWorkTapes slots)
+    ∃ (routes moves : I → Prog) (overhead : ℕ), ∀ (wide band : Prog) (workers : W → Prog),
+    let host : Label → Prog := fun l => l.elim (recursiveBandDispatch (rowCompare.trans fixed) wide band)
+      (Sum.elim (Sum.elim routes workers) (frameProcedure ports frame child))
+    ∀ i, SeededSiteMove host (moves i) none ((site i).trans caller) fixed ((result i).trans caller)
+      returned aux slots (index i) rate overhead := by
+  intro B caller privateBank fixed rest returned aux
+  obtain ⟨k,ports,install⟩ := installRowSites (U := U) (W := W) (Q := Q) site result
+  refine ⟨k,ports,?_⟩
+  intro Label Prog slots frame child
+  obtain ⟨routes,routed⟩ := install
+  have exterior (j : Fin B) (l : Fin T) : privateBank j ≠ caller l := by
+    intro eq
+    have h := congrArg Fin.val eq
+    change T+j.val = l.val at h
+    omega
+  choose moves run using fun i => installedSeededSiteMove (U := U)
+    ((site i).trans caller) ((result i).trans caller) (fun j k => caller.injective.ne (apart i j k))
+    fixed returned aux slots (frameSlots_nodup ports) (none : Label) (some (.inl (.inl i)))
+    (fun _ _ => exterior _ _) (fun _ _ => exterior _ _) (fun _ _ => exterior _ _)
+    (index i) capacity rate large
+  exact ⟨routes,moves,siteMoveRate slots.length rate,fun wide band workers i => run i _ (routed wide band workers i)⟩
 
 end IntegerMultBounds.MathlibTM2.M6.BitNode
