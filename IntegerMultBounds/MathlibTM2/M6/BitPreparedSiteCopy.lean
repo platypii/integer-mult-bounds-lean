@@ -9,6 +9,63 @@ open IntegerMultBounds.Machine IntegerMultBounds.Networks Stack Host Cover.Fallb
 open Cover RecursiveInterchangeLayout Certificates.PR589 M8.Machine.Segments
 open Shared50ModularControl (prime)
 
+/-- Allocate a distinct pair of controls for each COPY window. The owners
+remain in the original bank, and adjoining the pairs preserves disjointness
+of the private work lists in every enclosing machine. -/
+theorem placeCopyWindowCounters {T n : ℕ} (fan : Fin (142081+2) ↪ Fin T) :
+    let bank := Fin.castAddEmb (n*2) (n := T)
+    ∃ localFan : Fin n → Fin (142081+2) ↪ Fin (T+n*2),
+    ∀ {G : ℕ} (outer : Fin (T+n*2) ↪ Fin G),
+    let old := bank.trans outer
+    let ctr := fun j => ((Fin.natAddEmb 142081 (m := 2)).trans (localFan j)).trans outer
+    (∀ j (k : Fin 142081), outer (localFan j (k.castAdd 2)) = old (fan (k.castAdd 2))) ∧
+    (∀ j k, ctr j k ∉ Set.range old) ∧
+    (∀ j (tmp saved : Fin T), let src := fan ((1 : Fin 2).natAdd 142081)
+      [src,tmp,saved].Nodup → [old src,ctr j 1,old tmp,old saved].Nodup) ∧
+    ∀ core : Fin n → List (Fin G), (∀ j k, k ∈ core j → k ∈ Set.range old) →
+      (∀ i j, i ≠ j → (core i).Disjoint (core j)) →
+      ∀ i j, i ≠ j → (core i ++ (List.finRange 2).map (ctr i)).Disjoint
+        (core j ++ (List.finRange 2).map (ctr j)) := by
+  intro bank
+  let pair (j : Fin n) : Fin 2 ↪ Fin (n*2) :=
+    ⟨fun k => finProdFinEquiv (j,k),fun _ _ eq => congrArg Prod.snd (finProdFinEquiv.injective eq)⟩
+  let owners := (Fin.castAddEmb 2 (n := 142081)).trans fan
+  let localFan (j : Fin n) := (finSumFinEquiv.symm.toEmbedding.trans (owners.sumMap (pair j))).trans
+    finSumFinEquiv.toEmbedding
+  refine ⟨localFan,?_⟩
+  intro G outer old ctr
+  have atOwner j (k : Fin 142081) : outer (localFan j (k.castAdd 2)) = old (fan (k.castAdd 2)) := by
+    simp [localFan,old,bank,owners]
+    rw [@finSumFinEquiv_symm_apply_castAdd 142081 2 k]
+    rfl
+  have atCounter j k : ctr j k = outer ((pair j k).natAdd T) := by
+    change outer (localFan j (k.natAdd 142081)) = _
+    simp [localFan]
+    rw [@finSumFinEquiv_symm_apply_natAdd 142081 2 k]
+    rfl
+  have away j k : ctr j k ∉ Set.range old := by
+    rintro ⟨x,eq⟩
+    rw [atCounter] at eq
+    have h := congrArg Fin.val (outer.injective eq)
+    change x.val = T+(pair j k).val at h
+    omega
+  refine ⟨atOwner,away,?_,?_⟩
+  · intro j tmp saved src distinct
+    have miss (k : Fin T) : ctr j 1 ≠ old k := fun eq => away j 1 ⟨k,eq.symm⟩
+    simpa [List.nodup_cons,old.injective.eq_iff,miss,Ne.symm (miss src)] using distinct
+  intro core inside apart i j ne k hi hj
+  rcases List.mem_append.mp hi with a | a <;> rcases List.mem_append.mp hj with b | b
+  · exact apart i j ne a b
+  · obtain ⟨l,_,rfl⟩ := List.mem_map.mp b
+    exact away j l (inside i _ a)
+  · obtain ⟨l,_,rfl⟩ := List.mem_map.mp a
+    exact away i l (inside j _ b)
+  · obtain ⟨l,_,rfl⟩ := List.mem_map.mp a
+    obtain ⟨h,_,eq⟩ := List.mem_map.mp b
+    rw [atCounter,atCounter] at eq
+    have same := (Fin.natAddEmb T).injective (outer.injective eq)
+    exact ne (congrArg Prod.fst (finProdFinEquiv.injective same)).symm
+
 /-- Execute an installed COPY window from the shared owner bank, with two
 fresh counter tapes. The scheduled child occurs once in its price. -/
 theorem preparedSiteCopy (stage : Fin 9) (phase : StageRun) (j : CopyIndex) :
@@ -148,27 +205,36 @@ theorem installedCopyPhaseRun (stage : Fin 9) (phase : StageRun) :
     let index := fun j : CopyIndex => (Sum.inl (stage,phase,Sum.inl j) : NodeIntervalSite)
     let spec := fun j : CopyIndex => basisOccurrence (.inl j)
     ∃ (A B : CopyIndex → List (FlatCoordinateSchedule.Op 16)) (basisRate states : CopyIndex → ℕ),
-    ∀ {P U : Type} {T Q : ℕ} (intervals : NodeIntervalSite → Pr P T Q prime U)
-      (a : ∀ j, Fin (FlatCoordinateCleanSchedule.tapeCount (A j)) ↪ Fin T)
-      (b : ∀ j, Fin (FlatCoordinateCleanSchedule.tapeCount (B j)) ↪ Fin T)
-      (ports : NodeIntervalSite → Fin (rowSwapBlock.tapes+35) ↪ Fin T)
-      (base : NodeIntervalSite → Fin rowT ↪ Fin T) (fixed : Fin rowT ↪ Fin T)
-      (out : NodeIntervalSite → Fin (142081+2) ↪ Fin T) (returned fan : Fin (142081+2) ↪ Fin T)
-      (localFan : CopyIndex → Fin (142081+2) ↪ Fin T) (aux : Fin 2 ↪ Fin T) (slots : List (Fin T)) (entry : P),
+    ∀ {L : ℕ} (src : Fin (142081+2) ↪ Fin L),
+    let n := Copy.lifecycles.length
+    ∃ locals : CopyIndex → Fin (142081+2) ↪ Fin (L+n*2),
+    ∀ {P U : Type} {T Q : ℕ} (outer : Fin (L+n*2) ↪ Fin T) (intervals : NodeIntervalSite → Pr P T Q prime U)
+      (enter : ∀ j, Fin (FlatCoordinateCleanSchedule.tapeCount (A j)) ↪ Fin L)
+      (leave : ∀ j, Fin (FlatCoordinateCleanSchedule.tapeCount (B j)) ↪ Fin L)
+      (regs : NodeIntervalSite → Fin (rowSwapBlock.tapes+35) ↪ Fin L)
+      (rows : NodeIntervalSite → Fin rowT ↪ Fin L) (row : Fin rowT ↪ Fin L)
+      (results : NodeIntervalSite → Fin (142081+2) ↪ Fin L) (result : Fin (142081+2) ↪ Fin L)
+      (scratch : Fin 2 ↪ Fin L) (slots : List (Fin T)) (entry : P),
+    let old := (Fin.castAddEmb (n*2)).trans outer
+    let a := fun j => (enter j).trans old
+    let b := fun j => (leave j).trans old
+    let ports := fun i => (regs i).trans old
+    let base := fun i => (rows i).trans old
+    let fixed := row.trans old
+    let out := fun i => (results i).trans old
+    let returned := result.trans old
+    let fan := src.trans old
+    let localFan := fun j => (locals j).trans outer
+    let aux := scratch.trans old
     let core := fun j => scalarWindowWork (a j) (b j) (ports (index j)) (base (index j)) (out (index j)) fan
     let ctr := fun j => (Fin.natAddEmb 142081 (m := 2)).trans (localFan j)
     let work := fun j => core j ++ (List.finRange 2).map (ctr j)
-    (∀ j (i : Fin 142081), localFan j (i.castAdd 2) = fan (i.castAdd 2)) →
-    (∀ j i, ctr j i ∉ Set.range fan ∧ ctr j i ∉ Set.range (a j) ∧ ctr j i ∉ Set.range (b j) ∧
-      ctr j i ∉ Set.range (ports (index j)) ∧ ctr j i ∉ Set.range (base (index j)) ∧ ctr j i ∉ Set.range (out (index j)) ∧
-      ctr j i ∉ Set.range fixed ∧ ctr j i ∉ Set.range returned ∧ ctr j i ∉ Set.range aux) →
-    (∀ j, [fan ((1 : Fin 2).natAdd 142081),ctr j 1,aux 0,aux 1].Nodup) →
     (∀ k, k ∉ Set.range fixed → k ∉ Set.range returned → k ∈ slots) →
     (∀ j, SiteBasisLayout (A j) (B j) (a j) (b j) (ports (index j)) (base (index j)) (out (index j)) fan ((spec j).owner stage phase)) →
-    (∀ i j, i ≠ j → (work i).Disjoint (work j)) →
+    (∀ i j, i ≠ j → (core i).Disjoint (core j)) →
     (∀ j k, k ≠ rowSource → base (index j) k ∈ core j) → (∀ j k, out (index j) k ∈ core j) →
     (∀ k, k ∈ Set.range fixed ∨ k ∈ Set.range returned ∨ k ∈ Set.range aux →
-      k ∉ Set.range fan ∧ ∀ j, k ∉ work j) →
+      k ∉ Set.range fan ∧ ∀ j, k ∉ core j) →
     (∀ j, states j ≤ Q ∧ stateCount (FlatCoordinateCleanSchedule.program (A j)) ≤ Q ∧
       stateCount (FlatCoordinateCleanSchedule.program (B j)) ≤ Q) →
     ∃ code : Pr P T Q prime U, ∀ (host : P → Pr P T Q prime U) (setup : NodeIntervalSite → ℕ → ℕ) (swaps : NodeIntervalSite → ℕ),
@@ -191,46 +257,99 @@ theorem installedCopyPhaseRun (stage : Fin 9) (phase : StageRun) :
       (setup (index j) (rate+loadRate+(basisRate j+78))+swaps (index j)*swapVolumeRate p.w+
         basisRate j+390+3*(rate+loadRate)+13*(76*(Copy.lifecycles[j.val].targets.length+2)*142088+12)+
         142081*(rate+33)+(core j).length*rate+46)*p.cells
-    ∀ x u (S : Stacks T prime) (parent : CopyIndex → Stacks rowT prime), ScalarWindowReturn fan [] x 0 S S →
-    (∀ j i, S.L (ctr j i) = [] ∧ S.R (ctr j i) = []) →
+    ∀ (writer : Pr P T Q prime U) x u v (caller S : Stacks T prime) elapsed bill (parent : CopyIndex → Stacks rowT prime),
+    Exec host writer (mk u caller) elapsed (mk v S) → v.user = u.user → CleanupBound caller S elapsed bill →
+    (∀ k, cleanupWeight (S.L k) (S.R k) ≤ max (600*p.cells) (cleanupWeight (caller.L k) (caller.R k))) →
+    (∀ k, (∀ j, k ∉ core j) → S.L k = caller.L k ∧ S.R k = caller.R k) →
+    (∀ j k, let l := base (index j) k
+      S.L l = caller.L l ∧ S.R l = caller.R l) →
+    (∀ j k, let l := out (index j) k
+      S.L l = caller.L l ∧ S.R l = caller.R l) →
+    ScalarWindowReturn fan [] x 0 caller caller →
+    (∀ j i, caller.L (ctr j i) = [] ∧ caller.R (ctr j i) = []) →
     (∀ j (k : Fin (rowSwapBlock.tapes+35)), k.val ≠ 24 →
       S.L (ports (index j) k) = X.L k ∧ S.R (ports (index j) k) = X.R k) →
-    (∀ j, SiteMoveReady (base (index j)) fixed (out (index j)) returned aux slots p rate S (parent j)) →
+    (∀ j, SiteMoveReady (base (index j)) fixed (out (index j)) returned aux slots p rate caller (parent j)) →
     (∀ j, CopyBasisWorkspace (p.w+1) W (A j) (a j) S ∧ CopyBasisWorkspace (p.w+1) W (B j) (b j) S) →
-    S.L (aux 0) = [] →
-    ∃ z F n y, Exec host code (mk u S) n (mk z F) ∧ z.user = u.user ∧
-      CleanupBound S F n ((List.ofFn price).sum+1) ∧
-      ScalarWindowReturn fan ((List.finRange Copy.lifecycles.length).flatMap work) y 0 S F ∧
+    caller.L (aux 0) = [] →
+    ∃ z F n y, Exec host (writer.seq code) (mk u caller) n (mk z F) ∧ z.user = u.user ∧
+      CleanupBound caller F n (bill+((List.ofFn price).sum+1)) ∧
+      ScalarWindowReturn fan ((List.finRange Copy.lifecycles.length).flatMap work) y 0 caller F ∧
       InvocationComponentEffect stage phase (p.w+1) (M^112*p.B) p.stageFactor 1 x y := by
   classical
   intro index spec
   choose A B basisRate states install using preparedSiteCopy stage phase
   refine ⟨A,B,basisRate,states,?_⟩
-  intro P U T Q intervals a b ports base fixed out returned fan localFan aux slots entry core ctr work
-    owners privateCtr distinct covers layout apart baseIn outIn common cap
+  intro L src n
+  obtain ⟨locals,placed⟩ := placeCopyWindowCounters (n := n) src
+  refine ⟨locals,?_⟩
+  intro P U T Q outer intervals enter leave regs rows row resultBanks result scratch slots entry old a b ports
+    base fixed out returned fan localFan aux core ctr work covers layout apart baseIn outIn common cap
+  obtain ⟨owners,counters,copyPorts,separateWork⟩ := placed outer
+  have off {m : ℕ} (bank : Fin m ↪ Fin L) j i : ctr j i ∉ Set.range (bank.trans old) :=
+    fun ⟨k,eq⟩ => counters j i ⟨bank k,eq⟩
   have mem j k : k ∈ core j ↔ k ∉ Set.range fan ∧ (k ∈ Set.range (a j) ∨ k ∈ Set.range (b j) ∨
       k ∈ Set.range (ports (index j)) ∨ k ∈ Set.range (base (index j)) ∨ k ∈ Set.range (out (index j))) := by
     simp [core,scalarWindowWork]
+  have coreInside j k (h : k ∈ core j) : k ∈ Set.range old := by
+    rcases ((mem j k).1 h).2 with ⟨l,rfl⟩ | ⟨l,rfl⟩ | ⟨l,rfl⟩ | ⟨l,rfl⟩ | ⟨l,rfl⟩
+    all_goals exact ⟨_,rfl⟩
+  have shared k (hk : k ∈ Set.range fixed ∨ k ∈ Set.range returned ∨ k ∈ Set.range aux) :
+      k ∉ Set.range fan ∧ ∀ j, k ∉ work j := by
+    refine ⟨(common k hk).1,?_⟩
+    intro j h
+    rcases List.mem_append.mp h with used | used
+    · exact (common k hk).2 j used
+    · obtain ⟨i,_,rfl⟩ := List.mem_map.mp used
+      exact hk.elim (off row j i) (fun h => h.elim (off result j i) (off scratch j i))
   have separate j k (hk : k ∈ Set.range fixed ∨ k ∈ Set.range returned ∨ k ∈ Set.range aux) :
       k ∉ Set.range (a j) ∧ k ∉ Set.range fan := by
     have h := common k hk
-    exact ⟨fun ha => h.2 j (List.mem_append_left _ ((mem j k).2 ⟨h.1,Or.inl ha⟩)),h.1⟩
+    exact ⟨fun ha => h.2 j ((mem j k).2 ⟨h.1,Or.inl ha⟩),h.1⟩
+  have scratchOff (k : Fin 2) : src ((1 : Fin 2).natAdd 142081) ≠ scratch k := fun eq =>
+    (common _ (Or.inr (Or.inr ⟨k,rfl⟩))).1 ⟨_,congrArg old eq⟩
+  have distinct : [src ((1 : Fin 2).natAdd 142081),scratch 0,scratch 1].Nodup := by
+    simp [scratch.injective.eq_iff]
+    exact ⟨scratchOff 0,scratchOff 1⟩
   choose code run using fun j => install j intervals (a j) (b j) ports base fixed out returned fan (localFan j) aux slots entry
-    (owners j) (privateCtr j) (distinct j) covers (layout j)
+    (owners j) (fun i => ⟨off src j i,off (enter j) j i,off (leave j) j i,off (regs (index j)) j i,
+      off (rows (index j)) j i,off (resultBanks (index j)) j i,off row j i,off result j i,off scratch j i⟩)
+    (copyPorts j _ _ distinct) covers (layout j)
     (fun k => separate j _ (Or.inl ⟨k,rfl⟩)) (fun k => separate j _ (Or.inr (Or.inl ⟨k,rfl⟩)))
     (fun k => separate j _ (Or.inr (Or.inr ⟨k,rfl⟩)))
     (fun k hk => ((mem j _).1 (baseIn j k hk)).1) (fun k => ((mem j _).1 (outIn j k)).1)
-    (fun k hk => (common _ (Or.inr (Or.inr ⟨k,rfl⟩))).2 j (List.mem_append_left _ hk))
+    (fun k => (common _ (Or.inr (Or.inr ⟨k,rfl⟩))).2 j)
     (cap j).1 (cap j).2.1 (cap j).2.2
   refine ⟨(List.finRange Copy.lifecycles.length).foldr (fun j tail => (code j).seq tail) (.act .done),?_⟩
   intro host setup swaps table rate large p blocks pos rows label wide D R smaller W M inst archive X loadRate price
-    x u S parent compact fresh written ready basis tmp
+    writer x u v caller S elapsed bill parent write writerUser writerBill stockBound exterior rowEq outEq
+    compact blankCtr written initial basis auxBlank
+  have held k (hk : k ∈ Set.range fan ∨ k ∈ Set.range fixed ∨ k ∈ Set.range returned ∨ k ∈ Set.range aux) :=
+    exterior k (hk.elim (fun inside j used => ((mem j _).1 used).1 inside) (fun h => (common k h).2))
+  have fanEq k := held (fan k) (Or.inl ⟨k,rfl⟩)
+  obtain ⟨start,tmp,entryReady⟩ := preparedPhaseEntry (base := base ∘ index) (out := out ∘ index)
+    large stockBound held rowEq outEq compact auxBlank initial
+  have fresh j i := exterior (ctr j i) (fun l h => counters j i (coreInside l _ h))
+  let order := List.finRange Copy.lifecycles.length
+  suffices phaseRun : ∃ z F n y, Exec host (order.foldr (fun j tail => (code j).seq tail) (.act .done)) (mk v S) n (mk z F) ∧
+      z.user = v.user ∧ CleanupBound S F n ((List.ofFn price).sum+1) ∧
+      ScalarWindowReturn fan (order.flatMap work) y 0 S F ∧
+      InvocationComponentEffect stage phase (p.w+1) (M^112*p.B) p.stageFactor 1 x y by
+    obtain ⟨z,F,n,y,exec,user,paid,done,effect⟩ := phaseRun
+    refine ⟨z,F,_,y,write.seq exec,user.trans writerUser,writerBill.seq paid,?_,effect⟩
+    refine ⟨done.fanData,done.words,?_,done.empty,?_⟩
+    · intro i
+      simpa only [(fanEq _).1,(fanEq _).2] using done.counters i
+    · intro k off unused
+      have eq := exterior k (fun j hj => unused (List.mem_flatMap.mpr
+        ⟨j,List.mem_finRange j,List.mem_append_left _ hj⟩))
+      exact ⟨(done.frame k off unused).1.trans eq.1,(done.frame k off unused).2.trans eq.2⟩
   apply copyPhaseRun stage phase host fan code work price p rate p.stageCells (by omega) (base ∘ index)
-    (out ∘ index) fixed returned aux slots parent _ apart (fun j k hk => List.mem_append_left _ (baseIn j k hk))
-    (fun j k => List.mem_append_left _ (outIn j k)) common x u S compact ready
+    (out ∘ index) fixed returned aux slots parent _ (separateWork core coreInside apart) (fun j k hk => List.mem_append_left _ (baseIn j k hk))
+    (fun j k => List.mem_append_left _ (outIn j k)) shared x v S start entryReady
   · intro j data v E live same tmpEq stock row
     obtain ⟨z,F,n,y,exec,user,paid,done,effect⟩ := run j host setup swaps table rate large p blocks pos rows label wide D R smaller S data v E (parent j)
-      (fresh j) same live (written j) row (basis j).1 (basis j).2 (tmpEq.trans tmp) stock
+      (fun i => ⟨(fresh j i).1.trans (blankCtr j i).1,(fresh j i).2.trans (blankCtr j i).2⟩) same live (written j) row (basis j).1 (basis j).2 (tmpEq.trans tmp) stock
     refine ⟨z,F,n,y,exec,user,?_,done,effect⟩
     intro js nd
     have charge := paid js nd
@@ -245,6 +364,6 @@ theorem installedCopyPhaseRun (stage : Fin 9) (phase : StageRun) :
     rcases List.mem_append.mp hk with h | h
     · exact ((mem j k).1 h).1
     · obtain ⟨i,_,rfl⟩ := List.mem_map.mp h
-      exact (privateCtr j i).1
+      exact off src j i
 
 end IntegerMultBounds.MathlibTM2.M6.BitNode

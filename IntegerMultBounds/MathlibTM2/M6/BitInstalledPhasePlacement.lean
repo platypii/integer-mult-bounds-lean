@@ -348,6 +348,51 @@ theorem writtenWindowRecord {T w W : ℕ} (ports : Fin (rowSwapBlock.tapes+35) �
   · intro k hk
     exact ⟨(written k (by omega)).1.trans (empty k hk).1,(written k (by omega)).2.trans (empty k hk).2⟩
 
+/-- Header preparation preserves compact owner words and all row-entry bounds
+when it preserves the shared ports and writes only bounded private stock. -/
+theorem preparedPhaseEntry {J : Type} {T V : ℕ} {p : CutoffNodeInput} {rate : ℕ}
+    {base : J → Fin rowT ↪ Fin T} {out : J → Fin (142081+2) ↪ Fin T} {fixed : Fin rowT ↪ Fin T}
+    {fan returned : Fin (142081+2) ↪ Fin T} {aux : Fin 2 ↪ Fin T} {slots : List (Fin T)}
+    {caller S : Stacks T prime} {parent : J → Stacks rowT prime} {x : Fin 142081 → Fin V → ZMod 2}
+    (large : 600 ≤ rate)
+    (stockBound : ∀ k, cleanupWeight (S.L k) (S.R k) ≤ max (600*p.cells) (cleanupWeight (caller.L k) (caller.R k)))
+    (shared : ∀ k, k ∈ Set.range fan ∨ k ∈ Set.range fixed ∨ k ∈ Set.range returned ∨ k ∈ Set.range aux →
+      S.L k = caller.L k ∧ S.R k = caller.R k)
+    (rowEq : ∀ j k, S.L (base j k) = caller.L (base j k) ∧ S.R (base j k) = caller.R (base j k))
+    (outEq : ∀ j k, S.L (out j k) = caller.L (out j k) ∧ S.R (out j k) = caller.R (out j k))
+    (compact : ScalarWindowReturn fan [] x 0 caller caller) (auxBlank : caller.L (aux 0) = [])
+    (initial : ∀ j, SiteMoveReady (base j) fixed (out j) returned aux slots p rate caller (parent j)) :
+    ScalarWindowReturn fan [] x 0 S S ∧ S.L (aux 0) = [] ∧
+      ∀ j, SiteMoveReady (base j) fixed (out j) returned aux slots p rate S (parent j) := by
+  have fanEq k := shared (fan k) (Or.inl ⟨k,rfl⟩)
+  have start : ScalarWindowReturn fan [] x 0 S S := by
+    refine ⟨?_,?_,fun _ => by simp,by simp,fun _ _ _ => ⟨rfl,rfl⟩⟩
+    · intro i h
+      simpa only [embStk,Function.comp_apply,(fanEq i).1,(fanEq i).2] using compact.fanData i h
+    · intro i
+      rw [(fanEq _).1,(fanEq _).2]
+      exact compact.words i
+  have auxEq k := shared (aux k) (Or.inr (Or.inr (Or.inr ⟨k,rfl⟩)))
+  have tmp := (auxEq 0).1.trans auxBlank
+  have bounded k (old : cleanupWeight (caller.L k) (caller.R k) ≤ rate*p.cells) :=
+    (stockBound k).trans (max_le (Nat.mul_le_mul_right _ large) old)
+  have entryReady j : SiteMoveReady (base j) fixed (out j) returned aux slots p rate S (parent j) := by
+    have old := initial j
+    refine ⟨old.controls,old.empty,?_,bounded _ old.payload,fun k hk off => bounded _ (old.exterior k hk off),?_,?_,?_,?_,?_⟩
+    · intro k ne
+      exact ⟨(rowEq j k).1.trans (old.loaded k ne).1,(rowEq j k).2.trans (old.loaded k ne).2⟩
+    · intro k
+      obtain ⟨l,r⟩ := shared _ (Or.inr (Or.inl ⟨k,rfl⟩))
+      exact ⟨l.trans (old.fixedFree k).1,r.trans (old.fixedFree k).2⟩
+    · intro k
+      obtain ⟨l,r⟩ := shared _ (Or.inr (Or.inr (Or.inl ⟨k,rfl⟩)))
+      exact ⟨l.trans (old.returnedFree k).1,r.trans (old.returnedFree k).2⟩
+    · intro k
+      exact ⟨(outEq j k).1.trans (old.outFree k).1,(outEq j k).2.trans (old.outFree k).2⟩
+    · exact (auxEq 0).2.trans old.tmp
+    · exact (auxEq 1).2.trans old.saved
+  exact ⟨start,tmp,entryReady⟩
+
 /-- Compose the installed MOVE programs for a selected phase, charging each
 recursive child and each window's local work once. -/
 theorem installedScalarPhaseRun (stage : Fin 9) (phase : StageRun) (afterCopy : Bool) :
@@ -436,32 +481,7 @@ theorem installedScalarPhaseRun (stage : Fin 9) (phase : StageRun) (afterCopy : 
   have shared k (hk : k ∈ Set.range fan ∨ k ∈ Set.range fixed ∨ k ∈ Set.range returned ∨ k ∈ Set.range aux) :=
     exterior k (hk.elim (fun inside j used => ((mem j _).1 used).1 inside) (fun h => (common k h).2))
   have fanEq k := shared (fan k) (Or.inl ⟨k,rfl⟩)
-  have start : ScalarWindowReturn fan [] x 0 S S := by
-    refine ⟨?_,?_,fun _ => by simp,by simp,fun _ _ _ => ⟨rfl,rfl⟩⟩
-    · intro i h
-      simpa only [embStk,Function.comp_apply,(fanEq i).1,(fanEq i).2] using compact.fanData i h
-    · intro i
-      rw [(fanEq _).1,(fanEq _).2]
-      exact compact.words i
-  have auxEq k := shared (aux k) (Or.inr (Or.inr (Or.inr ⟨k,rfl⟩)))
-  have tmp := (auxEq 0).1.trans auxBlank
-  have bounded k (old : cleanupWeight (caller.L k) (caller.R k) ≤ rate*p.cells) :=
-    (stockBound k).trans (max_le (Nat.mul_le_mul_right _ large) old)
-  have entryReady j : SiteMoveReady (base j) fixed (out j) returned aux slots p rate S (parent j) := by
-    have old := initial j
-    refine ⟨old.controls,old.empty,?_,bounded _ old.payload,fun k hk off => bounded _ (old.exterior k hk off),?_,?_,?_,?_,?_⟩
-    · intro k ne
-      exact ⟨(rowEq j k).1.trans (old.loaded k ne).1,(rowEq j k).2.trans (old.loaded k ne).2⟩
-    · intro k
-      obtain ⟨l,r⟩ := shared _ (Or.inr (Or.inl ⟨k,rfl⟩))
-      exact ⟨l.trans (old.fixedFree k).1,r.trans (old.fixedFree k).2⟩
-    · intro k
-      obtain ⟨l,r⟩ := shared _ (Or.inr (Or.inr (Or.inl ⟨k,rfl⟩)))
-      exact ⟨l.trans (old.returnedFree k).1,r.trans (old.returnedFree k).2⟩
-    · intro k
-      exact ⟨(outEq j k).1.trans (old.outFree k).1,(outEq j k).2.trans (old.outFree k).2⟩
-    · exact (auxEq 0).2.trans old.tmp
-    · exact (auxEq 1).2.trans old.saved
+  obtain ⟨start,tmp,entryReady⟩ := preparedPhaseEntry large stockBound shared rowEq outEq compact auxBlank initial
   let archive := binSyms (A := prime) p.root.width.size p.cutoff
   choose seed record seedAt clean using fun j => writtenWindowRecord (ports j) archive S (written j)
   suffices phaseRun : ∃ z F n, Exec host (order.foldr (fun j tail => (code j).seq tail) (.act .done)) (mk v S) n (mk z F) ∧
