@@ -138,7 +138,7 @@ theorem preparedWidePrefix {U K : Type} {T : ℕ} (blocks : ℕ)
       exact keepS i
     obtain ⟨f,o,b⟩ := h.resolve_right (fun k => k.elim hc hs)
     exact frame l f (fun i eq => hc ⟨i,eq⟩) (fun i eq => hs ⟨i,eq⟩) o b
-  obtain ⟨y,L,z,t,exec,bill,user,quiet,out,compact,action⟩ := run p pos rows align off wide idleRec x u S
+  obtain ⟨y,L,z,t,exec,bill,user,quiet,out,compact,_,_,action⟩ := run p pos rows align off wide idleRec x u S
     (cost p+16*(S.R (front (control cut))).length+price 0+price 1)
     (fun state => (Piece.stage 1).run ((Piece.stage 0).run state)) saved
     ⟨v,E,m,a,start,same,paid,owners,stock,kept,fun j _ => keepC j,chart,chartScratch,act⟩

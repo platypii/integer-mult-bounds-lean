@@ -79,6 +79,8 @@ theorem wideStageWindow {U K L : Type} {T : ℕ} (blocks : ℕ)
           (∀ l, (∀ i, fan i ≠ l) → (∀ j, front j = l → j ∈ saved) → F.L l = S.L l ∧ F.R l = S.R l) ∧
           HelperFan (full.trans front) y F ∧
           (∀ i, cleanupWeight (F.L (fan i)) (F.R (fan i)) ≤ 2*p.cells+4) ∧
+          (∀ i : Fin 4, F.R (front (words (i.castAdd 2))) = stageChartWords (p.w+1) W false i) ∧
+          (∀ i : Fin 2, F.R (front (words (i.natAdd 4))) = []) ∧
           (∀ j : Fin W, let addr := fun v => flatWindowEquiv (p.w+1) W (windowState (p.w+1) v,j)
             readRoles addr y = (Piece.remainder stage.val).run (effect (readRoles addr x))) := by
   intro owners H G front fan parent caller regs fields count bank r cut reset unique sourceOff bankOff sourceBank slot selected arena place share table body machine
@@ -103,8 +105,9 @@ theorem wideStageWindow {U K L : Type} {T : ℕ} (blocks : ℕ)
     Function.injective_id (fun _ => rfl) finish q rfl A rfl
   change F' = F at view'
   subst F'
+  have chart i := (frame (front (words i)) (fun j => front.injective.ne (ow j i))).2
   refine ⟨y,F,z',m+n,first.seq second,(CleanupBound.place front away paid).seq cost,user'.trans (last.trans (user.trans same)),
-    ?_,?_,weight,fun j => (read j).trans (congrArg (Piece.remainder stage.val).run (act j))⟩
+    ?_,?_,weight,fun i => (chart _).trans (headers i),fun i => (chart _).trans (temps i),fun j => (read j).trans (congrArg (Piece.remainder stage.val).run (act j))⟩
   · intro l offFan keep
     have tail := frame l offFan
     by_cases hit : ∃ j, front j = l

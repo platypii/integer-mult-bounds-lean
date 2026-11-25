@@ -117,7 +117,7 @@ theorem preparedStageWindow {U K : Type} {T : ℕ} (blocks : ℕ) (stage window 
     rcases h with ⟨j,rfl⟩ | ⟨j,rfl⟩
     · exact keepC j
     · exact keepS j
-  obtain ⟨y,L,z,t,exec,bill,user,quiet,out,compact,action⟩ := run p pos rows align off wide idleRec x u S
+  obtain ⟨y,L,z,t,exec,bill,user,quiet,out,compact,_,_,action⟩ := run p pos rows align off wide idleRec x u S
     (cost p+8*(S.R (front (control cut))).length+price stage)
     (Piece.stage stage).run saved
     ⟨v,E,m,a,start,same,paid,owners,stock,kept,fun j _ => keepC j,chart,chartScratch,act⟩
