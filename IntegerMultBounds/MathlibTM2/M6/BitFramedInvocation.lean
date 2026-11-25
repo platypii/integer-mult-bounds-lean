@@ -10,22 +10,6 @@ open IntegerMultBounds.Machine IntegerMultBounds.Networks Stack Host Cover.Fallb
 open Cover RecursiveInterchangeLayout Certificates.PR589 M8.Machine.Segments
 open Shared50ModularControl (prime)
 
-noncomputable def framedCopyWork (T G : ℕ) (setup swaps rate basisRate : CopyIndex → ℕ) (p : CutoffNodeInput) :=
-  let V := (prime^(p.w+1))^16*p.stageWidth
-  let stockLimit := 2*V+4
-  let overhead := fun j : CopyIndex => (prime+9)*(600*p.cells)+2000001100*p.cells+3*(1192*p.cells+4)+4*T+2+rate j*(1+(setup j+swaps j*swapVolumeRate p.w)*p.cells)+
-      basisRate j*V+390+39*(75*V*142088+6)+13*(76*(Copy.lifecycles[j.val].targets.length+2)*V*142088+12)+22*V+35
-  (((178*9*p.cells+9*(8*p.root.width.size+6)+2)+2700*p.cells)+((List.ofFn overhead).sum+1)+4*G+1+142081*(stockLimit+14*V+19)+1)
-
-noncomputable def framedMoveWork (T G : ℕ) (b : Bool) (setup swaps rate basisRate scalarRate : Fin (selectedPhaseSchedule b).1.length → ℕ) (p : CutoffNodeInput) :=
-  let V := (prime^(p.w+1))^16*p.stageWidth
-  let stock := 2*V+4
-  let count := (selectedPhaseSchedule b).1.length
-  let overhead := fun j => (prime+9)*(600*p.cells)+2000001100*p.cells+3*(1192*p.cells+4)+4*T+2+rate j*(1+(setup j+swaps j*swapVolumeRate p.w)*p.cells)+
-      3*(stock+scalarRate j*V)+basisRate j*V+390+scalarRate j*V+142081*(stock+14*V+19)+1
-  ((178*count*p.cells+count*(8*p.root.width.size+6)+2)+max 1 count*(300*p.cells)+
-        ((List.ofFn overhead).sum+1)+4*G+1)
-
 /-- All three framed components preserve the same compact owner invariant. -/
 theorem framedInvocationPhase :
     ∃ need : ℕ, ∀ {P U : Type} {T Q : ℕ}, need ≤ Q → ∀ (host : P → Pr P T Q prime U)
@@ -36,6 +20,7 @@ theorem framedInvocationPhase :
     (stage : Fin 9) (phase : StageRun) (part : Option Bool),
     ∃ (L : ℕ) (fan : Fin (142081+2) ↪ Fin L) (F : Type) (body : F → Pr F L Q prime U)
       (work : CutoffNodeInput → ℕ),
+    (∃ C : ℕ, ∀ p, work p ≤ C*((1+swapVolumeRate p.w)*p.cells)) ∧
     ∀ {Z : ℕ} (outer : Fin (L+7) ↪ Fin Z) (parent : Fin rowT ↪ Fin Z),
     let arena := (Fin.castAddEmb 7).trans outer
     let external := (Fin.natAddEmb L).trans outer
@@ -71,7 +56,7 @@ theorem framedInvocationPhase :
   | none =>
     obtain ⟨L,fan,F,body,a,b,c,d,build⟩ := copy ((le_max_left ..).trans enough)
       host base out apart archive baseOff outOff entry framed chain stage phase
-    refine ⟨L,fan,F,body,framedCopyWork T L a b c d,?_⟩
+    refine ⟨L,fan,F,body,framedCopyWork T L a b c d,framedCopyWork_bound ..,?_⟩
     intro Z outer parent arena ext separate regs
     obtain ⟨code,run⟩ := build outer parent separate (fun j h => regs _ j)
     refine ⟨code,?_⟩
@@ -89,7 +74,7 @@ theorem framedInvocationPhase :
   | some b =>
     obtain ⟨L,fan,F,body,a,c,d,e,f,build⟩ := move ((le_max_right ..).trans enough)
       host base out apart archive baseOff outOff entry framed chain stage phase b
-    refine ⟨L,fan,F,body,framedMoveWork T L b a c d e f,?_⟩
+    refine ⟨L,fan,F,body,framedMoveWork T L b a c d e f,framedMoveWork_bound ..,?_⟩
     intro Z outer parent arena ext separate regs
     obtain ⟨code,run⟩ := build outer parent separate (fun j h => regs _ j)
     refine ⟨code,?_⟩
@@ -109,6 +94,7 @@ theorem framedWideInvocation :
     (stage : Fin 9) (phase : StageRun),
     ∃ (Z : ℕ) (fan : Fin (142081+2) ↪ Fin Z) (external : Fin 7 ↪ Fin Z) (parent : Fin rowT ↪ Fin Z)
       (F : Type) (body : F → Pr F Z Q prime U) (code : Pr F Z Q prime U) (work : CutoffNodeInput → ℕ),
+    (∃ C : ℝ, ∀ p, (work p : ℝ) ≤ C*((p.cells : ℝ)*((p.w+1 : ℕ) : ℝ)^M8.Machine.BudgetBound.tau)) ∧
     (∀ i j, fan i ≠ parent j) ∧ (∀ i j, fan i ≠ external j) ∧ (∀ i j, external i ≠ parent j) ∧
     ∀ (p : CutoffNodeInput) (blocks : ℕ), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
     p.root.beforeH = blocks*prime^(64*p.root.width) → 64*p.cutoff < 49*(p.w+1) →
@@ -136,7 +122,7 @@ theorem framedWideInvocation :
   obtain ⟨need,make⟩ := framedInvocationPhase
   refine ⟨need,?_⟩
   intro P U T Q enough host base out disjoint archive baseOff outOff entry framed chain stage phase
-  choose L owners F body workPart build using fun j =>
+  choose L owners F body workPart boundedPart build using fun j =>
     make enough host base out disjoint archive baseOff outOff entry framed chain stage phase (invocationPart j)
   obtain ⟨Z,outer,fan,external,parent,ownerAt,externalAt,apart,distinct⟩ :=
     stagePhasePlacement (T := rowT) L owners
@@ -150,7 +136,7 @@ theorem framedWideInvocation :
   obtain ⟨code,execute⟩ := runInstalledStagePhases placed program
   let localCost (p : CutoffNodeInput) j := workPart j p
   let work := fun p => localCost p 0+(localCost p 1+localCost p 2)
-  refine ⟨Z,fan,external,parent,Sigma F,(fun f => embProg id (Sigma.mk f.1) (placed f.1 f.2)),code,work,
+  refine ⟨Z,fan,external,parent,Sigma F,(fun f => embProg id (Sigma.mk f.1) (placed f.1 f.2)),code,work,invocationWorkBound workPart boundedPart,
     ?_,?_,?_,?_⟩
   · intro i j
     rw [← ownerAt 0 i]

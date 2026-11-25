@@ -13,7 +13,7 @@ open Shared50ModularControl (prime)
 noncomputable local instance installedWideStageNet : M8.Machine.Net := BinaryRadixEqualShared.supplierNet
 
 /-- Place all invocation machines on the same owners, external words, and parent controls. -/
-private theorem invocationBanks {T k : ℕ} (tapes : StageRun → ℕ)
+theorem invocationBanks {T k : ℕ} (tapes : StageRun → ℕ)
     (owners : ∀ j, Fin k ↪ Fin (tapes j)) (words : ∀ j, Fin 7 ↪ Fin (tapes j))
     (controls : ∀ j, Fin T ↪ Fin (tapes j))
     (op : ∀ j i h, owners j i ≠ controls j h) (ow : ∀ j i h, owners j i ≠ words j h)
@@ -41,11 +41,11 @@ private theorem invocationBanks {T k : ℕ} (tapes : StageRun → ℕ)
     simpa only [ports,appendPorts,Function.Embedding.coeFn_mk,Fin.addCases_right,
       Function.Embedding.trans_apply,Fin.natAddEmb_apply] using atPort j (i.natAdd (k+7))
 
-private noncomputable def chartCost (rate : ℝ) (p : CutoffNodeInput) : ℕ :=
+noncomputable def chartCost (rate : ℝ) (p : CutoffNodeInput) : ℕ :=
   ⌈rate*((p.cells : ℝ)*((p.w+1 : ℕ) : ℝ)^M8.Machine.BudgetBound.tau)⌉₊+
     142081*(2*p.cells+4+14*p.cells+19)+1
 
-private theorem chartCost_bound (rate : ℝ) (p : CutoffNodeInput) :
+theorem chartCost_bound (rate : ℝ) (p : CutoffNodeInput) :
     (chartCost rate p : ℝ) ≤ (|rate|+142081*39+2)*
       ((p.cells : ℝ)*((p.w+1 : ℕ) : ℝ)^M8.Machine.BudgetBound.tau) := by
   let scale := (p.cells : ℝ)*((p.w+1 : ℕ) : ℝ)^M8.Machine.BudgetBound.tau

@@ -107,21 +107,64 @@ theorem installedPhaseWork_bound (N L : ℕ) (part : Option Bool)
       | intro j
 
 
-/-- All local work in the wide invocation fits the physical row-swap exponent,
-uniformly over the node data and the cutoff. -/
-theorem installedInvocationWork_bound (N : ℕ) (L : Fin 3 → ℕ)
-    (setup swaps rate basisRate : ∀ j, StagePhaseIndex (invocationPart j) → ℕ) :
-    ∃ C : ℝ, ∀ p : CutoffNodeInput,
-      let work := fun j => installedPhaseWork N (L j) p (invocationPart j) (setup j) (swaps j) (rate j) (basisRate j)
-      ((work 0+(work 1+work 2) : ℕ) : ℝ) ≤
-        C*((p.cells : ℝ)*((p.w+1 : ℕ) : ℝ)^M8.Machine.BudgetBound.tau) := by
-  choose coeff bound using fun j => installedPhaseWork_bound N (L j) (invocationPart j)
-    (setup j) (swaps j) (rate j) (basisRate j)
+noncomputable def framedCopyWork (T G : ℕ) (setup swaps rate basisRate : CopyIndex → ℕ) (p : CutoffNodeInput) :=
+  let V := (prime^(p.w+1))^16*p.stageWidth
+  let stockLimit := 2*V+4
+  let overhead := fun j : CopyIndex => (prime+9)*(600*p.cells)+2000001100*p.cells+3*(1192*p.cells+4)+4*T+2+rate j*(1+(setup j+swaps j*swapVolumeRate p.w)*p.cells)+
+      basisRate j*V+390+39*(75*V*142088+6)+13*(76*(Copy.lifecycles[j.val].targets.length+2)*V*142088+12)+22*V+35
+  (((178*9*p.cells+9*(8*p.root.width.size+6)+2)+2700*p.cells)+((List.ofFn overhead).sum+1)+4*G+1+142081*(stockLimit+14*V+19)+1)
+
+noncomputable def framedMoveWork (T G : ℕ) (b : Bool) (setup swaps rate basisRate scalarRate : Fin (selectedPhaseSchedule b).1.length → ℕ) (p : CutoffNodeInput) :=
+  let V := (prime^(p.w+1))^16*p.stageWidth
+  let stock := 2*V+4
+  let count := (selectedPhaseSchedule b).1.length
+  let overhead := fun j => (prime+9)*(600*p.cells)+2000001100*p.cells+3*(1192*p.cells+4)+4*T+2+rate j*(1+(setup j+swaps j*swapVolumeRate p.w)*p.cells)+
+      3*(stock+scalarRate j*V)+basisRate j*V+390+scalarRate j*V+142081*(stock+14*V+19)+1
+  ((178*count*p.cells+count*(8*p.root.width.size+6)+2)+max 1 count*(300*p.cells)+
+        ((List.ofFn overhead).sum+1)+4*G+1)
+
+theorem framedCopyWork_bound (T G : ℕ) (setup swaps rate basisRate : CopyIndex → ℕ) :
+    ∃ C : ℕ, ∀ p, framedCopyWork T G setup swaps rate basisRate p ≤ C*((1+swapVolumeRate p.w)*p.cells) := by
+  change ScaleBound _
+  unfold framedCopyWork
+  simp only [CutoffNodeInput.stageCells]
+  with_reducible repeat' first
+    | exact scaleCells
+    | exact scaleWidth
+    | exact scaleConst _
+    | exact scaleProgram _ _
+    | apply scaleAdd
+    | apply scaleMul
+    | apply scaleMulRight
+    | apply scaleSum
+    | intro j
+
+theorem framedMoveWork_bound (T G : ℕ) (b : Bool) (setup swaps rate basisRate scalarRate : Fin (selectedPhaseSchedule b).1.length → ℕ) :
+    ∃ C : ℕ, ∀ p, framedMoveWork T G b setup swaps rate basisRate scalarRate p ≤ C*((1+swapVolumeRate p.w)*p.cells) := by
+  change ScaleBound _
+  unfold framedMoveWork
+  simp only [CutoffNodeInput.stageCells]
+  with_reducible repeat' first
+    | exact scaleCells
+    | exact scaleWidth
+    | exact scaleConst _
+    | exact scaleProgram _ _
+    | apply scaleAdd
+    | apply scaleMul
+    | apply scaleMulRight
+    | apply scaleSum
+    | intro j
+
+theorem invocationWorkBound (work : Fin 3 → CutoffNodeInput → ℕ)
+    (bounded : ∀ j, ∃ C : ℕ, ∀ p, work j p ≤ C*((1+swapVolumeRate p.w)*p.cells)) :
+    ∃ C : ℝ, ∀ p, ((work 0 p+(work 1 p+work 2 p) : ℕ) : ℝ) ≤
+      C*((p.cells : ℝ)*((p.w+1 : ℕ) : ℝ)^M8.Machine.BudgetBound.tau) := by
+  choose coeff bound using bounded
   let A := coeff 0+(coeff 1+coeff 2)
   let K := 3808275+LeafCore.C
   refine ⟨(A : ℝ)*(1+K),?_⟩
-  intro p work
-  have localBound : work 0+(work 1+work 2) ≤ A*((1+swapVolumeRate p.w)*p.cells) := by
+  intro p
+  have localBound : work 0 p+(work 1 p+work 2 p) ≤ A*((1+swapVolumeRate p.w)*p.cells) := by
     simpa only [A,Nat.add_mul] using Nat.add_le_add (bound 0 p) (Nat.add_le_add (bound 1 p) (bound 2 p))
   let power := ((p.w+1 : ℕ) : ℝ)^M8.Machine.BudgetBound.tau
   have one : 1 ≤ power := Real.one_le_rpow (by exact_mod_cast Nat.le_add_left 1 p.w)
@@ -135,5 +178,16 @@ theorem installedInvocationWork_bound (N : ℕ) (L : Fin 3 → ℕ)
     _ ≤ (A : ℝ)*(((1+K)*power)*p.cells) :=
       mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_right cost (Nat.cast_nonneg _)) (Nat.cast_nonneg _)
     _ = _ := by dsimp [power]; push_cast; ring
+
+/-- All local work in the wide invocation fits the physical row-swap exponent,
+uniformly over the node data and the cutoff. -/
+theorem installedInvocationWork_bound (N : ℕ) (L : Fin 3 → ℕ)
+    (setup swaps rate basisRate : ∀ j, StagePhaseIndex (invocationPart j) → ℕ) :
+    ∃ C : ℝ, ∀ p : CutoffNodeInput,
+      let work := fun j => installedPhaseWork N (L j) p (invocationPart j) (setup j) (swaps j) (rate j) (basisRate j)
+      ((work 0+(work 1+work 2) : ℕ) : ℝ) ≤
+        C*((p.cells : ℝ)*((p.w+1 : ℕ) : ℝ)^M8.Machine.BudgetBound.tau) := by
+  exact invocationWorkBound _ (fun j => installedPhaseWork_bound N (L j) (invocationPart j)
+    (setup j) (swaps j) (rate j) (basisRate j))
 
 end IntegerMultBounds.MathlibTM2.M6.BitNode
