@@ -110,11 +110,11 @@ theorem phaseRankInterval_read (edge : ℕ × ℕ) (checked : Geometry.Moves.Che
     let hi := max (Geometry.Dimensions.value edge.1) (Geometry.Dimensions.value edge.2)
     ∀ (v : Descriptor) (width : v.width = 64) (w : ℕ),
     let g := 64-r.val
-    let lane := {rankDescriptor (prime^w) r.val g v with width := r.val*w}
-    let V := volume prime lane
+    ∀ (lane : Descriptor), lane = {rankDescriptor (prime^w) r.val g v with width := r.val*w} →
+    ∀ {V : ℕ} (span : volume prime lane = V),
     let route := (goodChildPackSchedule r.val g).flatMap adjacentDigitPairs ++
       ((phasePackSchedule lo hi).flatMap adjacentDigitPairs).reverse
-    let view := fun ij : Fin 64 × Fin 64 => {(RecursiveInterchangeLayout.child (prime^w) 1 1 v ij.1 ij.2) with width := w}
+    ∀ (view : Fin 64 × Fin 64 → Descriptor), view = (fun ij => {(RecursiveInterchangeLayout.child (prime^w) 1 1 v ij.1 ij.2) with width := w}) →
     ∀ (size : ∀ ij, volume prime (view ij) = V),
     let act := fun (x : Fin V → ZMod 2) ij (j : Fin V) =>
       Shared50RecursiveNodeRows.transpose (one_dvd (view ij).rows) (fun k => x (k.cast (size ij))) (j.cast (size ij).symm)
@@ -126,7 +126,8 @@ theorem phaseRankInterval_read (edge : ℕ × ℕ) (checked : Geometry.Moves.Che
     let cell := fun s => addr (Fin.append (AffineFieldCoordinates.embed s) idle)
     ∀ loaded : Fin V → ZMod 2,
     let unpacked := route.reverse.foldl act loaded
-    let changed := Shared50RecursiveNodeRows.transpose (one_dvd lane.rows) unpacked
+    let changed := fun j : Fin V => Shared50RecursiveNodeRows.transpose (one_dvd lane.rows)
+      (fun k => unpacked (k.cast span)) (j.cast span.symm)
     let moved := route.foldl act changed
     ∀ s, ext moved (cell (Swap.Shear.run (intervalSwaps lo hi) s)) = ext loaded (cell s) := by
   intro lo hi
@@ -138,7 +139,12 @@ theorem phaseRankInterval_read (edge : ℕ × ℕ) (checked : Geometry.Moves.Che
     change Geometry.moveRank edge.1 edge.2 = _ - _ + (_ - _) at diff
     dsimp only [lo,hi]
     omega
-  intro v width w g lane V route view size act a row before midIndex post addr idle cell loaded unpacked changed moved
+  intro v width w g lane laneEq V span
+  subst lane
+  subst V
+  intro route view viewEq
+  subst view
+  intro size act a row before midIndex post addr idle cell loaded unpacked changed moved
   let split : 64 = r.val+g := (Nat.add_sub_of_le (Nat.le_of_lt_succ r.isLt)).symm
   suffices swap : ∀ (x y : Fin r.val → ZMod (prime^w)),
     ∀ (src dst : Fin 128 → ZMod (prime^w)) (pre mid suffix : List (ZMod (prime^w))),
@@ -146,7 +152,7 @@ theorem phaseRankInterval_read (edge : ℕ × ℕ) (checked : Geometry.Moves.Che
     List.ofFn src = pre++List.ofFn x++mid++List.ofFn y++suffix →
     List.ofFn dst = pre++List.ofFn y++mid++List.ofFn x++suffix →
     ∀ word, let unpacked := route.reverse.foldl act word
-            let changed := Shared50RecursiveNodeRows.transpose (one_dvd lane.rows) unpacked
+            let changed := Shared50RecursiveNodeRows.transpose (one_dvd _) unpacked
             ext (route.foldl act changed) (addr dst) = ext word (addr src) by
     intro s
     obtain ⟨pre,h,middle,d,suffix,hp,hh,hm,hd,hsrc,hdst⟩ := phaseInterval_digits ordered bounded s

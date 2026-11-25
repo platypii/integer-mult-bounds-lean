@@ -47,10 +47,10 @@ open RecursiveInterchangeLayout
 open Certificates.PR589 Certificates.PR589.Nine
 local instance (w : ℕ) : NeZero (prime^w) := ⟨(pow_pos Shared50ModularControl.prime_prime.pos _).ne'⟩
 
-def parentRead {w : ℕ} (v : Descriptor)
+def parentRead {w V : ℕ} (v : Descriptor)
     (act : IntegerMultBounds.Swap.Shear.State (Fin 8) (ZMod (prime^w)) →
       IntegerMultBounds.Swap.Shear.State (Fin 8) (ZMod (prime^w)))
-    (x y : Fin (volume (prime^w) v) → ZMod 2) : Prop :=
+    (x y : Fin V → ZMod 2) : Prop :=
   ∀ (a : Fin v.beforeRows) (row : Fin v.rows) (before : Fin v.beforeH) (mid : Fin v.between) (post : Fin v.afterD)
     (idle : Fin 112 → ZMod (prime^w)) s,
     let addr := fun state =>
@@ -86,10 +86,10 @@ theorem parentPhaseMove {P U : Type} {T Q : ℕ} (edge : ℕ × ℕ) (checked : 
     (∀ j, S.L (pb j) = (basisHeaderStacks B w W).L j) →
     (∀ j, j ≠ segmentSource B → S.R (pb j) = (basisHeaderStacks B w W).R j) →
     (∀ loaded a, let D := {S with R := Function.update S.R (r 0) (bits loaded)}
-      ∃ moved b E k, parentRead v (IntegerMultBounds.Swap.Shear.run (intervalSwaps lo hi)) loaded moved ∧
+      ∃ moved b E k, parentRead (w := w) v (IntegerMultBounds.Swap.Shear.run (intervalSwaps lo hi)) loaded moved ∧
         Exec body middle (mk a D) k (mk b E) ∧ b.user = a.user ∧ CleanupBound D E k price ∧
         RecordPayload (r 0) (fun _ => blank) 0 moved E ∧ ∀ j, j ≠ r 0 → E.L j = D.L j ∧ E.R j = D.R j) →
-    ∃ y z F n, parentRead v (AffineFieldProgram.run (selectedWord w edge)) x y ∧
+    ∃ y z F n, parentRead (w := w) v (AffineFieldProgram.run (selectedWord w edge)) x y ∧
       Exec body (((basisScan A ca r pa).seq (middle.seq (compactOwner (r 0) (r 3) (r 4)))).seq
         (basisScan B cb r pb)) (mk u S) n (mk z F) ∧ z.user = u.user ∧ n ≤ price+rate*N+31 ∧
       F.L = S.L ∧ F.R = Function.update S.R (r 0) (bits y) := by
