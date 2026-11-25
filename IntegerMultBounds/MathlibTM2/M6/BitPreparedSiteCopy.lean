@@ -226,9 +226,7 @@ def CopyPhaseExecution {P U : Type} {T Q : ℕ} (stage : Fin 9) (phase : StageRu
         basisRate j+390+3*(rate+loadRate)+13*(76*(Copy.lifecycles[j.val].targets.length+2)*142088+12)+
         142081*(rate+33)+(core j).length*rate+46)*p.cells
     ∀ (x : Fin 142081 → Fin (M^16*W) → ZMod 2) (u : HS T Q prime U) (caller : Stacks T prime) (parent : CopyIndex → Stacks rowT prime),
-    caller.R cut = archive → 0 < W → caller.R (source 0) = binSyms M.size M →
-    caller.R (source 1) = binSyms W.size W → caller.R (source 2) = binSyms 1 1 →
-    caller.R (source 3) = binSyms (p.w+1).size (p.w+1) → caller.R (source 4) = [] → caller.R (source 5) = [] →
+    PhaseHeaderSource source cut p caller → 0 < W →
     blankHeaders caller →
     ScalarWindowReturn fan [] x 0 caller caller →
     (∀ j i, caller.L (ctr j i) = [] ∧ caller.R (ctr j i) = []) →
@@ -282,7 +280,7 @@ theorem installedCopyPhaseRun (stage : Fin 9) (phase : StageRun) :
     (∀ (j : CopyIndex) (l : Fin (headers.H j)) (k : Fin 6), headers.bank j l ≠ source k) → (∀ (j : CopyIndex) (l : Fin (headers.H j)), headers.bank j l ≠ cut) →
     cut ≠ source 4 → cut ≠ source 5 →
     ∃ code : Pr P T Q prime U, CopyPhaseExecution stage phase intervals entry ports base fixed out returned fan aux slots source cut
-      ctr core work basisRate (fun S => ∀ j k, headers.writes j k → S.L (headers.bank j k) = [] ∧ S.R (headers.bank j k) = []) code := by
+      ctr core work basisRate headers.Blank code := by
   classical
   intro index spec
   choose A B basisRate states install using preparedSiteCopy stage phase
@@ -331,9 +329,9 @@ theorem installedCopyPhaseRun (stage : Fin 9) (phase : StageRun) :
   obtain ⟨writer,prepare⟩ := headers.writer (P := P) (U := U) (Q := Q) source cut away offCut tmpCut savedCut
   refine ⟨writer.seq ((List.finRange Copy.lifecycles.length).foldr (fun j tail => (code j).seq tail) (.act .done)),?_⟩
   intro host setup swaps table rate large p blocks pos rows label wide D R smaller W M archive loadRate price
-    x u caller parent cutoff posW modulus width unit atom scratchFree savedFree empty compact blankCtr initial auxBlank
+    x u caller parent input posW empty compact blankCtr initial auxBlank
   obtain ⟨v,S,elapsed,write,writerUser,writerBill,written,basis,stockBound,rowEq,outEq,exterior⟩ :=
-    prepare host p u caller cutoff posW modulus width unit atom scratchFree savedFree empty
+    prepare host p u caller input.cutoff posW input.modulus input.width input.unit input.atom input.scratch input.saved empty
   have held k (hk : k ∈ Set.range fan ∨ k ∈ Set.range fixed ∨ k ∈ Set.range returned ∨ k ∈ Set.range aux) :=
     exterior k (hk.elim (fun inside j used => ((mem j _).1 used).1 inside) (fun h => (common k h).2))
   have fanEq k := held (fan k) (Or.inl ⟨k,rfl⟩)
