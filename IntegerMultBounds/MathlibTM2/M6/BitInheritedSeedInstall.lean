@@ -10,9 +10,15 @@ open RecursiveInterchangeLayout
 open Shared50ModularControl (prime)
 
 theorem digitPairView_volume (v : Descriptor) (lo hi w : ℕ) (width : v.width = 64*w)
-    (ij : Fin 64 × Fin 64) : volume prime (headerView v lo hi w (some ij)) = volume prime v := by
+    (ij : Fin 64 × Fin 64) : volume prime (headerView v lo hi w (.digits ij)) = volume prime v := by
   have same := child_volume_div (prime^w) 1 1 {v with width := 64} ij.1 ij.2 rfl (by decide) (one_dvd _)
   simpa [headerView, volume, RecursiveInterchangeLayout.child, ← pow_mul, width, Nat.mul_comm 64 w] using same
+
+theorem rankView_volume (v : Descriptor) (lo hi w : ℕ) (width : v.width = 64*w)
+    (r : Fin 65) : volume prime (headerView v lo hi w (.rank r)) = volume prime v := by
+  have split : r.val+(64-r.val) = 64 := by omega
+  have same := Cover.Fallback.rankDescriptor_volume (M := prime^w) {v with width := 64} split.symm
+  simpa [headerView,volume,Cover.Fallback.rankDescriptor,width,← pow_mul,Nat.mul_comm w] using same
 
 /-- Install the child's dispatch seed directly from the parent's seven
 words while the owner payload stays on its tape. Only the temporary header bank and the child's private tapes change. -/
@@ -20,8 +26,8 @@ theorem installInheritedWorkerSeed {Config U : Type} {N Q : ℕ} (lo hi : ℕ)
     (ordered : lo ≤ hi) (fits : hi ≤ 64) (v : Config → Descriptor) (w : Config → ℕ)
     (width : ∀ c, (v c).width = 64*w c) (live : ∀ c, 0 < volume prime (v c))
     (cut : Config → List (Fin (prime+4))) (L : ℕ) (cutFits : ∀ c, (cut c).length ≤ L*volume prime (v c))
-    (pair : Option (Fin 64 × Fin 64) := none) :
-    let lane := fun c => headerView (v c) lo hi (w c) pair
+    (selection : HeaderSelection := .interval) :
+    let lane := fun c => headerView (v c) lo hi (w c) selection
     ∃ rate : ℕ, ∀ {P : Type} {T : ℕ} (body : P → Pr P T Q prime U) (r : Fin 28 ↪ Fin T)
       (bank : Fin (72+N) ↪ Fin T) (spare : Fin T), (∀ i j, bank i ≠ r j) →
       (∀ i, bank i ≠ spare) → (∀ j, spare ≠ r j) →
@@ -36,11 +42,12 @@ theorem installInheritedWorkerSeed {Config U : Type} {N Q : ℕ} (lo hi : ℕ)
         ∀ k, k ≠ spare → (∀ j, r (headerScratch j) ≠ k) → (∀ i, bank i ≠ k) → F.L k = S.L k ∧ F.R k = S.R k := by
   intro lane
   have size c : volume prime (lane c) = volume prime (v c) := by
-    cases pair with
-    | none =>
+    cases selection with
+    | interval =>
       apply inheritedInterval_volume
       rw [← Nat.add_mul,← Nat.add_mul,show lo+(hi-lo)+(64-hi) = 64 by omega,width c]
-    | some ij => exact digitPairView_volume (v c) lo hi (w c) (width c) ij
+    | digits ij => exact digitPairView_volume (v c) lo hi (w c) (width c) ij
+    | rank r => exact rankView_volume (v c) lo hi (w c) (width c) r
   have bill c := inheritedHeaderBill (lane c) (by rw [size]; exact live c) (cut c)
   obtain ⟨copy,loader⟩ := inheritedWorkerLoader N lane cut (fun c => volume prime (v c)) live (139+8*L)
     (fun c => by
@@ -50,7 +57,7 @@ theorem installInheritedWorkerSeed {Config U : Type} {N Q : ℕ} (lo hi : ℕ)
       have pos := live c
       rw [Nat.add_mul,Nat.mul_assoc]
       omega)
-  obtain ⟨prep,compile⟩ := chargedInheritedHeaderSources (U := U) (Q := Q) lo hi ordered fits pair
+  obtain ⟨prep,compile⟩ := chargedInheritedHeaderSources (U := U) (Q := Q) lo hi ordered fits selection
   refine ⟨prep+copy,?_⟩
   intro P T body r bank spare apart outside freeSpare slot
   let target := bank.trans (Equiv.swap (bank slot) spare).toEmbedding

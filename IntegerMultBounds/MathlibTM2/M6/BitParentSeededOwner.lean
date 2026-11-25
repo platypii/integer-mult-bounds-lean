@@ -23,8 +23,8 @@ theorem parentSeededOwner {Config P U : Type} {N Q : ℕ} (lo hi : ℕ)
     (ordered : lo ≤ hi) (fits : hi ≤ 64) (v : Config → Descriptor) (w : Config → ℕ)
     (width : ∀ c, (v c).width = 64*w c) (live : ∀ c, 0 < volume prime (v c))
     (cut : Config → List (Fin (prime+4))) (L : ℕ) (cutFits : ∀ c, (cut c).length ≤ L*volume prime (v c))
-    (body : P → Pr P (72+N) Q prime U) (entry : P) (budget : Config → ℕ) (pair : Option (Fin 64 × Fin 64) := none) :
-    let lane := fun c => headerView (v c) lo hi (w c) pair
+    (body : P → Pr P (72+N) Q prime U) (entry : P) (budget : Config → ℕ) (selection : HeaderSelection := .interval) :
+    let lane := fun c => headerView (v c) lo hi (w c) selection
     let wide := fun c => {lane c with afterD := (lane c).afterD*142080}
     let bank := Fin.natAddEmb 29 (m := 72+N)
     let slot := bank ((24 : Fin 72).castAdd N)
@@ -47,7 +47,7 @@ theorem parentSeededOwner {Config P U : Type} {N Q : ℕ} (lo hi : ℕ)
     intro h; have bad := congrArg Fin.val h; change 29+i.val = 28 at bad; omega
   have freeSpare j : spare ≠ r j := by
     intro h; have bad := congrArg Fin.val h; change 28 = j.val at bad; omega
-  obtain ⟨rate,compile⟩ := inheritedOwnerCall lo hi ordered fits v w width live cut L cutFits body entry budget pair workers
+  obtain ⟨rate,compile⟩ := inheritedOwnerCall lo hi ordered fits v w width live cut L cutFits body entry budget selection workers
   obtain ⟨code,run⟩ := compile r bank spare apart outside freeSpare
   refine ⟨rate,code,?_⟩
   intro c word u S stored ready

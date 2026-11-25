@@ -72,30 +72,26 @@ theorem inheritedDimensionCost (v : Descriptor) (w lo hi : ℕ) (width : v.width
     dimensionTime M.size W.size d + (4*(d*M.size+W.size)+6) ≤ 1000000*volume prime v := by
   exact scaledDimensionCost v w _ width (by fin_cases j <;> simp [dimensionDegree] <;> omega) positive j
 
-/-- Build each changed spectator header for an independently selected pair
-of digits, using the parent's live field and the atom modulus. -/
-theorem digitPairDimension_exec {T Q : ℕ} {P U : Type} (body : P → Pr P T Q prime U)
-    (r : Fin 10 ↪ Fin T) (v : Descriptor) (w : ℕ) (width : v.width = 64*w)
-    (live : 0 < volume prime v) (i j : Fin 64) (k : Fin 3)
+/-- Generate a child header whose spectator dimension is a bounded power
+of the atom modulus times the corresponding parent dimension. -/
+theorem scaledViewDimension_exec {T Q : ℕ} {P U : Type} (body : P → Pr P T Q prime U)
+    (r : Fin 10 ↪ Fin T) (v child : Descriptor) (w : ℕ) (width : v.width = 64*w)
+    (live : 0 < volume prime v) (k : Fin 3) (degree : ℕ) (bound : degree ≤ 128)
+    (value : RecursiveDimensionBank.values child (dimensionField k) =
+      (prime^w)^degree*RecursiveDimensionBank.values v (dimensionField k))
     (u : HS T Q prime U) (S : Stacks T prime) :
     let M := prime^w
     let f := dimensionField k
-    let degree := (![i.val,63-i.val+j.val,63-j.val] : Fin 3 → ℕ) k
-    let view := {(RecursiveInterchangeLayout.child M 1 1 v i j) with width := w}
     S.R (r 0) = binSyms M.size M → S.R (r 1) = (Routines.hdr v f).map bitSymbol →
     (∀ l : Fin 10, 2 ≤ l → l < 9 → S.R (r l) = []) →
     ∃ z n, z.user = u.user ∧ n ≤ 1000000*volume prime v ∧
       Exec body (swapPrefix r degree) (mk u S) n
-        (mk z {S with R := Function.update S.R (r 2) ((Routines.hdr view f).map bitSymbol)}) := by
-  intro M f degree view base header empty
+        (mk z {S with R := Function.update S.R (r 2) ((Routines.hdr child f).map bitSymbol)}) := by
+  intro M f base header empty
   let W := RecursiveDimensionBank.values v f
-  have value : RecursiveDimensionBank.values view f = M^degree*W := by
-    fin_cases k <;> simp [view,f,W,degree,dimensionField,RecursiveDimensionBank.values,
-      RecursiveInterchangeLayout.child,pow_add,Nat.mul_comm,Nat.mul_left_comm]
   obtain ⟨z,n,user,paid,run⟩ := scaledPrefix_exec body r degree M.size W.size M W
     (Nat.lt_size_self _) (Nat.lt_size_self _) u S base (header.trans (canonicalBits_symbols W)) empty
-  have bound : degree ≤ 128 := by fin_cases k <;> simp [degree] <;> omega
   exact ⟨z,n,user,paid.trans (scaledDimensionCost v w degree width bound live k),
-    by simpa only [Routines.hdr,value] using run⟩
+    by simpa only [f,Routines.hdr,value] using run⟩
 
 end IntegerMultBounds.MathlibTM2.M6.BitNode

@@ -1,6 +1,7 @@
 module
 
 public import IntegerMultBounds.MathlibTM2.M6.BitInheritedDimensionHeaders
+public import IntegerMultBounds.MathlibTM2.Cover.FallbackGoodChildLayout
 
 @[expose] public section
 namespace IntegerMultBounds.MathlibTM2.M6.BitNode
@@ -121,6 +122,36 @@ theorem digitPairFieldBank_exec {T Q : ℕ} {P U : Type} (body : P → Pr P T Q 
   apply viewFieldBank_exec body r v child 1 w _ width (by decide) (Nat.one_mul w).symm positive
     _ u S clock radix parent scratch fresh
   intro k a B
-  exact digitPairDimension_exec body ((childPowerPorts k).trans r) v w width positive i j k a B
+  apply scaledViewDimension_exec body ((childPowerPorts k).trans r) v child w width positive k
+    ((![i.val,63-i.val+j.val,63-j.val] : Fin 3 → ℕ) k) _ _ a B
+  · fin_cases k <;> simp <;> omega
+  · fin_cases k <;> simp [child,dimensionField,RecursiveDimensionBank.values,
+      RecursiveInterchangeLayout.child,pow_add,Nat.mul_comm,Nat.mul_left_comm]
+
+/-- Install the active rank fields at their original positions. The discarded
+head suffix and tail prefix enlarge the inherited middle dimension. -/
+theorem rankFieldBank_exec {T Q : ℕ} {P U : Type} (body : P → Pr P T Q prime U)
+    (r : Fin 16 ↪ Fin T) (v : Descriptor) (rank : Fin 65) (w : ℕ) (width : v.width = 64*w)
+    (positive : 0 < volume prime v)
+    (u : HS T Q prime U) (S : Stacks T prime)
+    (clock : (S.R (r 0)).length = w) (radix : S.R (r 1) = binSyms (prime^w).size (prime^w))
+    (parent : ∀ j, S.R (r (parentDimPort j)) = (Routines.hdr v (dimensionField j)).map bitSymbol)
+    (scratch : ∀ k : Fin 16, 9 ≤ k.val → S.R (r k) = [])
+    (fresh : ∀ j, S.R (r (changedPorts j)) = []) :
+    let child := {(rankDescriptor (prime^w) rank (64-rank.val) v) with width := rank.val*w}
+    ∃ z D n, z.user = u.user ∧ n ≤ 4000001*volume prime v ∧
+      Exec body (LabelTraversal.sequence (viewFieldPrograms r rank.val ![0,(64-rank.val)+(64-rank.val),0]) (List.finRange 4)) (mk u S) n (mk z D) ∧
+      D.L = S.L ∧ (∀ j, D.R (r (changedPorts j)) =
+        (Routines.hdr child (Fin.cases 3 dimensionField j)).map bitSymbol) ∧
+      ∀ k, (∀ j, k ≠ r (changedPorts j)) → D.R k = S.R k := by
+  intro child
+  apply viewFieldBank_exec body r v child rank.val w _ width (by omega) rfl positive
+    _ u S clock radix parent scratch fresh
+  intro k a B
+  apply scaledViewDimension_exec body ((childPowerPorts k).trans r) v child w width positive k
+    ((![0,(64-rank.val)+(64-rank.val),0] : Fin 3 → ℕ) k) _ _ a B
+  · fin_cases k <;> simp <;> omega
+  · fin_cases k <;> simp [child,rankDescriptor,dimensionField,RecursiveDimensionBank.values,
+      pow_add,Nat.mul_comm,Nat.mul_left_comm]
 
 end IntegerMultBounds.MathlibTM2.M6.BitNode

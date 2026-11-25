@@ -13,11 +13,11 @@ open Shared50ModularControl (prime)
 /-- Compile an interval's header setup once. Its cleanup charge on any
 surrounding bank is linear in the parent volume. -/
 theorem chargedInheritedHeaderSources {U : Type} {Q : ℕ} (lo hi : ℕ) (ordered : lo ≤ hi) (fits : hi ≤ 64)
-    (pair : Option (Fin 64 × Fin 64) := none) :
+    (selection : HeaderSelection := .interval) :
     ∃ rate : ℕ, ∀ {P : Type} {T : ℕ} (body : P → Pr P T Q prime U) (r : Fin 28 ↪ Fin T),
     ∃ code, ∀ (v : Descriptor) (w : ℕ), v.width = 64*w → 0 < volume prime v →
     ∀ (cut : List (Fin (prime+4))) (u : HS T Q prime U) (S : Stacks T prime),
-    let child := headerView v lo hi w pair
+    let child := headerView v lo hi w selection
     (∀ j, S.R (r (parentHeaderSources j)) = Fin.cases cut (fun i => (Routines.hdr v i).map bitSymbol) j) →
     (S.R (r 16)).length = 1 →
     (∀ k : Fin 28, k ≠ 16 → (∀ j, k ≠ parentHeaderSources j) → S.R (r k) = []) →
@@ -26,7 +26,7 @@ theorem chargedInheritedHeaderSources {U : Type} {Q : ℕ} (lo hi : ℕ) (ordere
         Fin.cases cut (fun i => (Routines.hdr child i).map bitSymbol) j) ∧
       ∀ k, (∀ j, r (headerScratch j) ≠ k) → D.L k = S.L k ∧ D.R k = S.R k := by
   let idPort := Function.Embedding.refl (Fin 28)
-  obtain ⟨prog,run⟩ := inheritedHeaderSources_exec (Empty.elim : Empty → Pr Empty 28 Q prime U) idPort lo hi ordered fits pair
+  obtain ⟨prog,run⟩ := inheritedHeaderSources_exec (Empty.elim : Empty → Pr Empty 28 Q prime U) idPort lo hi ordered fits selection
   let c := 1+6*Fast.Main.mnProgPush prog
   refine ⟨c*4000093,?_⟩
   intro P T body r
@@ -71,7 +71,7 @@ theorem chargedDigitPairHeaders {U : Type} {Q : ℕ} :
       ∀ k, (∀ j, r j ≠ k) → D.L k = S.L k ∧ D.R k = S.R k := by
   classical
   choose cost compile using fun ij : Fin 64 × Fin 64 =>
-    chargedInheritedHeaderSources (U := U) (Q := Q) 0 0 le_rfl (Nat.zero_le _) (some ij)
+    chargedInheritedHeaderSources (U := U) (Q := Q) 0 0 le_rfl (Nat.zero_le _) (.digits ij)
   obtain ⟨rate,bound⟩ := Finite.exists_le cost
   refine ⟨rate,?_⟩
   intro ij P T body r

@@ -43,8 +43,8 @@ theorem digitPairTranspose_read {r : ℕ} (v : Descriptor) (width : v.width = r)
 /-- Widening the owner's trailing field before selecting digits gives the
 same descriptor as carrying those extra cells through the worker. -/
 theorem digitPairView_widen (v : Descriptor) (lo hi w copies : ℕ) (ij : Fin 64 × Fin 64) :
-    headerView {v with afterD := v.afterD*copies} lo hi w (some ij) =
-      {(headerView v lo hi w (some ij)) with afterD := (headerView v lo hi w (some ij)).afterD*copies} := by
+    headerView {v with afterD := v.afterD*copies} lo hi w (.digits ij) =
+      {(headerView v lo hi w (.digits ij)) with afterD := (headerView v lo hi w (.digits ij)).afterD*copies} := by
   simp [headerView,RecursiveInterchangeLayout.child,Nat.mul_assoc]
 
 /-- Start an interval or digit-pair exchange from the parent's headers on the owner's
@@ -54,8 +54,8 @@ theorem inheritedOwnerCall {Config P U : Type} {N Q : ℕ} (lo hi : ℕ)
     (width : ∀ c, (v c).width = 64*w c) (live : ∀ c, 0 < volume prime (v c))
     (cut : Config → List (Fin (prime+4))) (L : ℕ) (cutFits : ∀ c, (cut c).length ≤ L*volume prime (v c))
     (body : P → Pr P (72+N) Q prime U) (entry : P) (budget : Config → ℕ)
-    (pair : Option (Fin 64 × Fin 64) := none) :
-    let lane := fun c => headerView (v c) lo hi (w c) pair
+    (selection : HeaderSelection := .interval) :
+    let lane := fun c => headerView (v c) lo hi (w c) selection
     let wide := fun c => {lane c with afterD := (lane c).afterD*142080}
     (∀ c, IntervalWorkerExec body entry (lane c) 0 0 (budget c) (cut c)) →
     ∃ rate : ℕ, ∀ {T : ℕ} (r : Fin 28 ↪ Fin T) (bank : Fin (72+N) ↪ Fin T) (spare : Fin T),
@@ -74,7 +74,7 @@ theorem inheritedOwnerCall {Config P U : Type} {N Q : ℕ} (lo hi : ℕ)
         ∀ k, k ≠ bank slot → F.L k = S.L k ∧ F.R k = S.R k := by
   intro lane wide workers
   obtain ⟨rate,compile⟩ := installInheritedWorkerSeed (U := U) (Q := Q) (N := N)
-    lo hi ordered fits v w width live cut L cutFits pair
+    lo hi ordered fits v w width live cut L cutFits selection
   refine ⟨rate+(4*((72+N)+6)+1),?_⟩
   intro T r bank spare apart outside free host slot
   obtain ⟨setup,install⟩ := compile host r bank spare apart outside free

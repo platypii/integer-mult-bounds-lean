@@ -22,7 +22,7 @@ private theorem recordPayload_reindex {T m n : ℕ} (size : m = n) (slot : Fin T
 theorem wideDigitVolume (v : Descriptor) (w : ℕ) (width : v.width = 64*w) (ij : Fin 64 × Fin 64)
     (copies : ℕ) :
     let wide := fun d : Descriptor => {d with afterD := d.afterD*copies}
-    volume prime (wide (headerView v 0 0 w (some ij))) = volume prime (wide v) := by
+    volume prime (wide (headerView v 0 0 w (.digits ij))) = volume prime (wide v) := by
   intro wide
   dsimp only [wide]
   rw [← digitPairView_widen v 0 0 w copies ij]
@@ -36,7 +36,7 @@ theorem parentDigitSchedule {Config P U : Type} {N Q : ℕ}
     (L : ℕ) (cutFits : ∀ c, (cut c).length ≤ L*volume prime (v c))
     (body : P → Pr P (72+N) Q prime U) (entry : P) (ops : List (Fin 64 × Fin 64))
     (budget : Config → (Fin 64 × Fin 64) → ℕ) :
-    let lane := fun c ij => headerView (v c) 0 0 (w c) (some ij)
+    let lane := fun c ij => headerView (v c) 0 0 (w c) (.digits ij)
     let wide := fun d : Descriptor => {d with afterD := d.afterD*142080}
     let V := fun c => volume prime (wide (v c))
     let bank := Fin.natAddEmb 29 (m := 72+N)
@@ -66,7 +66,7 @@ theorem parentDigitSchedule {Config P U : Type} {N Q : ℕ}
   | cons ij ops ih =>
     intro workers
     obtain ⟨rate,code,run⟩ := parentSeededOwner 0 0 le_rfl (Nat.zero_le _) v w width live cut L cutFits body entry
-      (fun c => budget c ij) (some ij) (workers ij List.mem_cons_self)
+      (fun c => budget c ij) (.digits ij) (workers ij List.mem_cons_self)
     obtain ⟨tailRate,tail,rest⟩ := ih (fun k hk => workers k (List.mem_cons_of_mem _ hk))
     refine ⟨rate+tailRate,code.seq tail,?_⟩
     intro c x u S stored ready

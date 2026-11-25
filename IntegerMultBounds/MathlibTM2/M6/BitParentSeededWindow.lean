@@ -61,7 +61,7 @@ theorem parentSeededWindow {Config P U : Type} {N Q : ℕ} (i : Fin 9)
   let inner := fun p => embProg bank id (body p)
   have owner (k : Job) := parentSeededOwner ((idleInterval i k.2).1+1) ((idleInterval i k.2).2+1)
     (Nat.succ_le_succ (idleBounds i k.2).1) (Nat.succ_le_succ (idleBounds i k.2).2)
-    v w width live cut L cutFits body entry (fun c => budget c k) none (fun c => workers c k)
+    v w width live cut L cutFits body entry (fun c => budget c k) .interval (fun c => workers c k)
   choose rate program run using owner
   obtain ⟨H,host,code,src,dst,origin,free,dispatch⟩ := uniformIdleWordHandoff i (fun _ _ => 0)
     (fun _ => 29+(72+N)) (fun _ => P) (fun _ => slot) (fun _ => inner) program
