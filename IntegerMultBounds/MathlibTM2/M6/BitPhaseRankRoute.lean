@@ -43,6 +43,65 @@ open FlatCoordinateLayout (rank)
 open M8.RevMachine (ext)
 local instance (w : ℕ) : NeZero (prime^w) := ⟨(pow_pos Shared50ModularControl.prime_prime.pos _).ne'⟩
 
+/-- At fixed outer spectator coordinates the first sixteen digits form one
+basis-program input block. The middle field is part of its payload stride. -/
+theorem phaseBasisBlock_index {M : ℕ} [NeZero M] (v : Descriptor) (width : v.width = 64)
+    (a row before : ℕ) (mid : Fin v.between) (post : Fin v.afterD)
+    (x : Fin 16 → ZMod M) (h : Fin 48 → ZMod M) (t : Fin 64 → ZMod M) :
+    let W := M^48*v.between*M^64*v.afterD
+    let block := (a*v.rows+row)*v.beforeH+before
+    let j : Fin W := finProdFinEquiv (finProdFinEquiv (finProdFinEquiv (rank h,mid),rank t),post)
+    let z := Fin.append x (Fin.append h t)
+    RecursiveInterchangeLayout.index M v a row before (rank (fun k : Fin 64 => z (k.castAdd 64))).val
+      mid (rank (fun k : Fin 64 => z (k.natAdd 64))).val post =
+      block*(M^16*W)+(FlatCoordinateLayout.index x j).val := by
+  intro W block j z
+  have halves : z = Fin.append (Fin.append x h) t := by
+    rw [Fin.append_assoc]; rfl
+  simp only [halves,Fin.append_left,Fin.append_right,
+    RecursiveInterchangeLayout.index,width,FlatCoordinateLayout.index_val,j,finProdFinEquiv,
+    Equiv.coe_fn_mk,block,W]
+  rw [show (rank (fun k => Fin.append x h k)).val = _ from ArbitraryWidthSliceTranspose.rank_append x h]
+  ring
+
+/-- Summing the linear basis charge over all prefix blocks bills each
+physical cell once, including inherited rows and spectator coordinates. -/
+theorem phaseBasisBlocks_cost (M : ℕ) (v : Descriptor) (width : v.width = 64) (rate : ℕ) :
+    let W := M^48*v.between*M^64*v.afterD
+    (v.beforeRows*v.rows*v.beforeH)*(rate*(M^16*W)) = rate*volume M v := by
+  simp only [volume,width]
+  ring
+
+open M8.Machine.Segments in
+/-- Run one basis pass on the contiguous block cut from a parent word.
+The returned bit is read at the same spectator coordinates for every state. -/
+theorem phaseBasisBlock_runs (v : Descriptor) (width : v.width = 64) (w : ℕ)
+    (C : Matrix (Fin 8) (Fin 8) ℚ) (pass : CopyBasisPass C) (a row before : ℕ)
+    (word : ℕ → ZMod 2) :
+    let M := prime^w
+    let W := M^48*v.between*M^64*v.afterD
+    let block := (a*v.rows+row)*v.beforeH+before
+    let input := fun i : Fin (M^16*W) => word (block*(M^16*W)+i.val)
+    let stages := description _ pass.good
+    let bank := fun y : Fin (M^16*W) → ZMod 2 => SharedBankStageInput.raw
+      (FlatCoordinateShiftSharedBank.common (d := 16) (b := w) (W := W)
+        (fun i => SparseRoleCircuit.encode (y i))) (FlatCoordinateCleanSchedule.tapeCount stages)
+    0 < W → ∃ output, HoareTime (FlatCoordinateCleanSchedule.program stages)
+      (fun z => z = bank input) (fun z => z = bank output) (FlatCoordinateCleanSchedule.constant stages*(M^16*W)) ∧
+      ∀ s (h : Fin 48 → ZMod M) (t : Fin 64 → ZMod M) (mid : Fin v.between) (post : Fin v.afterD),
+      let j : Fin W := finProdFinEquiv (finProdFinEquiv (finProdFinEquiv (rank h,mid),rank t),post)
+      let z := Fin.append (AffineFieldCoordinates.embed s) (Fin.append h t)
+      let ops := (M8.Exchange.transformOps C C).map (AffineFieldProgram.mapOp (Swap.Modular.ratMod M))
+      output (FlatCoordinateLayout.index (AffineFieldCoordinates.embed (AffineFieldProgram.run ops s)) j) =
+        word (RecursiveInterchangeLayout.index M v a row before (rank (fun k : Fin 64 => z (k.castAdd 64))).val
+          mid (rank (fun k : Fin 64 => z (k.natAdd 64))).val post) := by
+  intro M W block input stages bank positive
+  obtain ⟨output,run,read⟩ := copySegment_runs _ pass.good positive input (pass.legal w)
+  refine ⟨output,run,?_⟩
+  intro s h t mid post j z ops
+  rw [phaseBasisBlock_index v width]
+  exact read s j
+
 /-- Between the two basis changes the routed recursive transpose realizes
 the interval swap in the affine MOVE, with all idle coordinates fixed. -/
 theorem phaseRankMove_read (v : Descriptor) (width : v.width = 64) (w : ℕ)
