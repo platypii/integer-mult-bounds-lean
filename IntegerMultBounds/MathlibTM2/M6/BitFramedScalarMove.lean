@@ -17,35 +17,37 @@ theorem framedScalarMoveBlock (stage : Fin 9) (phase : StageRun) (afterCopy : Bo
     let i := selectedPhaseIndex afterCopy j
     let spec := basisOccurrence (.inr i)
     ∃ need : ℕ, ∀ {P U : Type} {T Q : ℕ}, need ≤ Q →
-    ∀ (body : P → Pr P T Q prime U) (fan : Fin (142081+2) ↪ Fin T) (move : Pr P T Q prime U),
-    ∃ (code : Pr P T Q prime U) (rate : ℕ), ∀ (w W : ℕ) [NeZero (prime^w)],
+    ∀ (fan : Fin (142081+2) ↪ Fin T) (move : Pr P T Q prime U),
+    ∃ (code : Pr P T Q prime U) (rate : ℕ), ∀ (body : P → Pr P T Q prime U) (w W : ℕ) [NeZero (prime^w)],
     let V := (prime^w)^16*W
     ∀ (x : Fin 142081 → Fin V → ZMod 2) u S price, 0 < V → HelperFan fan x S →
+    ∀ keep : Fin T → Prop, (∀ k, keep k → k ∉ Set.range fan) →
     (∀ (a : Fin 142081 → Fin V → ZMod 2) v D, HelperFan fan a D →
       (∀ k, (∀ h, fan h ≠ k) → D.L k = S.L k ∧ D.R k = S.R k) →
       (∀ k, cleanupWeight (D.L k) (D.R k) ≤ cleanupWeight (S.L k) (S.R k)+rate*V) →
       ∃ z F n y, Exec body move (mk v D) n (mk z F) ∧ z.user = v.user ∧
-        CleanupBound D F n price ∧ HelperFan fan (Function.update a (spec.owner stage phase) y) F ∧
+        CleanupBound D F n price ∧ (∀ k, keep k → F.L k = D.L k ∧ F.R k = D.R k) ∧
+        HelperFan fan (Function.update a (spec.owner stage phase) y) F ∧
         ∀ s h, y (copyAddress.symm (AffineFieldProgram.run (selectedWord w spec.edge) s,h)) =
           a (spec.owner stage phase) (copyAddress.symm (s,h))) →
     ∃ z F n, Exec body code (mk u S) n (mk z F) ∧ z.user = u.user ∧
-      CleanupBound S F n (price+rate*V) ∧
+      CleanupBound S F n (price+rate*V) ∧ (∀ k, keep k → F.L k = S.L k ∧ F.R k = S.R k) ∧
       HelperFan fan (selectedMoveOutput (w := w) (W := W) stage phase afterCopy j x) F := by
   intro i spec
   let owner : Fin 661 ↪ Fin 142081 := ⟨ownerTape stage phase.1 phase.2,ownerTape_injective ..⟩
   obtain ⟨need,compile⟩ := scalarOwnerLinear owner
   refine ⟨need,?_⟩
-  intro P U T Q room body fan move
+  intro P U T Q room fan move
   obtain ⟨allowed,lastAllowed⟩ := selectedPhaseGates afterCopy j
   obtain ⟨pre,preRate,enter⟩ := compile (U := U) room _ allowed
   obtain ⟨post,postRate,leave⟩ := compile (U := U) room _ lastAllowed
   refine ⟨(embProg fan Empty.elim pre).seq (move.seq (embProg fan Empty.elim post)),preRate+postRate,?_⟩
-  intro w W inst V x u S price pos live worker
+  intro body w W inst V x u S price pos live keep outside worker
   obtain ⟨v,D,l,start,paid,user,liveA⟩ := enter pos x (embDn fan u) (embStk fan S) live
   obtain ⟨q,E,first,_,same,projection,off⟩ := exec_emb (body' := body) (ι := Empty.elim)
     fan.injective (fun g => nomatch g) start u rfl S rfl
   subst D
-  obtain ⟨z,F,n,y,core,coreUser,coreCost,output,reads⟩ := worker _ q E liveA off (by
+  obtain ⟨z,F,n,y,core,coreUser,coreCost,coreFrame,output,reads⟩ := worker _ q E liveA off (by
     intro k
     have h := CleanupBound.place fan off paid [k] (by simp)
     change l+ (cleanupWeight (E.L k) (E.R k)+0) ≤ (cleanupWeight (S.L k) (S.R k)+0)+preRate*V at h
@@ -60,10 +62,16 @@ theorem framedScalarMoveBlock (stage : Fin 9) (phase : StageRun) (afterCopy : Bo
   obtain ⟨last,G,lastRun,_,same',projection',off'⟩ := exec_emb (body' := body) (ι := Empty.elim)
     fan.injective (fun g => nomatch g) finish z rfl F rfl
   subst D'
-  refine ⟨last,G,_,first.seq (core.seq lastRun),same'.trans (user'.trans (coreUser.trans (same.trans user))),?_,?_⟩
+  refine ⟨last,G,_,first.seq (core.seq lastRun),same'.trans (user'.trans (coreUser.trans (same.trans user))),?_,?_,?_⟩
   · have total := (CleanupBound.place fan off paid).seq (coreCost.seq (CleanupBound.place fan off' paid'))
     rw [Nat.add_mul, Nat.add_left_comm price]
     exact total
+  · intro k hk
+    have miss l (eq : fan l = k) := outside k hk ⟨l,eq⟩
+    obtain ⟨hl,hr⟩ := off' k miss
+    obtain ⟨ml,mr⟩ := coreFrame k hk
+    obtain ⟨el,er⟩ := off k miss
+    exact ⟨hl.trans (ml.trans el),hr.trans (mr.trans er)⟩
   · have facts := selectedPhaseIndex_spec afterCopy j
     dsimp only [selectedMoveOutput]
     rw [← facts.1,← facts.2]
@@ -159,7 +167,7 @@ theorem scheduledFramedScalarMove :
     basis e host base out apart archive baseOff outOff entry framed chain capacity swapRoom stage phase
   refine ⟨before e,after e,L,embed,fan,a,b,shared,privateBank,privateA,privateB,layout,?_⟩
   obtain ⟨move,setup,swaps,rate,basisRate,run⟩ := build fitsA fitsB
-  obtain ⟨code,scalarRate,block⟩ := wrap ix room (fun l => embProg embed id (table l)) fan move
+  obtain ⟨code,scalarRate,block⟩ := wrap ix room fan move
   let ext := Fin.castAddEmb 2 (n := L)
   let full := fan.trans ext
   let tmp := (0 : Fin 2).natAdd L
@@ -194,7 +202,12 @@ theorem scheduledFramedScalarMove :
     3*(stock+scalarRate*V)+basisRate*V+390+scalarRate*V
   have core : ∃ z F n, Exec (fun l => embProg embed id (table l)) code (mk (embDn ext u) (embStk ext S)) n (mk z F) ∧
       z.user = u.user ∧ CleanupBound (embStk ext S) F n fee ∧ HelperFan fan y F := by
-    apply block (p.w+1) W x (embDn ext u) (embStk ext S) _ positive live
+    suffices h : ∃ z F n, Exec (fun l => embProg embed id (table l)) code (mk (embDn ext u) (embStk ext S)) n (mk z F) ∧
+        z.user = u.user ∧ CleanupBound (embStk ext S) F n fee ∧
+        (∀ k : Fin L, False → F.L k = (embStk ext S).L k ∧ F.R k = (embStk ext S).R k) ∧ HelperFan fan y F by
+      obtain ⟨z,F,n,exec,user,paid,_,result⟩ := h
+      exact ⟨z,F,n,exec,user,paid,result⟩
+    apply block (fun l => embProg embed id (table l)) (p.w+1) W x (embDn ext u) (embStk ext S) _ positive live (fun _ => False) (by simp)
     intro payload v E liveE unchanged growth
     let initialBank := embStk (Fin.castAddEmb 2) prepared
     have kept k (off : ∀ h, fan h ≠ k) : E.L k = initialBank.L k ∧ E.R k = initialBank.R k :=
@@ -210,7 +223,7 @@ theorem scheduledFramedScalarMove :
       record dest q initial payload v E seed (fun k ne =>
         ⟨(privateSeed k ne).1.trans (congrArg (fun X => Stacks.L X k) view),(privateSeed k ne).2.trans (congrArg (fun X => Stacks.R X k) view)⟩)
       stored free controls liveE (basisWork (before e) a privateA pre) (basisWork (after e) b privateB post)
-    refine ⟨z,F,n,y,exec,user,?_,result,action⟩
+    refine ⟨z,F,n,y,exec,user,?_,fun _ h => h.elim,result,action⟩
     intro js nd
     apply (paid js nd).trans
     have atSrc := bounded (spec.owner stage phase)
