@@ -1,5 +1,6 @@
 module
 
+public import IntegerMultBounds.MathlibTM2.M6.BitFramedWorkerSeed
 public import IntegerMultBounds.MathlibTM2.M6.BitRowCopyFanout
 
 public import IntegerMultBounds.MathlibTM2.M6.BitInstalledCopySweep
@@ -252,45 +253,6 @@ theorem installRowCopyHeaders {T H Q : ℕ} {P U : Type} (body : P → Pr P H Q 
       _ scratch (base.injective eq))
     exact ⟨empty.1.trans (ready.scratch k scratch).1.symm,empty.2.trans (ready.scratch k scratch).2.symm⟩
 
-private theorem extendRowSeed {n T : ℕ} (base : Fin n ↪ Fin T) (seed : Stacks n prime) :
-    ∃ parent : Stacks T prime, embStk base parent = seed ∧
-      ∀ k, k ∉ Set.range base → parent.L k = [] ∧ parent.R k = [] := by
-  classical
-  let parent : Stacks T prime :=
-    ⟨seed.inp,seed.out,embExt base seed.L (fun _ => []),embExt base seed.R (fun _ => [])⟩
-  have view : embStk base parent = seed := by
-    apply Stacks.ext
-    · rfl
-    · rfl
-    · funext k; exact embExt_apply base.injective seed.L (fun _ => []) k
-    · funext k; exact embExt_apply base.injective seed.R (fun _ => []) k
-  refine ⟨parent,view,?_⟩
-  intro k off
-  have away : ∀ j, base j ≠ k := fun j eq => off ⟨j,eq⟩
-  exact ⟨embExt_off seed.L (fun _ => []) away,embExt_off seed.R (fun _ => []) away⟩
-
-private theorem rowParentSeed {T : ℕ} (base : Fin rowT ↪ Fin T) (p : CutoffNodeInput) (clock : List (Fin (prime+4))) (len : clock.length = p.w) :
-    ∃ parent : Stacks T prime,
-      parent.R (base (rowRegisters 0)) = clock ∧
-      MoveControls p ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans rowRegisters)
-        rowDirectory (rowRegisters 38) rowCounters rowTemp rowBuffer (embStk base parent) ∧
-      ∀ j, (∀ h, base (parentMoveHeaders ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans rowRegisters) rowDirectory (rowRegisters 38) h) ≠ j) → parent.L j = [] ∧ parent.R j = [] := by
-  classical
-  let r := (Fin.castLEEmb (by decide : 38 ≤ 39)).trans rowRegisters
-  obtain ⟨seed,seedReady,clockEq,offHeader⟩ := parentControlSeed p r rowDirectory (rowRegisters 38)
-    rowCounters rowTemp rowBuffer (by decide) clock len
-  obtain ⟨parent,view,empty⟩ := extendRowSeed base seed
-  refine ⟨parent,(congrArg (fun E => Stacks.R E (rowRegisters 0)) view).trans clockEq,?_⟩
-  refine ⟨view ▸ seedReady,?_⟩
-  intro k off
-  by_cases mem : k ∈ Set.range base
-  · obtain ⟨l,rfl⟩ := mem
-    have free := offHeader l (fun j eq => off j (congrArg base eq))
-    change (embStk base parent).L l = [] ∧ (embStk base parent).R l = []
-    rw [view]
-    exact free
-  · exact empty k mem
-
 /-- Compile the selected COPY sweep once for all wide nodes of the framed host. -/
 theorem scheduledRowCopySweep :
     ∃ need : ℕ, ∀ {P U : Type} {T Q : ℕ}, need ≤ Q → ∀ (host : P → Pr P T Q prime U)
@@ -413,44 +375,14 @@ theorem scheduledRowCopySweep :
         rowDirectory (rowRegisters 38) rowCounters rowTemp rowBuffer (embStk base S) ∧
       ∀ j, j ∉ Set.range (rowSmall.trans base) → S.L j = [] ∧ S.R j = []
   intro caller callerReady ownersIn
-  obtain ⟨parent,clockEq,ready⟩ := rowParentSeed base p (caller.R (rowRegisters 0)) callerReady.clock
+  obtain ⟨parent,clockEq,ready,onRecord,agree,stored,free,ctrl⟩ := framedRowWorkerSeed base p caller callerReady
   let record := binSyms (A := prime) p.root.width.size p.cutoff
   let X := moveRecordSeed p.w W record [] []
   let worker : Stacks (N+T) prime :=
     ⟨parent.inp,parent.out,Fin.addCases X.L parent.L,Fin.addCases X.R parent.R⟩
-  let owner := (scheduledRecordPorts (Function.Embedding.refl (Fin N))) 24
-  have onRecord k : worker.L (ports k) = X.L k ∧ worker.R (ports k) = X.R k := by
-    simp [worker,ports]
-  have old := moveRecordStacks (w := p.w) (W := W) record (fun _ => blank) 0 [] []
-    (fun z => by simp [readAt_nil_left,wordTape_nil]; rfl)
-  have stored := old.1.returnPayload (outBank := scheduledRecordPorts ports) (F := worker)
-    (output := fun _ => 0) (fun _ _ => onRecord _) (fun z => by
-      change _ = readAt blank (worker.L (ports owner)) (worker.R (ports owner)) _
-      rw [(onRecord owner).1,(onRecord owner).2]
-      exact (old.1.src z).symm)
-  have agree k (ne : k ≠ base rowSource) :
-      (embStk share worker).L k = parent.L k ∧ (embStk share worker).R k = parent.R k := by
-    simp [embStk,share,Record.payloadBank_private _ _ _ ne,worker]
-  have ctrl : available (embStk share worker) := by
-    constructor
-    · apply ready.1.restore
-      intro k mem
-      apply agree _ (base.injective.ne ?_)
-      rintro rfl
-      exact (by decide : rowSource ∉ parentMoveReset
-        ((Fin.castLEEmb (Nat.le_succ 38)).trans rowRegisters) rowDirectory
-        (rowRegisters 38) rowCounters rowTemp rowBuffer) mem
-    · intro k off
-      obtain ⟨hl,hr⟩ := agree k (fun eq => off ⟨56,eq.symm⟩)
-      have free := ready.2 k (fun h eq => by
-        apply off
-        subst k
-        fin_cases h <;> exact ⟨_,rfl⟩)
-      exact ⟨hl.trans free.1,hr.trans free.2⟩
   obtain ⟨prepared,shared,reverseContents,forwardContents,unused,contents,run⟩ := sweep p available price setup swaps rate basisRate
     (fun j => execute j p blocks pos rows before wide D R smaller) worker record
-    (fun _ => blank) 0 (fun _ => 0) stored (fun k hk =>
-      ⟨(onRecord k).1.trans (old.2 k hk).1,(onRecord k).2.trans (old.2 k hk).2⟩) ctrl ownersIn
+    (fun _ => blank) 0 (fun _ => 0) stored free ctrl ownersIn
   refine ⟨prepared,shared,reverseContents,forwardContents,?_,?_,fun j h => ?_,run⟩
   · intro k ownerOff headerOff recordOff reverseOff forwardOff
     by_cases hit : ∃ j i, workerBank j i = k

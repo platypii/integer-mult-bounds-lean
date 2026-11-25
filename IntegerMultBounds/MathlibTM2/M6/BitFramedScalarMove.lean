@@ -93,6 +93,9 @@ theorem scheduledFramedScalarMove :
     (∀ k, k ≠ src → ∀ i, fan i ≠ embed k) ∧
     (∀ k, k ≠ segmentSource A → ∀ i, fan i ≠ a k) ∧
     (∀ k, k ≠ segmentSource B' → ∀ i, fan i ≠ b k) ∧ CopyBasisSeedLayout embed fan A B' a b ∧
+    let ext := Fin.castAddEmb 2 (n := L)
+    let regs := (ports.trans embed).trans ext
+    ∃ writer : WorkerBasisLayout regs, writer.OwnerTapes (fan.trans ext) ∧
     ∃ (code : Pr P (L+2) Q prime U) (setup swaps rate basisRate scalarRate : ℕ),
     ∀ (p : CutoffNodeInput) (blocks : ℕ), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
     p.root.beforeH = blocks*prime^(64*p.root.width) → 64*p.cutoff < 49*(p.w+1) →
@@ -117,6 +120,13 @@ theorem scheduledFramedScalarMove :
       let ext := Fin.castAddEmb 2 (n := L)
       let full := fan.trans ext
       embStk embed (embStk ext prepared) = seed ∧
+      (∀ record (extra : Fin (N+T) → Prop),
+        let X := moveRecordSeed p.w W record [] []
+        (∀ i, seed.L (ports i) = X.L i ∧ seed.R (ports i) = X.R i) →
+        (∀ k, (∀ i, ports i ≠ k) → seed.L k = [] ∧ (¬extra k → seed.R k = [])) →
+        let written := writer.seed p.w W record
+        ∀ k, written.L k = prepared.L k ∧ ((∀ l, extra l → ext (embed l) ≠ k) → written.R k = prepared.R k) ∧
+          ((∃ l, extra l ∧ ext (embed l) = k) → (∀ l, regs l ≠ k) → written.R k = [])) ∧
       ∀ record dest q (initial : Fin V → ZMod 2) (x : Fin 142081 → Fin V → ZMod 2) u (S : Stacks (L+2) prime) stock,
       (∀ k, (∀ h, full h ≠ k) → S.L k = prepared.L k ∧ S.R k = prepared.R k) →
       ready record dest q initial seed → clean seed → available (embStk share seed) →
@@ -157,11 +167,18 @@ theorem scheduledFramedScalarMove :
   let body := fun l => embProg ext id (embProg embed id (table l))
   let pack := (List.finRange 142081).foldr (fun i tail => (compactOwner (full (i.castAdd 2)) tmp buf).seq tail)
     (.act .done : Pr P (L+2) Q prime U)
+  obtain ⟨ra,rb,pa,pb,ab,fa,fb,prepare⟩ := layout
+  have recordOff (k : Fin N) (ne : k.val ≠ 24) := privateBank (ports k) (fun eq => ne (congrArg Fin.val eq))
+  have recordShared (k : Fin N) (eq : k.val = 24) : ∃ h, fan h = embed (ports k) :=
+    ⟨_,shared.symm.trans (congrArg embed (congrArg ports (Fin.ext eq.symm)))⟩
+  obtain ⟨writer,owned,matchSeed⟩ := copyWriterLayout ports embed fan (before e) (after e)
+    ra rb pa pb ab fa fb recordOff recordShared
+  refine ⟨writer,owned,?_⟩
   refine ⟨(embProg ext id code).seq pack,setup,swaps,rate,basisRate,scalarRate,?_⟩
   intro p blocks pos rows label wide D R smaller available price W M inst ready clean V seed
-  obtain ⟨_,_,_,_,_,_,_,prepare⟩ := layout
-  obtain ⟨prepared,view,pre,post,empty,_⟩ := prepare (p.w+1) W seed
-  refine ⟨prepared,view,?_⟩
+  obtain ⟨prepared,view,pre,post,empty,hl,hr⟩ := prepare (p.w+1) W seed
+  refine ⟨prepared,view,fun record extra onRecord unused =>
+    matchSeed p.w W record seed prepared extra onRecord unused hl hr empty,?_⟩
   intro record dest q initial x u S stock fresh stored free controls live bounded y
   have seeded k (off : ∀ h, fan h ≠ k) := fresh (ext k) (fun h => ext.injective.ne (off h))
   have separate (i : Fin 2) (k : Fin L) : ext k ≠ i.natAdd L := by
