@@ -8,6 +8,97 @@ open IntegerMultBounds.Machine IntegerMultBounds.Networks Stack Host Cover.Fallb
 open Cover RecursiveInterchangeLayout Certificates.PR589 M8.Machine.Segments
 open Shared50ModularControl (prime)
 
+/-- Archive the parent words and release the header registers for the
+recursive dispatcher. The remaining caller tapes keep their contents. -/
+theorem archiveStageParent {P U : Type} {T Q : ℕ} (host : P → Pr P T Q prime U)
+    (fixed : Fin rowT ↪ Fin T) (archive : Fin 8 ↪ Fin T)
+    (apart : ∀ k, fixed k ∉ frameSlots archive) :
+    let headers := (⟨rowParentHeaders,by decide⟩ : Fin 8 ↪ Fin rowT).trans fixed
+    ∃ code : Pr P T Q prime U, ∀ u (S : Stacks T prime),
+      (∀ h, S.R (archive h) = []) → S.R (fixed rowTemp) = [] → S.R (fixed rowBuffer) = [] →
+      ∃ v F n, Exec host code (mk u S) n (mk v F) ∧ v.user = u.user ∧
+        CleanupBound S F n (seedLoadBill (fun h => S.R (headers h))+tapeCharge cleanupWeight (frameSlots headers) S+1) ∧
+        (∀ h, F.L (archive h) = S.L (archive h) ∧ F.R (archive h) = S.R (headers h)) ∧
+        (∀ h, F.L (headers h) = [] ∧ F.R (headers h) = []) ∧
+        ∀ k, k ∉ frameSlots archive → k ∉ frameSlots headers → F.L k = S.L k ∧ F.R k = S.R k := by
+  intro headers
+  obtain ⟨save,snapshot⟩ := rowHeaderSnapshotCode host fixed archive apart
+  let slots := frameSlots headers
+  refine ⟨save.seq (clearWorkTapes slots),?_⟩
+  intro u S free tmp buf
+  obtain ⟨v,R,n,exec,user,paid,words,kept⟩ := snapshot u S free tmp buf
+  let D := {S with R := R}
+  have nd := frameSlots_nodup headers
+  obtain ⟨z,same,clear⟩ := clearWorkTapes_exec host slots nd v D
+  let F := {D with L := fun k => if k ∈ slots then [] else D.L k,
+                   R := fun k => if k ∈ slots then [] else D.R k}
+  have empty k (h : k ∈ slots) : F.L k = [] ∧ F.R k = [] := by simp [F,h]
+  have bill := cleanupBound_clearBank slots nd paid (Nat.le_refl (tapeCharge cleanupWeight slots D+1))
+    (F := F) empty (fun k => by by_cases h : k ∈ slots <;> simp [F,D,h])
+  refine ⟨z,F,_,exec.seq clear,same.trans user,bill,?_,fun h => empty _ ((mem_frameSlots ..).2 ⟨h,rfl⟩),?_⟩
+  · intro h
+    have off : archive h ∉ slots := by
+      intro hit
+      obtain ⟨l,e⟩ := (mem_frameSlots ..).1 hit
+      exact apart (rowParentHeaders l) ((mem_frameSlots ..).2 ⟨h,e.symm⟩)
+    exact ⟨by simp [F,D,off],by simpa [F,D,off,headers] using words h⟩
+  · intro k ha hh
+    change k ∉ slots at hh
+    simp [F,D,hh,kept k ha]
+
+theorem archiveStageParent_cost {T : ℕ} (fixed : Fin rowT ↪ Fin T) (S : Stacks T prime)
+    (p : CutoffNodeInput) (controls : MoveControls p ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans rowRegisters)
+      rowDirectory (rowRegisters 38) rowCounters rowTemp rowBuffer (embStk fixed S)) :
+    let headers := (⟨rowParentHeaders,by decide⟩ : Fin 8 ↪ Fin rowT).trans fixed
+    seedLoadBill (fun h => S.R (headers h))+tapeCharge cleanupWeight (frameSlots headers) S+1 ≤ 600*p.cells := by
+  intro headers
+  have bill := parentMoveHeaderBill p (embStk fixed S) _ _ _ controls.clock controls.radix
+    controls.middle controls.stop controls.inherited
+  change 2*seedLoadBill (fun h => S.R (headers h))+4*8+1 ≤ 600*p.cells at bill
+  have left i : S.L (headers i) = [] := controls.left i
+  have stock : tapeCharge cleanupWeight (frameSlots headers) S ≤ seedLoadBill (fun h => S.R (headers h)) := by
+    simp only [tapeCharge,frameSlots,List.map_reverse,List.sum_reverse,List.finRange,List.map_ofFn,
+      List.sum_ofFn,Function.comp_apply,seedLoadBill]
+    apply Nat.le_trans _ (Nat.le_add_right _ 1)
+    apply Finset.sum_le_sum
+    intro i _
+    simp only [cleanupWeight,left,List.length_nil,Nat.mul_zero,Nat.zero_add]
+    omega
+  omega
+
+/-- The archive operation keeps the row loader's per-tape budget. Each
+archive tape receives one old header, and each released header becomes blank. -/
+theorem archiveStageParent_weight {T : ℕ} (fixed : Fin rowT ↪ Fin T) (archive : Fin 8 ↪ Fin T)
+    (p : CutoffNodeInput) (S F : Stacks T prime)
+    (controls : MoveControls p ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans rowRegisters)
+      rowDirectory (rowRegisters 38) rowCounters rowTemp rowBuffer (embStk fixed S)) :
+    let headers := (⟨rowParentHeaders,by decide⟩ : Fin 8 ↪ Fin rowT).trans fixed
+    (∀ h, S.L (archive h) = []) →
+    (∀ h, F.L (archive h) = S.L (archive h) ∧ F.R (archive h) = S.R (headers h)) →
+    (∀ h, F.L (headers h) = [] ∧ F.R (headers h) = []) →
+    (∀ k, k ∉ frameSlots archive → k ∉ frameSlots headers → F.L k = S.L k ∧ F.R k = S.R k) →
+    ∀ k, cleanupWeight (F.L k) (F.R k) ≤ max (600*p.cells) (cleanupWeight (S.L k) (S.R k)) := by
+  intro headers blank words cleared frame k
+  by_cases hit : k ∈ frameSlots archive
+  · obtain ⟨h,rfl⟩ := (mem_frameSlots ..).1 hit
+    rw [(words h).1,blank,(words h).2]
+    apply le_trans _ (le_max_left _ _)
+    have bill := archiveStageParent_cost fixed S p controls
+    let cost i := 8*(S.R (headers i)).length+6
+    change (∑ i, cost i)+1+_+1 ≤ 600*p.cells at bill
+    have term := Finset.single_le_sum (f := cost) (fun _ _ => Nat.zero_le _) (Finset.mem_univ h)
+    change 8*(S.R (headers h)).length+6 ≤ _ at term
+    simp only [cleanupWeight,List.length_nil,Nat.mul_zero,Nat.zero_add]
+    omega
+  · by_cases old : k ∈ frameSlots headers
+    · obtain ⟨h,rfl⟩ := (mem_frameSlots ..).1 old
+      rw [(cleared h).1,(cleared h).2]
+      apply le_trans _ (le_max_right _ _)
+      simp [cleanupWeight]
+    · obtain ⟨l,r⟩ := frame k hit old
+      rw [l,r]
+      exact le_max_right _ _
+
 /-- Prepare a MOVE row from the eight archived parent words. Only the
 header destinations change, so the aliased scalar payload stays in place. -/
 theorem prepareStageRow {P U : Type} {T Q : ℕ} (host : P → Pr P T Q prime U)

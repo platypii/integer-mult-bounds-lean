@@ -369,7 +369,7 @@ def RowHeaderSnapshot {P U : Type} {T Q : ℕ} (host : P → Pr P T Q prime U)
       (∀ i, R (ports i) = S.R (base (rowParentHeaders i))) ∧
       ∀ j, j ∉ frameSlots ports → R j = S.R j
 
-private theorem rowHeaderSnapshotCode {P U : Type} {T Q : ℕ} (host : P → Pr P T Q prime U)
+theorem rowHeaderSnapshotCode {P U : Type} {T Q : ℕ} (host : P → Pr P T Q prime U)
     (base : Fin rowT ↪ Fin T) (ports : Fin 8 ↪ Fin T)
     (outside : ∀ i, base i ∉ frameSlots ports) :
     ∃ code, RowHeaderSnapshot host code base ports := by

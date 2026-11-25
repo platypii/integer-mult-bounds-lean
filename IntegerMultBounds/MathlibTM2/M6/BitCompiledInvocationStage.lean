@@ -155,9 +155,12 @@ theorem dispatchedNodeStages {W U : Type} {L : ℕ} (row : Fin rowT ↪ Fin L)
     (result : Fin (142081+2) ↪ Fin L) (apart : ∀ j k, row j ≠ result k) :
     ∃ states : ℕ, ∀ Q, states ≤ Q →
     ∃ (Z k : ℕ) (fixed : Fin rowT ↪ Fin Z) (returned : Fin (142081+2) ↪ Fin Z)
-      (aux : Fin 2 ↪ Fin Z) (source : Fin 6 ↪ Fin Z) (cut : Fin Z)
+      (aux : Fin 2 ↪ Fin Z) (source : Fin 6 ↪ Fin Z) (cut : Fin Z) (archive : Fin 8 ↪ Fin Z)
       (rows : NodeIntervalSite → Fin rowT ↪ Fin Z) (results : NodeIntervalSite → Fin (142081+2) ↪ Fin Z)
       (shared : Fin 9 → Fin (142081+2) ↪ Fin Z) (framePorts : Fin k ↪ Fin Z),
+    (∀ i h, fixed i ≠ archive h) ∧ (∀ j i h, rows j i ≠ archive h) ∧
+    (∀ j i h, results j i ≠ archive h) ∧ (∀ s i h, shared s i ≠ archive h) ∧
+    (∀ h, archive h ≠ cut ∧ ∀ j, archive h ≠ source j) ∧
     let Label := Option ((NodeIntervalSite ⊕ W) ⊕ (Fin k × Bool))
     let ProgramType := Pr Label Z Q prime U
     let slots := frameSlots framePorts
@@ -179,16 +182,18 @@ theorem dispatchedNodeStages {W U : Type} {L : ℕ} (row : Fin rowT ↪ Fin L)
   intro Q room
   have cap := (le_max_right _ _).trans room
   obtain ⟨outer,off,k,framePorts,covers,routes,intervals,setup,swaps,table⟩ :=
-    installInvocationDirectory (W := W) (U := U) row result apart place ((le_max_left _ _).trans cap) ((le_max_right _ _).trans cap)
+    installInvocationDirectory (W := W) (U := U) 15 row result apart place ((le_max_left _ _).trans cap) ((le_max_right _ _).trans cap)
   let C := Copy.lifecycles.length*2
   let B := rowT+((142081+2)+2)
-  let words := (Fin.natAddEmb (T+C) (m := 7)).trans (Fin.castAddEmb B)
+  let extra := (Fin.natAddEmb (T+C) (m := 15)).trans (Fin.castAddEmb B)
+  let words := (Fin.castAddEmb 8 (n := 7)).trans extra
+  let archive := (Fin.natAddEmb 7 (m := 8)).trans extra
   let source := (Fin.castAddEmb 1 (n := 6)).trans words
   let cut := words 6
   have outside k (hk : k = cut ∨ k ∈ Set.range source) : k ∉ Set.range outer := by
     rcases hk with rfl | ⟨i,rfl⟩
-    · exact off 6
-    · exact off (i.castAdd 1)
+    · exact off ((6 : Fin 7).castAdd 8)
+    · exact off ((i.castAdd 1).castAdd 8)
   choose ctr work growth headers code headTapes run using compile outer intervals (frameSlots framePorts)
     source cut none ((le_max_left _ _).trans room) (fun k hf hr => (covers k).2 ⟨hf,hr⟩)
     outside (words.injective.ne (by decide)) (words.injective.ne (by decide))
@@ -199,8 +204,23 @@ theorem dispatchedNodeStages {W U : Type} {L : ℕ} (row : Fin rowT ↪ Fin L)
   let N := rowSwapBlock.tapes+35
   let payload := Record.payloadBank ((scheduledRecordPorts (Function.Embedding.refl (Fin N))) 24) (row rowSource)
   refine ⟨_,k,((Fin.castAddEmb ((142081+2)+2)).trans priv).trans old,((Fin.castAddEmb 2).trans rest).trans old,
-    ((Fin.natAddEmb (142081+2)).trans rest).trans old,source,cut,fun j => ((row.trans payload).trans (site j)).trans old,
-    fun j => ((result.trans payload).trans (site j)).trans old,fun s => ((shared s).trans (Fin.castAddEmb B)).trans old,framePorts,routes,ctr,work,growth,headers,code,?_⟩
+    ((Fin.natAddEmb (142081+2)).trans rest).trans old,source,cut,archive,fun j => ((row.trans payload).trans (site j)).trans old,
+    fun j => ((result.trans payload).trans (site j)).trans old,fun s => ((shared s).trans (Fin.castAddEmb B)).trans old,framePorts,?_,?_,?_,?_,?_,routes,ctr,work,growth,headers,code,?_⟩
+  · intro i h eq
+    exact off (h.natAdd 7) ⟨_,eq⟩
+  · intro j i h eq
+    exact off (h.natAdd 7) ⟨_,eq⟩
+  · intro j i h eq
+    exact off (h.natAdd 7) ⟨_,eq⟩
+  · intro s i h eq
+    exact off (h.natAdd 7) ⟨_,eq⟩
+  · intro h
+    have disjoint (j : Fin 7) : archive h ≠ words j := by
+      intro eq
+      have e := congrArg Fin.val (extra.injective eq)
+      change 7+h.val = j.val at e
+      omega
+    exact ⟨disjoint 6,fun j => disjoint (j.castAdd 1)⟩
   intro stage rate
   obtain ⟨fee,execute⟩ := run stage setup swaps rate
   exact ⟨fee,fun wide band workers => execute _ (table wide band workers)⟩

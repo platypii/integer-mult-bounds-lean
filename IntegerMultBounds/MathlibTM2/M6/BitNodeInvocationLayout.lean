@@ -55,13 +55,13 @@ theorem nodeInvocationLayout {L : ℕ} (row : Fin rowT ↪ Fin L)
 /-- Match the invocation compiler's allocation order to the interval
 dispatcher. Header sources occupy the seven tapes between counters and
 recursive registers, outside every compiled invocation. -/
-theorem invocationDispatcherPorts (T B C : ℕ) :
-    let caller := Fin.castAddEmb B (n := T+C+7)
-    let directory := ((Fin.castAddEmb C (n := T)).trans (Fin.castAddEmb 7)).trans caller
-    let counters := ((Fin.natAddEmb T (m := C)).trans (Fin.castAddEmb 7)).trans caller
-    let source := (Fin.natAddEmb (T+C) (m := 7)).trans caller
-    let recursive := Fin.natAddEmb (T+C+7) (m := B)
-    ∃ outer : Fin ((T+B)+C) ↪ Fin ((T+C+7)+B),
+theorem invocationDispatcherPorts (T B C E : ℕ) :
+    let caller := Fin.castAddEmb B (n := T+C+E)
+    let directory := ((Fin.castAddEmb C (n := T)).trans (Fin.castAddEmb E)).trans caller
+    let counters := ((Fin.natAddEmb T (m := C)).trans (Fin.castAddEmb E)).trans caller
+    let source := (Fin.natAddEmb (T+C) (m := E)).trans caller
+    let recursive := Fin.natAddEmb (T+C+E) (m := B)
+    ∃ outer : Fin ((T+B)+C) ↪ Fin ((T+C+E)+B),
       (∀ i : Fin T, outer ((i.castAdd B).castAdd C) = directory i) ∧
       (∀ i : Fin B, outer ((i.natAdd T).castAdd C) = recursive i) ∧
       (∀ i : Fin C, outer (i.natAdd (T+B)) = counters i) ∧
@@ -70,7 +70,7 @@ theorem invocationDispatcherPorts (T B C : ℕ) :
   have dr (i : Fin T) (j : Fin B) : directory i ≠ recursive j := by
     intro eq
     have h := congrArg Fin.val eq
-    change i.val = T+C+7+j.val at h
+    change i.val = T+C+E+j.val at h
     omega
   let old := appendPorts directory recursive dr
   have dc (i : Fin T) (j : Fin C) : directory i ≠ counters j := by
@@ -81,7 +81,7 @@ theorem invocationDispatcherPorts (T B C : ℕ) :
   have rc (i : Fin B) (j : Fin C) : recursive i ≠ counters j := by
     intro eq
     have h := congrArg Fin.val eq
-    change T+C+7+i.val = T+j.val at h
+    change T+C+E+i.val = T+j.val at h
     omega
   have apart (i : Fin (T+B)) (j : Fin C) : old i ≠ counters j := by
     refine Fin.addCases (fun k => ?_) (fun k => ?_) i
@@ -102,7 +102,7 @@ theorem invocationDispatcherPorts (T B C : ℕ) :
     · simp only [outer,old,appendPorts,Function.Embedding.coeFn_mk,Fin.addCases_left,Fin.addCases_right]
       intro e
       have h := congrArg Fin.val e
-      change T+C+7+l.val = T+C+j.val at h
+      change T+C+E+l.val = T+C+j.val at h
       omega
   · simp only [outer,appendPorts,Function.Embedding.coeFn_mk,Fin.addCases_right]
     intro e
@@ -111,8 +111,8 @@ theorem invocationDispatcherPorts (T B C : ℕ) :
     omega
 
 /-- Install the node's interval table on the invocation compiler's register
-maps while reserving the seven header inputs and the COPY counters. -/
-theorem installInvocationDirectory {W U : Type} {L T Q : ℕ}
+maps while reserving the header inputs and archive and the COPY counters. -/
+theorem installInvocationDirectory {W U : Type} {L T Q : ℕ} (E : ℕ)
     (base : Fin rowT ↪ Fin L) (out : Fin (142081+2) ↪ Fin L) (apart : ∀ j k, base j ≠ out k)
     (place : NodeIntervalSite → Fin ((rowSwapBlock.tapes+35)+L) ↪ Fin T)
     (capacity : let q := 7+(CyclicRowCycle.states 142080+5)+4; q+q ≤ Q)
@@ -120,8 +120,8 @@ theorem installInvocationDirectory {W U : Type} {L T Q : ℕ}
     let N := rowSwapBlock.tapes+35
     let C := Copy.lifecycles.length*2
     let B := rowT+((142081+2)+2)
-    let caller := Fin.castAddEmb B (n := T+C+7)
-    let source := (Fin.natAddEmb (T+C) (m := 7)).trans caller
+    let caller := Fin.castAddEmb B (n := T+C+E)
+    let source := (Fin.natAddEmb (T+C) (m := E)).trans caller
     let share := Record.payloadBank ((scheduledRecordPorts (Function.Embedding.refl (Fin N))) 24) (base rowSource)
     let localSite := fun i => (place i).trans (Fin.castAddEmb B)
     let privateBank := Fin.natAddEmb T (m := B)
@@ -129,13 +129,13 @@ theorem installInvocationDirectory {W U : Type} {L T Q : ℕ}
     let rest := (Fin.natAddEmb rowT (m := (142081+2)+2)).trans privateBank
     let returned := (Fin.castAddEmb 2 (n := 142081+2)).trans rest
     let aux := (Fin.natAddEmb (142081+2) (m := 2)).trans rest
-    ∃ outer : Fin ((T+B)+C) ↪ Fin ((T+C+7)+B),
+    ∃ outer : Fin ((T+B)+C) ↪ Fin ((T+C+E)+B),
     let old := (Fin.castAddEmb C).trans outer
     (∀ j, source j ∉ Set.range outer) ∧
-    ∃ (k : ℕ) (framePorts : Fin k ↪ Fin ((T+C+7)+B)),
+    ∃ (k : ℕ) (framePorts : Fin k ↪ Fin ((T+C+E)+B)),
     (∀ j, j ∈ frameSlots framePorts ↔ j ∉ Set.range (fixed.trans old) ∧ j ∉ Set.range (returned.trans old)) ∧
     let Label := Option ((NodeIntervalSite ⊕ W) ⊕ (Fin k × Bool))
-    let Prog := Pr Label ((T+C+7)+B) Q prime U
+    let Prog := Pr Label ((T+C+E)+B) Q prime U
     let frame := fun f : Fin k × Bool => some (Sum.inr f) (α := (NodeIntervalSite ⊕ W) ⊕ (Fin k × Bool))
     let child : Prog := ((.call none) : Prog).seq (clearWorkTapes (frameSlots framePorts))
     ∃ (routes intervals : NodeIntervalSite → Prog) (setup : NodeIntervalSite → ℕ → ℕ) (swaps : NodeIntervalSite → ℕ),
@@ -147,11 +147,11 @@ theorem installInvocationDirectory {W U : Type} {L T Q : ℕ}
       (fun i => ((out.trans share).trans (localSite i)).trans old) (returned.trans old) (aux.trans old)
       (frameSlots framePorts) setup swaps := by
   intro N C B caller source share localSite privateBank fixed rest returned aux
-  let pad := (Fin.castAddEmb C (n := T)).trans (Fin.castAddEmb 7)
-  obtain ⟨outer,dir,recPort,_,off⟩ := invocationDispatcherPorts T B C
+  let pad := (Fin.castAddEmb C (n := T)).trans (Fin.castAddEmb E)
+  obtain ⟨outer,dir,recPort,_,off⟩ := invocationDispatcherPorts T B C E
   refine ⟨outer,?_⟩
   intro old
-  let phys := Fin.natAddEmb (T+C+7) (m := B)
+  let phys := Fin.natAddEmb (T+C+E) (m := B)
   have recEq {k} (f : Fin k ↪ Fin B) : (f.trans privateBank).trans old = f.trans phys :=
     Function.Embedding.ext (fun j => recPort (f j))
   have siteEq {k} (f : Fin k ↪ Fin (N+L)) i :
