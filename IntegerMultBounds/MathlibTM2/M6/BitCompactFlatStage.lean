@@ -124,7 +124,7 @@ theorem recordFlatCompactStage [M8.Machine.Net] (n : Fin 9) :
   have clear (j : Fin T) (lo : t ≤ j.val) (hi : j.val < h+365) := blank j
     (fun i eq => by have v := congrArg Fin.val eq; change 0+i.val = j.val at v; omega)
     (fun i eq => by have v := congrArg Fin.val eq; change h+365+i.val = j.val at v; omega)
-  obtain ⟨v,D,m,start,user,paid,_,flat,scratch,frame⟩ := prepare c u S (fun i => words i.succ)
+  obtain ⟨v,D,m,start,user,paid,_,_,flat,scratch,frame⟩ := prepare c u S (fun i => words i.succ)
     (fun i => clear _ (by change t ≤ h+i.val; dsimp [h]; omega) (by change h+i.val < _; omega))
     (fun i => (clear _ (by change t ≤ h+353+i.val; dsimp [h]; omega) (by change h+353+i.val < _; omega)).2)
     (fun i => (clear _ (by change t ≤ h+359+i.val; dsimp [h]; omega) (by change h+359+i.val < _; omega)).2)
