@@ -94,24 +94,15 @@ theorem invocationSweep {P U : Type} {T Q w B K : ℕ} (stage : Fin 9)
   rw [fees,show (stageRuns.map children).sum = _ from bill] at paid
   exact ⟨z,F,n,y,exec,user,paid,done,effect⟩
 
-theorem runInvocationStage {T Q : ℕ} {P U : Type} (stage : Fin 9)
+def StageExecution {T Q : ℕ} {P U : Type} (stage : Fin 9)
     (intervals : NodeIntervalSite → Pr P T Q prime U) (entry : P)
     (regs : NodeIntervalSite → Fin (rowSwapBlock.tapes+35) ↪ Fin T)
     (rows : NodeIntervalSite → Fin rowT ↪ Fin T) (fixed : Fin rowT ↪ Fin T)
     (results : NodeIntervalSite → Fin (142081+2) ↪ Fin T) (returned full : Fin (142081+2) ↪ Fin T)
     (aux : Fin 2 ↪ Fin T) (slots : List (Fin T)) (source : Fin 6 ↪ Fin T) (cut : Fin T)
     (ctr : StageRun → CopyIndex → Fin 2 ↪ Fin T) (work : StageRun → List (Fin T)) (growth : StageRun → ℕ)
-    (headers : StageRun → Fin 3 → PhaseHeaderDestinations full) (code : StageRun → Pr P T Q prime U)
-    (installed : ∀ i, InvocationExecution stage i intervals entry regs rows fixed results returned full aux slots
-      source cut (ctr i) (work i) (growth i) (headers i) (code i))
-    (off : ∀ i k, k ∈ work i → k ∉ Set.range full)
-    (controls : ∀ i j l, ctr i j l ∉ Set.range full)
-    (shared : ∀ k, k = cut ∨ k ∈ Set.range source ∨ k = aux 0 →
-      k ∉ Set.range full ∧ ∀ i, k ∉ work i) :
+    (headers : StageRun → Fin 3 → PhaseHeaderDestinations full) (code : StageRun → Pr P T Q prime U) : Prop :=
     let site := fun i j => (Sum.inl (stage,i,j) : NodeIntervalSite)
-    (∀ i j k, (∃ l, l ≠ rowSource ∧ rows (site i j) l = k) ∨ k ∈ Set.range (results (site i j)) ∨
-      k ∈ Set.range fixed ∨ k ∈ Set.range returned ∨ k ∈ Set.range aux →
-      k ∉ Set.range full ∧ ∀ m, m ≠ i → k ∉ work m) →
     ∀ (setup : NodeIntervalSite → ℕ → ℕ) (swaps : NodeIntervalSite → ℕ) (rate : ℕ),
     ∃ C : ℕ, ∀ host : P → Pr P T Q prime U,
     ScheduledIntervalsRun host intervals entry regs rows fixed results returned aux slots setup swaps →
@@ -134,7 +125,27 @@ theorem runInvocationStage {T Q : ℕ} {P U : Type} (stage : Fin 9)
         (stageRuns.flatMap (fun _ => Geometry.Moves.localPaid)).length).map time).sum+C*((1+swapVolumeRate p.w)*p.cells))+1) ∧
       ScalarWindowReturn full (stageRuns.flatMap work) y ((stageRuns.map (fun i => growth i*p.cells)).sum) S F ∧
       stageRuns.foldr (fun i next a => ∃ b, BorrowedStep stage (p.w+1) ((prime^(p.w+1))^112*p.B)
-        p.stageFactor i a b ∧ next b) (fun a => a = y) x := by
+        p.stageFactor i a b ∧ next b) (fun a => a = y) x
+
+theorem runInvocationStage {T Q : ℕ} {P U : Type} (stage : Fin 9)
+    (intervals : NodeIntervalSite → Pr P T Q prime U) (entry : P)
+    (regs : NodeIntervalSite → Fin (rowSwapBlock.tapes+35) ↪ Fin T)
+    (rows : NodeIntervalSite → Fin rowT ↪ Fin T) (fixed : Fin rowT ↪ Fin T)
+    (results : NodeIntervalSite → Fin (142081+2) ↪ Fin T) (returned full : Fin (142081+2) ↪ Fin T)
+    (aux : Fin 2 ↪ Fin T) (slots : List (Fin T)) (source : Fin 6 ↪ Fin T) (cut : Fin T)
+    (ctr : StageRun → CopyIndex → Fin 2 ↪ Fin T) (work : StageRun → List (Fin T)) (growth : StageRun → ℕ)
+    (headers : StageRun → Fin 3 → PhaseHeaderDestinations full) (code : StageRun → Pr P T Q prime U)
+    (installed : ∀ i, InvocationExecution stage i intervals entry regs rows fixed results returned full aux slots
+      source cut (ctr i) (work i) (growth i) (headers i) (code i))
+    (off : ∀ i k, k ∈ work i → k ∉ Set.range full)
+    (controls : ∀ i j l, ctr i j l ∉ Set.range full)
+    (shared : ∀ k, k = cut ∨ k ∈ Set.range source ∨ k = aux 0 →
+      k ∉ Set.range full ∧ ∀ i, k ∉ work i) :
+    let site := fun i j => (Sum.inl (stage,i,j) : NodeIntervalSite)
+    (∀ i j k, (∃ l, l ≠ rowSource ∧ rows (site i j) l = k) ∨ k ∈ Set.range (results (site i j)) ∨
+      k ∈ Set.range fixed ∨ k ∈ Set.range returned ∨ k ∈ Set.range aux →
+      k ∉ Set.range full ∧ ∀ m, m ≠ i → k ∉ work m) →
+    StageExecution stage intervals entry regs rows fixed results returned full aux slots source cut ctr work growth headers code := by
   intro site privateRows setup swaps rate
   let limit i := rate+((stageRuns.take (stageRuns.idxOf i)).map growth).sum
   choose coeff charge using fun i => installed i setup swaps (limit i)

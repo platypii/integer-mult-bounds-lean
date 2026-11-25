@@ -167,4 +167,97 @@ theorem installInvocationDirectory {W U : Type} {L T Q : ℕ}
   simp only [fixEq,retEq,auxEq,siteEq]
   exact installScheduledIntervals (W := W) (U := U) base out apart (fun i => (place i).trans pad) capacity swapRoom
 
+/-- Lift the node directory's separation of rows and results through the
+compiler embedding to the work lists used by the stage execution proof. -/
+theorem stageInvocationRows {T H : ℕ} {G : StageRun → ℕ} (old : Fin H ↪ Fin T)
+    (arena : ∀ i, Fin (G i) ↪ Fin H) (full : Fin (142081+2) ↪ Fin T)
+    (work : StageRun → List (Fin T)) (stage : Fin 9)
+    (base : NodeIntervalSite → Fin rowT ↪ Fin H) (out : NodeIntervalSite → Fin (142081+2) ↪ Fin H)
+    (fixed : Fin rowT ↪ Fin H) (returned : Fin (142081+2) ↪ Fin H) (aux : Fin 2 ↪ Fin H) :
+    let site := fun i j => (Sum.inl (stage,i,j) : NodeIntervalSite)
+    (∀ i k, k ∉ Set.range (arena i) → old k ∉ Set.range full ∧ old k ∉ work i) →
+    (∀ i m, m ≠ i → ∀ j,
+      (∀ k, k ≠ rowSource → base (site i j) k ∉ Set.range (arena m)) ∧
+      ∀ k, out (site i j) k ∉ Set.range (arena m)) →
+    (∀ k, k ∈ Set.range fixed ∨ k ∈ Set.range returned ∨ k ∈ Set.range aux →
+      ∀ m, k ∉ Set.range (arena m)) →
+    ∀ i j k, (∃ l, l ≠ rowSource ∧ old (base (site i j) l) = k) ∨
+      k ∈ Set.range ((out (site i j)).trans old) ∨ k ∈ Set.range (fixed.trans old) ∨
+      k ∈ Set.range (returned.trans old) ∨ k ∈ Set.range (aux.trans old) →
+      k ∉ Set.range full ∧ ∀ m, m ≠ i → k ∉ work m := by
+  intro site outside separate common i j k used
+  have other : ∃ m : StageRun, m ≠ i := by
+    by_cases h : (0,0) = i
+    · exact ⟨(1,0),h ▸ (by decide)⟩
+    · exact ⟨(0,0),h⟩
+  obtain ⟨m,ne⟩ := other
+  have held (l : Fin H) (off : ∀ m, m ≠ i → l ∉ Set.range (arena m)) :
+      old l ∉ Set.range full ∧ ∀ n, n ≠ i → old l ∉ work n :=
+    ⟨(outside m l (off m ne)).1,fun n hn => (outside n l (off n hn)).2⟩
+  rcases used with ⟨l,hl,rfl⟩ | ⟨l,rfl⟩ | ⟨l,rfl⟩ | ⟨l,rfl⟩ | ⟨l,rfl⟩
+  · exact held _ (fun n hn => (separate i n hn j).1 l hl)
+  · exact held _ (fun n hn => (separate i n hn j).2 l)
+  · exact held _ (fun n _ => common _ (Or.inl ⟨l,rfl⟩) n)
+  · exact held _ (fun n _ => common _ (Or.inr (Or.inl ⟨l,rfl⟩)) n)
+  · exact held _ (fun n _ => common _ (Or.inr (Or.inr ⟨l,rfl⟩)) n)
+
+theorem InvocationCompiler.onStage {L G : ℕ} (stage : Fin 9) (phase : StageRun) (states : ℕ)
+    (row : Fin rowT ↪ Fin L) (result : Fin (142081+2) ↪ Fin L) (fan : Fin (142081+2) ↪ Fin G)
+    (banks : CopyIndex ⊕ MoveIndex → Fin (rowSwapBlock.tapes+35+L) ↪ Fin G)
+    (compile : InvocationCompiler stage phase states row result fan banks) :
+    let site := fun j => (Sum.inl (stage,phase,j) : NodeIntervalSite)
+    let N := rowSwapBlock.tapes+35
+    let r := Fin.castAddEmb L (n := N)
+    let src := (scheduledRecordPorts (Function.Embedding.refl (Fin N))) 24
+    let share := Record.payloadBank src (row rowSource)
+    ∀ {H : ℕ} (arena : Fin G ↪ Fin H) (shared : Fin (142081+2) ↪ Fin H), fan.trans arena = shared →
+    let n := Copy.lifecycles.length
+    ∀ {T Q : ℕ} {P U : Type} (outer : Fin (H+n*2) ↪ Fin T) (intervals : NodeIntervalSite → Pr P T Q prime U)
+      (ports : NodeIntervalSite → Fin N ↪ Fin H) (base : NodeIntervalSite → Fin rowT ↪ Fin H)
+      (out : NodeIntervalSite → Fin (142081+2) ↪ Fin H) (fixed : Fin rowT ↪ Fin H)
+      (returned : Fin (142081+2) ↪ Fin H) (aux : Fin 2 ↪ Fin H)
+      (slots : List (Fin T)) (source : Fin 6 ↪ Fin T) (cut : Fin T) (entry : P),
+    let old := (Fin.castAddEmb (n*2)).trans outer
+    let place := arena.trans old
+    let full := shared.trans old
+    let regs := fun j => (ports j).trans old
+    let rows := fun j => (base j).trans old
+    let results := fun j => (out j).trans old
+    states ≤ Q →
+    (∀ j, ports (site j) = (r.trans (banks j)).trans arena ∧
+      base (site j) = ((row.trans share).trans (banks j)).trans arena ∧
+      out (site j) = ((result.trans share).trans (banks j)).trans arena) →
+    (∀ k, k ∉ Set.range (fixed.trans old) → k ∉ Set.range (returned.trans old) → k ∈ slots) →
+    (∀ k, k ∈ Set.range fixed ∨ k ∈ Set.range returned ∨ k ∈ Set.range aux → k ∉ Set.range arena) →
+    (∀ k, k = cut ∨ k ∈ Set.range source → k ∉ Set.range outer) → cut ≠ source 4 → cut ≠ source 5 →
+    ∃ (ctr : CopyIndex → Fin 2 ↪ Fin T) (work : List (Fin T)) (growth : ℕ) (headers : Fin 3 → PhaseHeaderDestinations full) (code : Pr P T Q prime U),
+    (∀ i, (headers i).tapes ⊆ Set.range place) ∧
+    (∀ k ∈ work, k ∉ Set.range full) ∧
+    (∀ j i, ctr j i ∉ Set.range full) ∧
+    (∀ k, k = cut ∨ k ∈ Set.range source ∨ k = (aux.trans old) 0 →
+      k ∉ Set.range full ∧ k ∉ work) ∧
+    (∀ k, k ∉ Set.range arena → old k ∉ Set.range full ∧ old k ∉ work) ∧
+    InvocationExecution stage phase intervals entry regs rows (fixed.trans old) results (returned.trans old)
+      full (aux.trans old) slots source cut ctr work growth headers code := by
+  intro site N r src share H arena shared owner n T Q P U outer intervals ports base out fixed returned aux
+    slots source cut entry old place full regs rows results room routes covers common sources tmp saved
+  subst shared
+  obtain ⟨locals,privateCtr,install⟩ := compile arena
+  obtain ⟨work,growth,headers,code,headerTapes,footprint,away,run⟩ := install outer intervals ports base out
+    fixed returned aux slots source cut entry room routes covers common sources tmp saved
+  let ctr := fun j => ((Fin.natAddEmb 142081 (m := 2)).trans (locals j)).trans outer
+  refine ⟨ctr,work,growth,headers,code,headerTapes,fun k hk => (footprint k hk).1,?_,?_,away,run⟩
+  · rintro j i ⟨k,eq⟩
+    exact privateCtr j i ⟨arena (fan k),outer.injective eq⟩
+  · intro k hk
+    rcases hk with ext | ext | rfl
+    · subst k
+      have off := sources cut (Or.inl rfl)
+      exact ⟨fun ⟨i,e⟩ => off ⟨_,e⟩,fun mem => by
+        rcases (footprint _ mem).2 with ⟨v,e⟩ | ⟨j,i,e⟩ <;> exact off ⟨_,e⟩⟩
+    · have off := sources k (Or.inr ext)
+      exact ⟨fun ⟨i,e⟩ => off ⟨_,e⟩,fun mem => by
+        rcases (footprint _ mem).2 with ⟨v,e⟩ | ⟨j,i,e⟩ <;> exact off ⟨_,e⟩⟩
+    · exact away _ (common _ (Or.inr (Or.inr ⟨0,rfl⟩)))
+
 end IntegerMultBounds.MathlibTM2.M6.BitNode
