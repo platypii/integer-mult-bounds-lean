@@ -136,22 +136,22 @@ tapes. Only the source word is shared between the record and the child site. -/
 theorem installedSiteInterval {P U : Type} {T Q : ℕ} (worker : Pr P T Q prime U)
     (ports : Fin (rowSwapBlock.tapes+35) ↪ Fin T) (base fixed : Fin rowT ↪ Fin T)
     (out returned : Fin (142081+2) ↪ Fin T) (aux : Fin 2 ↪ Fin T) (slots : List (Fin T))
-    (entry : P) (i : Fin nodeChildren5.length) (rate : ℕ) (large : 600 ≤ rate)
+    (entry : P) (i : Fin nodeChildren5.length)
     (layout : SiteIntervalLayout ports base out)
     (freeFixed : ∀ j, fixed j ∉ Set.range ports) (freeReturn : ∀ j, returned j ∉ Set.range ports)
     (freeAux : ∀ j, aux j ∉ Set.range ports)
     (capacity : rowSwapBlock.states ≤ Q) (lo hi axes : ℕ) (ordered : lo ≤ hi) (fits : hi ≤ axes)
     (positive : 0 < axes) (rank : nodeChildren5[i.val] = hi-lo) :
-    ∃ (code : Pr P T Q prime U) (setup swaps : ℕ), ∀ host,
+    ∃ (code : Pr P T Q prime U) (setup : ℕ → ℕ) (swaps : ℕ), ∀ host rate, 600 ≤ rate →
     SiteMoveRun host worker entry base fixed out returned aux slots i →
-    SiteIntervalRun host code entry ports base fixed out returned aux slots i rate lo hi axes setup swaps ordered fits := by
+    SiteIntervalRun host code entry ports base fixed out returned aux slots i rate lo hi axes (setup rate) swaps ordered fits := by
   obtain ⟨shared,privatePort,freeOut⟩ := layout
   obtain ⟨code,setup,swaps,packRate,pack⟩ := scheduledIntervalPack worker ports capacity lo hi axes ordered fits positive
   obtain ⟨a,b,growth⟩ := intervalPackStock U ports capacity lo hi axes positive
-  let localSetup := siteMoveRate slots.length (rate+a)+packRate*(1+setup)
+  let localSetup rate := siteMoveRate slots.length (rate+a)+packRate*(1+setup)
   let localSwaps := ((prime+9)+3)*(slots.length+1)*b+packRate*swaps
   refine ⟨code,localSetup,localSwaps,?_⟩
-  intro host move p blocks pos rows label wide D R smaller W width M cells lane size record dest q ready clean input u S stored empty parent initial
+  intro host rate large move p blocks pos rows label wide D R smaller W width M cells lane size record dest q ready clean input u S stored empty parent initial
   let r := rate+(a+b*swapVolumeRate p.w)
   obtain ⟨op,atIndex,run⟩ := (move r (by dsimp [r]; omega)).wide p blocks pos rows label wide D R smaller
   have laneWidth : op.record.width = lane.width := by
@@ -243,13 +243,25 @@ noncomputable def nodeInterval : NodeIntervalSite → ScheduledInterval
         rw [Nat.add_sub_add_right]
         exact idleDirectoryIndex_rank stage j⟩
 
+/-- Execution and cost of every interval on one recursive procedure table. -/
+def ScheduledIntervalsRun {P U : Type} {T Q : ℕ} (host : P → Pr P T Q prime U)
+    (intervals : NodeIntervalSite → Pr P T Q prime U) (entry : P)
+    (ports : NodeIntervalSite → Fin (rowSwapBlock.tapes+35) ↪ Fin T)
+    (base : NodeIntervalSite → Fin rowT ↪ Fin T) (fixed : Fin rowT ↪ Fin T)
+    (out : NodeIntervalSite → Fin (142081+2) ↪ Fin T) (returned : Fin (142081+2) ↪ Fin T)
+    (aux : Fin 2 ↪ Fin T) (slots : List (Fin T)) (setup : NodeIntervalSite → ℕ → ℕ)
+    (swaps : NodeIntervalSite → ℕ) : Prop :=
+  ∀ i rate, 600 ≤ rate → SiteIntervalRun host (intervals i) entry (ports i) (base i) fixed (out i) returned aux slots
+    (nodeInterval i).index rate (nodeInterval i).lo (nodeInterval i).hi (nodeInterval i).axes
+    (setup i rate) (swaps i) (nodeInterval i).ordered (nodeInterval i).fits
+
 /-- Install all coordinate intervals in one finite caller layout. The fixed
 recursive banks are allocated once outside the caller and used at every site. -/
 theorem installScheduledIntervals {W U : Type} {L T Q : ℕ}
     (base : Fin rowT ↪ Fin L) (out : Fin (142081+2) ↪ Fin L) (separate : ∀ j k, base j ≠ out k)
     (place : NodeIntervalSite → Fin ((rowSwapBlock.tapes+35)+L) ↪ Fin T)
     (capacity : let q := 7+(CyclicRowCycle.states 142080+5)+4; q+q ≤ Q)
-    (swapRoom : rowSwapBlock.states ≤ Q) (rate : NodeIntervalSite → ℕ) (large : ∀ i, 600 ≤ rate i) :
+    (swapRoom : rowSwapBlock.states ≤ Q) :
     let N := rowSwapBlock.tapes+35
     let owner := (scheduledRecordPorts (Function.Embedding.refl (Fin N))) 24
     let share := Record.payloadBank owner (base rowSource)
@@ -270,12 +282,11 @@ theorem installScheduledIntervals {W U : Type} {L T Q : ℕ}
     let slots := frameSlots framePorts
     let frame := fun f : Fin k × Bool => some (Sum.inr f) (α := (NodeIntervalSite ⊕ W) ⊕ (Fin k × Bool))
     let child : Prog := ((.call none) : Prog).seq (clearWorkTapes slots)
-    ∃ (routes intervals : NodeIntervalSite → Prog) (setup swaps : NodeIntervalSite → ℕ), ∀ (wide band : Prog) (workers : W → Prog),
+    ∃ (routes intervals : NodeIntervalSite → Prog) (setup : NodeIntervalSite → ℕ → ℕ) (swaps : NodeIntervalSite → ℕ), ∀ (wide band : Prog) (workers : W → Prog),
     let host : Label → Prog := fun l => l.elim (recursiveBandDispatch (rowCompare.trans fixed) wide band)
       (Sum.elim (Sum.elim routes workers) (frameProcedure framePorts frame child))
-    ∀ i, SiteIntervalRun host (intervals i) none ((ports i).trans caller) ((site i).trans caller)
-      fixed ((result i).trans caller) returned aux slots (nodeInterval i).index (rate i) (nodeInterval i).lo (nodeInterval i).hi (nodeInterval i).axes
-      (setup i) (swaps i) (nodeInterval i).ordered (nodeInterval i).fits := by
+    ScheduledIntervalsRun host intervals none (fun i => (ports i).trans caller) (fun i => (site i).trans caller)
+      fixed (fun i => (result i).trans caller) returned aux slots setup swaps := by
   intro N owner share ports site result B caller privateBank fixed rest returned aux
   have apart i j k : site i j ≠ result i k := (place i).injective.ne (share.injective.ne (separate j k))
   have layout i : SiteIntervalLayout (ports i) (site i) (result i) :=
@@ -296,11 +307,14 @@ theorem installScheduledIntervals {W U : Type} {L T Q : ℕ}
       exact (layout i).privatePort j ne ⟨l,caller.injective eq⟩
     · rintro j ⟨l,eq⟩
       exact (layout i).freeOut j ⟨l,caller.injective eq⟩
-  choose intervals setup swaps execute using fun i => installedSiteInterval (moves i)
+  have compile (i : NodeIntervalSite) := installedSiteInterval (moves i)
     ((ports i).trans caller) ((site i).trans caller) fixed ((result i).trans caller) returned aux slots none
-    (nodeInterval i).index (rate i) (large i) (placed i) (fun _ => off _ i) (fun _ => off _ i) (fun _ => off _ i)
+    (nodeInterval i).index (placed i) (fun _ => off _ i) (fun _ => off _ i) (fun _ => off _ i)
     swapRoom (nodeInterval i).lo (nodeInterval i).hi (nodeInterval i).axes
     (nodeInterval i).ordered (nodeInterval i).fits (nodeInterval i).positive (nodeInterval i).rank
-  exact ⟨routes,intervals,setup,swaps,fun wide band workers i => execute i _ (run wide band workers i)⟩
+  refine ⟨routes,fun i => (compile i).choose,fun i => (compile i).choose_spec.choose,
+    fun i => (compile i).choose_spec.choose_spec.choose,?_⟩
+  intro wide band workers host i rate large
+  exact (compile i).choose_spec.choose_spec.choose_spec host rate large (run wide band workers i)
 
 end IntegerMultBounds.MathlibTM2.M6.BitNode

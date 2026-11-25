@@ -334,13 +334,17 @@ recursive child and each window's local work once. -/
 theorem installedScalarPhaseRun (stage : Fin 9) (phase : StageRun) (afterCopy : Bool) :
     let J := Fin (selectedPhaseSchedule afterCopy).1.length
     let spec := fun j : J => basisOccurrence (.inr (selectedPhaseIndex afterCopy j))
+    let index := fun j : J => (Sum.inl (stage,phase,Sum.inr (selectedPhaseIndex afterCopy j)) : NodeIntervalSite)
     ∃ (A B : J → List (FlatCoordinateSchedule.Op 16)) (basisRate states : J → ℕ),
-    ∀ {P U : Type} {T Q : ℕ} (middle : J → Pr P T Q prime U)
+    ∀ {P U : Type} {T Q : ℕ} (intervals : NodeIntervalSite → Pr P T Q prime U)
       (a : ∀ j, Fin (FlatCoordinateCleanSchedule.tapeCount (A j)) ↪ Fin T)
       (b : ∀ j, Fin (FlatCoordinateCleanSchedule.tapeCount (B j)) ↪ Fin T)
-      (ports : J → Fin (rowSwapBlock.tapes+35) ↪ Fin T) (base : J → Fin rowT ↪ Fin T)
-      (out : J → Fin (142081+2) ↪ Fin T) (fixed : Fin rowT ↪ Fin T)
+      (allPorts : NodeIntervalSite → Fin (rowSwapBlock.tapes+35) ↪ Fin T) (allRows : NodeIntervalSite → Fin rowT ↪ Fin T)
+      (allResults : NodeIntervalSite → Fin (142081+2) ↪ Fin T) (fixed : Fin rowT ↪ Fin T)
       (returned fan : Fin (142081+2) ↪ Fin T) (aux : Fin 2 ↪ Fin T) (slots : List (Fin T)) (entry : P),
+    let ports := allPorts ∘ index
+    let base := allRows ∘ index
+    let out := allResults ∘ index
     let work := fun j => scalarWindowWork (a j) (b j) (ports j) (base j) (out j) fan
     (∀ k, k ∉ Set.range fixed → k ∉ Set.range returned → k ∈ slots) →
     (∀ j, SiteBasisLayout (A j) (B j) (a j) (b j) (ports j) (base j) (out j) fan ((spec j).owner stage phase)) →
@@ -350,12 +354,11 @@ theorem installedScalarPhaseRun (stage : Fin 9) (phase : StageRun) (afterCopy : 
       k ∉ Set.range fan ∧ ∀ j, k ∉ work j) →
     (∀ j, states j ≤ Q ∧ stateCount (FlatCoordinateCleanSchedule.program (A j)) ≤ Q ∧
       stateCount (FlatCoordinateCleanSchedule.program (B j)) ≤ Q) →
-    ∃ (code : J → Pr P T Q prime U) (scalarRate : J → ℕ), ∀ host rate (setup swaps : J → ℕ),
+    ∃ (code : J → Pr P T Q prime U) (scalarRate : J → ℕ), ∀ host (setup : NodeIntervalSite → ℕ → ℕ) (swaps : NodeIntervalSite → ℕ),
+    ScheduledIntervalsRun host intervals entry allPorts allRows fixed allResults returned aux slots setup swaps →
+    ∀ rate,
     let limit := rate+(List.ofFn scalarRate).sum
     600 ≤ rate →
-    (∀ j, SiteIntervalRun host (middle j) entry (ports j) (base j) fixed (out j) returned aux slots
-      ((spec j).child stage phase) (limit+scalarRate j+(basisRate j+78)) (spec j).lo (spec j).hi 8
-      (setup j) (swaps j) (spec j).ordered (spec j).fits) →
     ∀ (p : CutoffNodeInput) blocks, p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
     p.root.beforeH = blocks*prime^(64*p.root.width) → 64*p.cutoff < 49*(p.w+1) →
     ∀ D R : ℝ, (∀ c : CutoffNodeInput, c.node.width < p.node.width → c.root.Positive →
@@ -364,7 +367,7 @@ theorem installedScalarPhaseRun (stage : Fin 9) (phase : StageRun) (afterCopy : 
         (cutoffTreeBudget D R c.cutoff (c.depth-c.path.length) c.node)) →
     let price := fun j => cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1))
       (scheduledChild prime p.node ((spec j).child stage phase))+
-      (setup j+swaps j*swapVolumeRate p.w+basisRate j+390+3*(limit+scalarRate j)+scalarRate j+
+      (setup (index j) (limit+scalarRate j+(basisRate j+78))+swaps (index j)*swapVolumeRate p.w+basisRate j+390+3*(limit+scalarRate j)+scalarRate j+
         142081*(limit+33)+(work j).length*limit+2)*p.cells
     let W := p.stageWidth
     let M := prime^(p.w+1)
@@ -388,15 +391,15 @@ theorem installedScalarPhaseRun (stage : Fin 9) (phase : StageRun) (afterCopy : 
       ScalarWindowReturn fan (order.flatMap work) (invocationPhaseOutput (w := p.w+1) (W := W) stage phase afterCopy x)
         ((List.ofFn scalarRate).sum*p.cells) caller F := by
   classical
-  intro J spec
+  intro J spec index
   choose A B basisRate states install using installedSiteScalarMove stage phase afterCopy
   refine ⟨A,B,basisRate,states,?_⟩
-  intro P U T Q middle a b ports base out fixed returned fan aux slots entry work covers layout apart baseIn outIn common cap
+  intro P U T Q intervals a b allPorts allRows allResults fixed returned fan aux slots entry ports base out work covers layout apart baseIn outIn common cap
   have mem j k : k ∈ work j ↔ k ∉ Set.range fan ∧ (k ∈ Set.range (a j) ∨ k ∈ Set.range (b j) ∨
       k ∈ Set.range (ports j) ∨ k ∈ Set.range (base j) ∨ k ∈ Set.range (out j)) := by simp [work,scalarWindowWork]
   have free k (hk : k ∈ Set.range fixed ∨ k ∈ Set.range returned ∨ k ∈ Set.range aux) := common k hk
   have banks j k hk := fun h => (free k hk).2 j ((mem j k).2 ⟨(free k hk).1,h⟩)
-  choose code scalarRate run using fun j => install j (middle j) (a j) (b j) (ports j) (base j) fixed
+  choose code scalarRate run using fun j => install j (intervals (index j)) (a j) (b j) (ports j) (base j) fixed
     (out j) returned aux slots entry fan covers (layout j)
     (fun k => ⟨fun h => banks j _ (Or.inl ⟨k,rfl⟩) (Or.inl h),(common _ (Or.inl ⟨k,rfl⟩)).1⟩)
     (fun k => ⟨fun h => banks j _ (Or.inr (Or.inl ⟨k,rfl⟩)) (Or.inl h),(common _ (Or.inr (Or.inl ⟨k,rfl⟩))).1⟩)
@@ -409,7 +412,7 @@ theorem installedScalarPhaseRun (stage : Fin 9) (phase : StageRun) (afterCopy : 
       exact ⟨(common _ (Or.inr (Or.inr ⟨k,rfl⟩))).1,off.1,rest.1,banksOff.1,ends⟩)
     (cap j).1 (cap j).2.1 (cap j).2.2
   refine ⟨code,scalarRate,?_⟩
-  intro host rate setup swaps limit large interval p blocks pos rows label wide D R smaller price W M inst order
+  intro host setup swaps interval rate limit large p blocks pos rows label wide D R smaller price W M inst order
     writer x u v caller S elapsed bill parent write writerUser writerBill stockBound exterior rowEq outEq compact auxBlank initial basis written
   have shared k (hk : k ∈ Set.range fan ∨ k ∈ Set.range fixed ∨ k ∈ Set.range returned ∨ k ∈ Set.range aux) :=
     exterior k (hk.elim (fun inside j used => ((mem j _).1 used).1 inside) (fun h => (common k h).2))
@@ -474,7 +477,7 @@ theorem installedScalarPhaseRun (stage : Fin 9) (phase : StageRun) (afterCopy : 
     have off : l.val ≠ 24 := fun eq => ne (Fin.ext eq)
     exact And.intro (((regs k ne).1.trans (written j l off).1).trans (view j l).1.symm)
       (((regs k ne).2.trans (written j l off).2).trans (view j l).2.symm)
-  exact run j host limit (setup j) (swaps j) (by dsimp [limit]; omega) (interval j) p blocks pos rows label wide D R
+  exact run j host limit (setup (index j) _) (swaps (index j)) (by dsimp [limit]; omega) (interval (index j) _ (by dsimp [limit]; omega)) p blocks pos rows label wide D R
     smaller _ _ _ _ data v E (parent j) (seed j) live agree (record j) scratch ready (tmpEq.trans tmp) stock forward backward
 
 /-- COPY shares the owner words with the scalar phases and uses two private
