@@ -3,6 +3,7 @@ module
 public import IntegerMultBounds.MathlibTM2.M6.BitPreparedWidePair
 public import IntegerMultBounds.MathlibTM2.M6.BitWideStageWindow
 public import IntegerMultBounds.MathlibTM2.M6.BitWideBankPiece
+public import IntegerMultBounds.MathlibTM2.M6.BitWideIdleCost
 
 @[expose] public section
 namespace IntegerMultBounds.MathlibTM2.M6.BitNode
@@ -36,8 +37,7 @@ theorem preparedWidePrefix {U K : Type} {T : ℕ} (blocks : ℕ)
     reset.Nodup → idleSource ∉ reset → (∀ j k, bank j ≠ regs k) → (∀ j, caller idleSource ≠ bank j) →
     ∃ (H : ℕ) (live : Fin (142081+2) ↪ Fin H) (control : Fin (T+N) ↪ Fin H)
       (source : Fin 9 ↪ Fin H) (oldChart flat : Fin 6 ↪ Fin H) (F : Type)
-      (machine : F → Pr F H Q prime U) (program : Pr F H Q prime U) (cost : CutoffNodeInput → ℕ)
-      (setup swaps rate : Fin idleCopies.length → ℕ),
+      (machine : F → Pr F H Q prime U) (program : Pr F H Q prime U) (cost : CutoffNodeInput → ℕ),
       (∃ C : ℝ, ∀ p, (cost p : ℝ) ≤ C*((p.cells : ℝ)*((p.w+1 : ℕ) : ℝ)^M8.Machine.BudgetBound.tau)) ∧
       (∀ i j, live i ≠ source j) ∧ (∀ i j, control i ≠ source j) ∧ (∀ i j, source i ≠ flat j) ∧
       (∀ i j, live i ≠ control j) ∧ (∀ i j, live i ≠ flat j) ∧ (∀ i j, control i ≠ flat j) ∧
@@ -53,18 +53,10 @@ theorem preparedWidePrefix {U K : Type} {T : ℕ} (blocks : ℕ)
       let V := p.cells
       let time := fun i : ℕ => if h : i < nodeChildren5.length then
         cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node ⟨i,h⟩) else 0
-      let price := fun stage =>
-        ((List.range' (stageChildStart stage) (stageRuns.flatMap (fun _ => Geometry.Moves.localPaid)).length).map time).sum
       let idx (j : Fin idleCopies.length) := idleDirectoryIndex (0,j)
       (∀ j, 4096*p.cutoff < 49*(nodeChildren5[(idx j).val]*(p.w+1)) →
         ScheduledChildCall (HeaderRowRun host (.call none) (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
           dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))) D R p (idx j)) →
-      let W := p.idleWidth*142080
-      let M := prime^(p.w+1)
-      let idlePrice (j : Fin idleCopies.length) := 300*p.cells+((18*M.size+8*W.size+8*(p.w+1)+11*(p.w+1).size+53)+
-        (cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node (idx j))+
-          2000001100*p.cells+4*(N+intervalSplitTapes+1)+2+4*(2*p.cells+4)+
-          rate j*(1+(setup j+swaps j*swapVolumeRate p.w)*p.cells))+4*(B-1)+1)+4*(B+((T+N)+10))+1+14*p.cells+19
       ∀ (x : Fin 142081 → Fin V → ZMod 2) u S, HelperFan live x S →
         (∀ i : Fin 142081, let j := live (i.castAdd 2); cleanupWeight (S.L j) (S.R j) ≤ 2*V+4) →
         MoveControls p r fields cut count (caller temp) (caller buffer) (embStk control S) →
@@ -72,7 +64,7 @@ theorem preparedWidePrefix {U K : Type} {T : ℕ} (blocks : ℕ)
         (∀ l, (∀ i, live i ≠ l) → (∀ i, control i ≠ l) → (∀ i, source i ≠ l) →
           S.L l = [] ∧ S.R l = []) →
         ∃ z G t y, Exec machine program (mk u S) t (mk z G) ∧ z.user = u.user ∧
-          CleanupBound S G t (cost p+16*(S.R (control cut)).length+price 0+price 1+((∑ j,idlePrice j)+1)) ∧ HelperFan live y G ∧
+          CleanupBound S G t (cost p+((nodeProgram.take 4).map (wideChildBill time)).sum) ∧ HelperFan live y G ∧
           (∀ i : Fin 142081, let j := live (i.castAdd 2); cleanupWeight (G.L j) (G.R j) ≤ 2*V+4) ∧
           (∀ j, G.L (control j) = S.L (control j) ∧ G.R (control j) = S.R (control j)) ∧
           (∀ j, G.L (source j) = S.L (source j) ∧ G.R (source j) = S.R (source j)) ∧
@@ -110,17 +102,29 @@ theorem preparedWidePrefix {U K : Type} {T : ℕ} (blocks : ℕ)
     omega
   obtain ⟨bridge,linear,bridgeRun⟩ := buildBridge machine (full.trans front) (temps 0) (temps 1)
     (fun i => apart _ _) (fun i => apart _ _) (temps.injective.ne (by decide)) ((le_max_right ..).trans cap)
-  refine ⟨C+G,full.trans front,control.trans front,seed.trans front,old.trans front,flat.trans front,_,machine,((embProg front Sum.inl code).seq (embProg id Sum.inr idle)).seq bridge,(fun p => cost p+linear*p.cells),setup,swaps,rate,
+  let idleWork (p : CutoffNodeInput) := ∑ j, wideIdleLocal N B G (setup j) (swaps j) (rate j) p
+  refine ⟨C+G,full.trans front,control.trans front,seed.trans front,old.trans front,flat.trans front,_,machine,((embProg front Sum.inl code).seq (embProg id Sum.inr idle)).seq bridge,(fun p => cost p+(linear+285)*p.cells+idleWork p),
     ?_,fun i j => front.injective.ne (fs i j),fun i j => front.injective.ne (cs i j),fun i j => front.injective.ne (sf i j),
     fun i j => front.injective.ne (fc i j),fun i j => front.injective.ne (ff i j),fun i j => front.injective.ne (cf i j),?_⟩
   · obtain ⟨A,bounded⟩ := bound
-    refine ⟨A+linear,fun p => ?_⟩
+    obtain ⟨I,idleBound⟩ := wideIdleLocal_bound N B G setup swaps rate
+    refine ⟨(A+(linear+285 : ℕ))+I,fun p => ?_⟩
     have power : 1 ≤ ((p.w+1 : ℕ) : ℝ)^M8.Machine.BudgetBound.tau :=
       Real.one_le_rpow (by exact_mod_cast Nat.succ_le_succ (Nat.zero_le p.w)) M8.Machine.BudgetBound.exponent_range.1.le
-    rw [Nat.cast_add,Nat.cast_mul]
-    rw [add_mul]
+    rw [Nat.cast_add,add_mul (A+((linear+285 : ℕ) : ℝ)) I]
+    apply add_le_add _ (idleBound p)
+    rw [Nat.cast_add,Nat.cast_mul,add_mul A]
     exact add_le_add (bounded p) (mul_le_mul_of_nonneg_left (le_mul_of_one_le_right (Nat.cast_nonneg _) power) (Nat.cast_nonneg _))
-  intro p pos rows align off child wide rec V time price idx idleRec W M idlePrice x u S rep weight ctrl words empty
+  intro p pos rows align off child wide rec V time idx idleRec x u S rep weight ctrl words empty
+  let price := fun stage =>
+        ((List.range' (stageChildStart stage) (stageRuns.flatMap (fun _ => Geometry.Moves.localPaid)).length).map time).sum
+  let idleChild := fun j => cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node (idx j))
+  let W := p.idleWidth*142080
+  let M := prime^(p.w+1)
+  let idlePrice (j : Fin idleCopies.length) := 300*p.cells+((18*M.size+8*W.size+8*(p.w+1)+11*(p.w+1).size+53)+
+        (cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node (idx j))+
+          2000001100*p.cells+4*(N+intervalSplitTapes+1)+2+4*(2*p.cells+4)+
+          rate j*(1+(setup j+swaps j*swapVolumeRate p.w)*p.cells))+4*(B-1)+1)+4*(B+((T+N)+10))+1+14*p.cells+19
   obtain ⟨v,E,m,a,start,same,paid,owners,stock,keepC,keepS,frame,chart,chartScratch,act⟩ :=
     stages p pos rows align off (by omega) rec x (embDn front u) (embStk front S) rep weight ctrl words
       (fun l f c s => empty _ (fun i => front.injective.ne (f i)) (fun i => front.injective.ne (c i)) (fun i => front.injective.ne (s i)))
@@ -151,8 +155,26 @@ theorem preparedWidePrefix {U K : Type} {T : ℕ} (blocks : ℕ)
   · intro js nd
     apply ((bill.seq localBill) js nd).trans
     apply Nat.add_le_add_left
+    have split : (∑ j,idlePrice j) = (∑ j,idleChild j)+idleWork p := by
+      unfold idleWork
+      rw [← Finset.sum_add_distrib]
+      apply Finset.sum_congr rfl
+      intro j _
+      dsimp only [idlePrice,idleChild,wideIdleLocal,W,M,G]
+      ac_rfl
+    have digits : (S.R (front (control cut))).length = p.root.width.size := by
+      have h := ctrl.stop
+      change S.R (front (control cut)) = _ at h
+      rw [h,length_binSyms]
+    have atIdle j : time (idx j).val = idleChild j := dif_pos (idx j).isLt
+    rw [wideChildBill,pieceChildCost_firstFour]
+    change _ ≤ _+(price 0+price 1+∑ j,time (idx j).val)
+    simp only [atIdle]
     change cost p+16*(S.R (front (control cut))).length+price 0+price 1+((∑ j,idlePrice j)+1)+linear*V ≤
-      cost p+linear*V+16*(S.R (front (control cut))).length+price 0+price 1+((∑ j,idlePrice j)+1)
+      cost p+(linear+285)*V+idleWork p+(price 0+price 1+(∑ j,idleChild j))
+    rw [split,digits,Nat.add_mul]
+    have h := p.remainderSetup_le 1
+    change _ ≤ (49+93*1)*V at h
     omega
   · intro j
     have h := quiet _ (fun i => front.injective.ne (fc _ _)) (fun k eq => Or.inr (Or.inl ⟨j,(front.injective eq).symm⟩))
