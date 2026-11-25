@@ -26,6 +26,7 @@ theorem preparedRowCopySweep {P U : Type} {T Q : ℕ}
     (b : ∀ j, Fin (FlatCoordinateCleanSchedule.tapeCount (B j)) ↪ Fin (L j))
     (code : ∀ j, Pr P (L j+2) Q prime U)
     (shared : ∀ j, embed j src = owners j ((Fin.last 142080).castAdd 2))
+    (sourcePort : src = ports 24)
     (privateBank : ∀ j k, k ≠ src → ∀ i, owners j i ≠ embed j k)
     (layout : ∀ j, CopyBasisSeedLayout (embed j) (owners j) (A j) (B j) (a j) (b j)) :
     ∃ (G : ℕ) (fan : Fin (142081+2) ↪ Fin G) (R : Type) (body : R → Pr R G Q prime U)
@@ -33,6 +34,17 @@ theorem preparedRowCopySweep {P U : Type} {T Q : ℕ}
       (reverseBank : ∀ j, Fin (FlatCoordinateCleanSchedule.tapeCount (A j)) ↪ Fin G)
       (forwardBank : ∀ j, Fin (FlatCoordinateCleanSchedule.tapeCount (B j)) ↪ Fin G)
       (workerBank : CopyIndex → Fin ((rowSwapBlock.tapes+35)+T) ↪ Fin G),
+    ∃ writeBasis : Pr Empty (G+7) Q prime U,
+    (∀ p : CutoffNodeInput, ∃ written : Stacks G prime, PhaseSeedExec writeBasis fan Copy.lifecycles.length p written ∧
+      (∀ j i, let X := basisHeaderStacks (A j) (p.w+1) p.stageWidth
+        written.L (reverseBank j i) = X.L i ∧ written.R (reverseBank j i) = X.R i) ∧
+      (∀ j i, let X := basisHeaderStacks (B j) (p.w+1) p.stageWidth
+        written.L (forwardBank j i) = X.L i ∧ written.R (forwardBank j i) = X.R i) ∧
+      (∀ j k, k.val ≠ 24 → let X := moveRecordSeed p.w p.stageWidth (binSyms (A := prime) p.root.width.size p.cutoff) [] []
+        written.L (workerBank j (ports k)) = X.L k ∧ written.R (workerBank j (ports k)) = X.R k) ∧
+      (∀ j k, k ≠ src → (∀ i, ports i ≠ k) → written.L (workerBank j k) = [] ∧ written.R (workerBank j k) = []) ∧
+      (∀ k, (∀ i, fan i ≠ k) → (∀ j i, workerBank j (ports i) ≠ k) → (∀ j i, reverseBank j i ≠ k) →
+        (∀ j i, forwardBank j i ≠ k) → written.L k = [] ∧ written.R k = [])) ∧
     (∀ j, workerBank j src = fan ((Fin.last 142080).castAdd 2)) ∧
     (∀ j k, k ≠ src → (∀ i, fan i ≠ workerBank j k) ∧
       ∀ m, m ≠ j → ∀ l, workerBank m l ≠ workerBank j k) ∧
@@ -56,6 +68,9 @@ theorem preparedRowCopySweep {P U : Type} {T Q : ℕ}
       prepared.L (reverseBank j i) = X.L i ∧ prepared.R (reverseBank j i) = X.R i) ∧
     (∀ j i, let X := basisHeaderStacks (B j) (p.w+1) W
       prepared.L (forwardBank j i) = X.L i ∧ prepared.R (forwardBank j i) = X.R i) ∧
+    (∀ k, (∀ i, fan i ≠ k) → (∀ j i, workerBank j i ≠ k) →
+      (∀ j i, reverseBank j i ≠ k) → (∀ j i, forwardBank j i ≠ k) →
+      prepared.L k = [] ∧ prepared.R k = []) ∧
     (∀ j k, k ≠ src → prepared.L (workerBank j k) = worker.L k ∧ prepared.R (workerBank j k) = worker.R k) ∧ ∀ (x : Fin 142081 → Fin V → ZMod 2) u S, HelperFan fan x S →
     (∀ k, (∀ i, fan i ≠ k) → S.L k = prepared.L k ∧ S.R k = prepared.R k) →
     cleanupWeight (S.L (fan helper)) (S.R (fan helper)) ≤ 2*V+4 →
@@ -65,13 +80,72 @@ theorem preparedRowCopySweep {P U : Type} {T Q : ℕ}
       InvocationComponentEffect stage phase (p.w+1) (M^112*p.B) p.stageFactor 1 x y := by
   classical
   let ext := fun j : CopyIndex => Fin.castAddEmb 2 (n := L j)
-  obtain ⟨G,fan,R,body,program,place,atOwner,_,apart,sweep⟩ := sharedCompactCopyWindows stage phase
+  obtain ⟨G,fan,R,body,program,place,atOwner,cover,apart,sweep⟩ := sharedCompactCopyWindows stage phase
     (fun j => L j+2) (fun j => (owners j).trans (ext j)) (fun _ => P)
     (fun j i => embProg (ext j) id (embProg (embed j) id (table i))) code
   let workerBank := fun j => ((embed j).trans (ext j)).trans (place j)
   choose ra rb pa pb ab fa fb seed using layout
   let placed j := (ext j).trans (place j)
-  refine ⟨G,fan,R,body,program,(fun j => (ra j).trans (placed j)),(fun j => (rb j).trans (placed j)),workerBank,?_,?_,?_⟩
+  have recordOff j (k : Fin (rowSwapBlock.tapes+35)) (ne : k.val ≠ 24) :=
+    privateBank j (ports k) (fun eq => ne (congrArg Fin.val (ports.injective (eq.trans sourcePort))))
+  have recordShared j (k : Fin (rowSwapBlock.tapes+35)) (eq : k.val = 24) :
+      ∃ h, owners j h = embed j (ports k) := by
+    refine ⟨_,(shared j).symm.trans ?_⟩
+    exact congrArg (embed j) (sourcePort.trans (congrArg ports (Fin.ext eq.symm)))
+  let regs := fun j => (ports.trans (embed j)).trans (ext j)
+  let writer (j : CopyIndex) : WorkerBasisLayout (regs j) :=
+    ⟨A j,B j,(ra j).trans (ext j),(rb j).trans (ext j),
+      fun k i => (ext j).injective.ne (pa j _ i),fun k i => (ext j).injective.ne (pb j _ i),
+      fun i k => (ext j).injective.ne (ab j i k)⟩
+  have owned j : (writer j).OwnerTapes ((owners j).trans (ext j)) := by
+    refine ⟨fun k ne i => (ext j).injective.ne (recordOff j k ne i),?_,
+      fun k i => (ext j).injective.ne (fa j i k),fun k i => (ext j).injective.ne (fb j i k)⟩
+    intro k eq
+    obtain ⟨h,hit⟩ := recordShared j k eq
+    exact ⟨h,congrArg (ext j) hit⟩
+  obtain ⟨writeBasis,write⟩ := allocatedPhaseSeed (Q := Q) (U := U) (fun j => L j+2)
+    (fun j => (ports.trans (embed j)).trans (ext j)) writer (fun j => (owners j).trans (ext j))
+    owned fan place cover apart
+  refine ⟨G,fan,R,body,program,(fun j => (ra j).trans (placed j)),(fun j => (rb j).trans (placed j)),workerBank,writeBasis,?_,?_,?_,?_⟩
+  · intro p
+    let seed := fun j => (writer j).seed p.w p.stageWidth (binSyms p.root.width.size p.cutoff)
+    let blankFan : Stacks (142081+2) prime := ⟨[],[],fun _ => [],fun _ => []⟩
+    obtain ⟨written,_,localView,_⟩ := sweep seed blankFan
+    have banks j := recordBasisStacks_banks (regs j) (writer j).reverseBank (writer j).forwardBank
+      (writer j).reverseOff (writer j).forwardOff (writer j).separate
+      (moveRecordSeed p.w p.stageWidth (binSyms p.root.width.size p.cutoff) [] [])
+      (basisHeaderStacks (A j) (p.w+1) p.stageWidth) (basisHeaderStacks (B j) (p.w+1) p.stageWidth)
+    refine ⟨written,write p written localView,?_,?_,?_,?_,?_⟩
+    · intro j i
+      obtain ⟨hl,hr⟩ := localView j _ ((owned j).reversePrivate i)
+      exact ⟨hl.trans ((banks j).2.1 i).1,hr.trans ((banks j).2.1 i).2⟩
+    · intro j i
+      obtain ⟨hl,hr⟩ := localView j _ ((owned j).forwardPrivate i)
+      exact ⟨hl.trans ((banks j).2.2 i).1,hr.trans ((banks j).2.2 i).2⟩
+    · intro j k ne
+      obtain ⟨hl,hr⟩ := localView j _ ((owned j).recordPrivate k ne)
+      exact ⟨hl.trans ((banks j).1 k).1,hr.trans ((banks j).1 k).2⟩
+    · intro j k ne away
+      obtain ⟨hl,hr⟩ := localView j (ext j (embed j k)) (fun i => (ext j).injective.ne (privateBank j k ne i))
+      have w i := (ext j).injective.ne ((embed j).injective.ne (away i))
+      have a i := (ext j).injective.ne (pa j k i).symm
+      have b i := (ext j).injective.ne (pb j k i).symm
+      change ∀ i, regs j i ≠ ext j (embed j k) at w
+      change ∀ i, (writer j).reverseBank i ≠ ext j (embed j k) at a
+      change ∀ i, (writer j).forwardBank i ≠ ext j (embed j k) at b
+      exact ⟨hl.trans (by simp [seed,WorkerBasisLayout.seed,recordBasisStacks,embExt_off _ _ w,embExt_off _ _ a,embExt_off _ _ b]),
+        hr.trans (by simp [seed,WorkerBasisLayout.seed,recordBasisStacks,embExt_off _ _ w,embExt_off _ _ a,embExt_off _ _ b])⟩
+    · intro k ownerOff recordOff reverseOff forwardOff
+      obtain ⟨j,l,off,rfl⟩ := cover k ownerOff
+      obtain ⟨hl,hr⟩ := localView j l off
+      have hw i := fun eq => recordOff j i (congrArg (place j) eq)
+      have ha i := fun eq => reverseOff j i (congrArg (place j) eq)
+      have hb i := fun eq => forwardOff j i (congrArg (place j) eq)
+      have w : ∀ i, regs j i ≠ l := hw
+      have a : ∀ i, (writer j).reverseBank i ≠ l := ha
+      have b : ∀ i, (writer j).forwardBank i ≠ l := hb
+      exact ⟨hl.trans (by simp [seed,WorkerBasisLayout.seed,recordBasisStacks,embExt_off _ _ w,embExt_off _ _ a,embExt_off _ _ b]),
+        hr.trans (by simp [seed,WorkerBasisLayout.seed,recordBasisStacks,embExt_off _ _ w,embExt_off _ _ a,embExt_off _ _ b])⟩
   · intro j
     exact (congrArg (fun k => place j (ext j k)) (shared j)).trans (atOwner j _)
   · intro j k ne
@@ -85,7 +159,7 @@ theorem preparedRowCopySweep {P U : Type} {T Q : ℕ}
     worker (basisHeaderStacks (A j) (p.w+1) W) (basisHeaderStacks (B j) (p.w+1) W)
   have atPrivate j k (off : ∀ i, owners j i ≠ k) := privateView j (ext j k)
     (fun i => (ext j).injective.ne (off i))
-  refine ⟨prepared,shared,?_,?_,?_,windows (p.w+1) (M^112*p.B) p.stageFactor bill ?_⟩
+  refine ⟨prepared,shared,?_,?_,?_,?_,windows (p.w+1) (M^112*p.B) p.stageFactor bill ?_⟩
   · intro j i
     obtain ⟨left,right⟩ := atPrivate j (ra j i) (fun h => fa j h i)
     exact ⟨left.trans ((congrFun (hl j) _).trans ((basis j).2.1 i).1),
@@ -94,6 +168,25 @@ theorem preparedRowCopySweep {P U : Type} {T Q : ℕ}
     obtain ⟨left,right⟩ := atPrivate j (rb j i) (fun h => fb j h i)
     exact ⟨left.trans ((congrFun (hl j) _).trans ((basis j).2.2 i).1),
       right.trans ((congrFun (hr j) _).trans ((basis j).2.2 i).2)⟩
+  · intro k ownerOff workerOff reverseOff forwardOff
+    obtain ⟨j,l,privateTape,rfl⟩ := cover k ownerOff
+    obtain ⟨left,right⟩ := privateView j l privateTape
+    apply And.intro (left.trans ?_) (right.trans ?_)
+    all_goals
+      revert workerOff reverseOff forwardOff
+      refine Fin.addCases (fun i => ?_) (fun i _ _ _ => ?_) l
+    · intro w a b
+      have hw h := fun eq => w j h (congrArg (placed j) eq)
+      have ha h := fun eq => a j h (congrArg (placed j) eq)
+      have hb h := fun eq => b j h (congrArg (placed j) eq)
+      exact (congrFun (hl j) i).trans (by simp [recordBasisStacks,embExt_off _ _ hw,embExt_off _ _ ha,embExt_off _ _ hb])
+    · exact (empty j i).1
+    · intro w a b
+      have hw h := fun eq => w j h (congrArg (placed j) eq)
+      have ha h := fun eq => a j h (congrArg (placed j) eq)
+      have hb h := fun eq => b j h (congrArg (placed j) eq)
+      exact (congrFun (hr j) i).trans (by simp [recordBasisStacks,embExt_off _ _ hw,embExt_off _ _ ha,embExt_off _ _ hb])
+    · exact (empty j i).2
   · intro j k ne
     obtain ⟨hl,hr⟩ := privateView j (ext j (embed j k)) (fun i => (ext j).injective.ne (privateBank j k ne i))
     exact ⟨hl.trans (congrArg (fun E => Stacks.L E k) (view j)),hr.trans (congrArg (fun E => Stacks.R E k) (view j))⟩
@@ -181,7 +274,7 @@ private theorem rowParentSeed {T : ℕ} (base : Fin rowT ↪ Fin T) (p : CutoffN
       parent.R (base (rowRegisters 0)) = clock ∧
       MoveControls p ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans rowRegisters)
         rowDirectory (rowRegisters 38) rowCounters rowTemp rowBuffer (embStk base parent) ∧
-      ∀ j, j ∉ Set.range (rowSmall.trans base) → parent.L j = [] ∧ parent.R j = [] := by
+      ∀ j, (∀ h, base (parentMoveHeaders ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans rowRegisters) rowDirectory (rowRegisters 38) h) ≠ j) → parent.L j = [] ∧ parent.R j = [] := by
   classical
   let r := (Fin.castLEEmb (by decide : 38 ≤ 39)).trans rowRegisters
   obtain ⟨seed,seedReady,clockEq,offHeader⟩ := parentControlSeed p r rowDirectory (rowRegisters 38)
@@ -192,10 +285,7 @@ private theorem rowParentSeed {T : ℕ} (base : Fin rowT ↪ Fin T) (p : CutoffN
   intro k off
   by_cases mem : k ∈ Set.range base
   · obtain ⟨l,rfl⟩ := mem
-    have free := offHeader l (fun j eq => by
-      apply off
-      subst l
-      fin_cases j <;> exact ⟨_,rfl⟩)
+    have free := offHeader l (fun j eq => off j (congrArg base eq))
     change (embStk base parent).L l = [] ∧ (embStk base parent).R l = []
     rw [view]
     exact free
@@ -215,6 +305,17 @@ theorem scheduledRowCopySweep :
       (forwardBank : ∀ j, Fin (FlatCoordinateCleanSchedule.tapeCount (B j)) ↪ Fin G)
       (bank : CopyIndex → Fin T ↪ Fin G)
       (recordBank : CopyIndex → Fin (rowSwapBlock.tapes+35) ↪ Fin G) (setup swaps rate basisRate : CopyIndex → ℕ),
+    ∃ writeBasis : Pr Empty (G+7) Q prime U,
+    (∀ p : CutoffNodeInput, ∃ written : Stacks G prime, PhaseSeedExec writeBasis fan Copy.lifecycles.length p written ∧
+      (∀ j i, let X := basisHeaderStacks (A j) (p.w+1) p.stageWidth
+        written.L (reverseBank j i) = X.L i ∧ written.R (reverseBank j i) = X.R i) ∧
+      (∀ j i, let X := basisHeaderStacks (B j) (p.w+1) p.stageWidth
+        written.L (forwardBank j i) = X.L i ∧ written.R (forwardBank j i) = X.R i) ∧
+      (∀ j k, k.val ≠ 24 → let X := moveRecordSeed p.w p.stageWidth (binSyms (A := prime) p.root.width.size p.cutoff) [] []
+        written.L (recordBank j k) = X.L k ∧ written.R (recordBank j k) = X.R k) ∧
+      (∀ j k, k ≠ base rowSource → written.L (bank j k) = [] ∧ written.R (bank j k) = []) ∧
+      (∀ k, (∀ i, fan i ≠ k) → (∀ j i, recordBank j i ≠ k) → (∀ j i, reverseBank j i ≠ k) →
+        (∀ j i, forwardBank j i ≠ k) → written.L k = [] ∧ written.R k = [])) ∧
     let header := parentMoveHeaders ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans rowRegisters) rowDirectory (rowRegisters 38)
     let slot := fun i : CopyIndex × Fin 8 => bank i.1 (base (header i.2))
     (∀ j, recordBank j 24 = fan ((Fin.last 142080).castAdd 2)) ∧
@@ -243,8 +344,11 @@ theorem scheduledRowCopySweep :
       prepared.L (reverseBank j i) = X.L i ∧ prepared.R (reverseBank j i) = X.R i) ∧
     (∀ j i, let X := basisHeaderStacks (B j) (p.w+1) W
       prepared.L (forwardBank j i) = X.L i ∧ prepared.R (forwardBank j i) = X.R i) ∧
+    (∀ k, (∀ i, fan i ≠ k) → (∀ i, slot i ≠ k) → (∀ j i, recordBank j i ≠ k) →
+      (∀ j i, reverseBank j i ≠ k) → (∀ j i, forwardBank j i ≠ k) →
+      prepared.L k = [] ∧ prepared.R k = []) ∧
     (∀ j k, k.val ≠ 24 → prepared.L (recordBank j k) = record.L k ∧ prepared.R (recordBank j k) = record.R k) ∧
-    (∀ j h, prepared.R (slot (j,h)) = caller.R (header h)) ∧ ∀ (x : Fin 142081 → Fin V → ZMod 2) u S, HelperFan fan x S →
+    (∀ j h, prepared.L (slot (j,h)) = [] ∧ prepared.R (slot (j,h)) = caller.R (header h)) ∧ ∀ (x : Fin 142081 → Fin V → ZMod 2) u S, HelperFan fan x S →
     (∀ k, (∀ i, fan i ≠ k) → S.L k = prepared.L k ∧ S.R k = prepared.R k) →
     cleanupWeight (S.L (fan helper)) (S.R (fan helper)) ≤ 2*V+4 →
     ∃ z F t y, Exec body program (mk u S) t (mk z F) ∧ z.user = u.user ∧
@@ -263,10 +367,25 @@ theorem scheduledRowCopySweep :
   choose A B L embed owners a b shared privateBank layout compile using
     make room host base out apart archive baseOff outOff entry framed chain stage phase
   choose code setup swaps rate basisRate execute using compile
-  obtain ⟨G,fan,R,body,program,reverseBank,forwardBank,workerBank,atSource,privateSlot,sweep⟩ := preparedRowCopySweep stage phase table ports src share L
-    embed owners A B a b code shared privateBank layout
+  obtain ⟨G,fan,R,body,program,reverseBank,forwardBank,workerBank,writeBasis,write,atSource,privateSlot,sweep⟩ := preparedRowCopySweep stage phase table ports src share L
+    embed owners A B a b code shared rfl privateBank layout
   let bank := fun j => share.trans (workerBank j)
-  refine ⟨G,fan,R,body,program,A,B,reverseBank,forwardBank,bank,(fun j => ports.trans (workerBank j)),setup,swaps,rate,basisRate,?_⟩
+  refine ⟨G,fan,R,body,program,A,B,reverseBank,forwardBank,bank,(fun j => ports.trans (workerBank j)),setup,swaps,rate,basisRate,writeBasis,?_,?_⟩
+  · intro p
+    obtain ⟨written,exec,rev,fwd,record,free,unused⟩ := write p
+    refine ⟨written,exec,rev,fwd,record,?_,unused⟩
+    intro j k ne
+    have separate (i : Fin N) : ports i ≠ k.natAdd N := by
+      intro eq
+      have e := congrArg Fin.val eq
+      change i.val = N+k.val at e
+      omega
+    have atTape := Record.payloadBank_private ((scheduledRecordPorts (Function.Embedding.refl (Fin N))) 24) (base rowSource) k ne
+    apply free j (share k)
+    · rw [atTape]
+      exact (separate 24).symm
+    · rw [atTape]
+      exact separate
   intro header slot
   have distinct : Function.Injective header := List.nodup_ofFn.mp (by decide : (List.ofFn header).Nodup)
   have off h : share (base (header h)) ≠ src := by
@@ -323,17 +442,39 @@ theorem scheduledRowCopySweep :
         (rowRegisters 38) rowCounters rowTemp rowBuffer) mem
     · intro k off
       obtain ⟨hl,hr⟩ := agree k (fun eq => off ⟨56,eq.symm⟩)
-      exact ⟨hl.trans (ready.2 k off).1,hr.trans (ready.2 k off).2⟩
-  obtain ⟨prepared,shared,reverseContents,forwardContents,contents,run⟩ := sweep p available price setup swaps rate basisRate
+      have free := ready.2 k (fun h eq => by
+        apply off
+        subst k
+        fin_cases h <;> exact ⟨_,rfl⟩)
+      exact ⟨hl.trans free.1,hr.trans free.2⟩
+  obtain ⟨prepared,shared,reverseContents,forwardContents,unused,contents,run⟩ := sweep p available price setup swaps rate basisRate
     (fun j => execute j p blocks pos rows before wide D R smaller) worker record
     (fun _ => blank) 0 (fun _ => 0) stored (fun k hk =>
       ⟨(onRecord k).1.trans (old.2 k hk).1,(onRecord k).2.trans (old.2 k hk).2⟩) ctrl ownersIn
-  refine ⟨prepared,shared,reverseContents,forwardContents,?_,fun j h => ?_,run⟩
+  refine ⟨prepared,shared,reverseContents,forwardContents,?_,?_,fun j h => ?_,run⟩
+  · intro k ownerOff headerOff recordOff reverseOff forwardOff
+    by_cases hit : ∃ j i, workerBank j i = k
+    · obtain ⟨j,i,rfl⟩ := hit
+      revert ownerOff headerOff recordOff
+      refine Fin.addCases (fun l _ _ recOff => (recOff j l rfl).elim) (fun l _ hdrOff _ => ?_) i
+      have ne : l.natAdd N ≠ src := by
+        intro eq
+        have h := congrArg Fin.val eq
+        change rowSwapBlock.tapes+35+_ = 24 at h
+        omega
+      obtain ⟨hl,hr⟩ := contents j _ ne
+      have free := ready.2 l (fun h eq => hdrOff (j,h) (by
+        change workerBank j (share (base (header h))) = _
+        rw [show share (base (header h)) = (base (header h)).natAdd N from Record.payloadBank_private _ _ _
+          (base.injective.ne ((by decide : ∀ i, header i ≠ rowSource) h)),eq]))
+      exact ⟨hl.trans (by simpa [worker] using free.1),hr.trans (by simpa [worker] using free.2)⟩
+    · exact unused k ownerOff (fun j i eq => hit ⟨j,i,eq⟩) reverseOff forwardOff
   · intro j k ne
     obtain ⟨hl,hr⟩ := contents j (ports k) (fun eq => ne (congrArg Fin.val eq))
     exact ⟨hl.trans (onRecord k).1,hr.trans (onRecord k).2⟩
-  apply (contents j _ (off h)).2.trans
   have ne : header h ≠ rowSource := (by decide : ∀ i, header i ≠ rowSource) h
+  refine ⟨(contents j _ (off h)).1.trans ((agree _ (base.injective.ne ne)).1.trans (ready.1.left h)),?_⟩
+  apply (contents j _ (off h)).2.trans
   apply (agree _ (base.injective.ne ne)).2.trans
   fin_cases h
   · exact clockEq
@@ -344,5 +485,133 @@ theorem scheduledRowCopySweep :
   · exact (ready.1.inherited 1 (by decide) (by decide)).trans (callerReady.inherited 1 (by decide) (by decide)).symm
   · exact (ready.1.inherited 2 (by decide) (by decide)).trans (callerReady.inherited 2 (by decide) (by decide)).symm
   · exact (ready.1.inherited 5 (by decide) (by decide)).trans (callerReady.inherited 5 (by decide) (by decide)).symm
+
+private theorem writerCompatible {G H K N : ℕ} {J I : Type} {A B : J → ℕ}
+    (fan : Fin K → Fin G) (helper : Fin K) (target : I → Fin G)
+    (recordBank : J → Fin N → Fin G) (payload : Fin N)
+    (rev : ∀ j, Fin (A j) → Fin G) (fwd : ∀ j, Fin (B j) → Fin G)
+    (image prepared : Stacks G H) (record : Stacks N H)
+    (X : ∀ j, Stacks (A j) H) (Y : ∀ j, Stacks (B j) H)
+    (atSource : ∀ j, recordBank j payload = fan helper)
+    (blankTarget : ∀ i, image.L (target i) = [] ∧ image.R (target i) = [])
+    (ph : ∀ i, prepared.L (target i) = [])
+    (wrec : ∀ j i, i.val ≠ payload.val → image.L (recordBank j i) = record.L i ∧ image.R (recordBank j i) = record.R i)
+    (prec : ∀ j i, i.val ≠ payload.val → prepared.L (recordBank j i) = record.L i ∧ prepared.R (recordBank j i) = record.R i)
+    (wr : ∀ j i, image.L (rev j i) = (X j).L i ∧ image.R (rev j i) = (X j).R i)
+    (pr : ∀ j i, prepared.L (rev j i) = (X j).L i ∧ prepared.R (rev j i) = (X j).R i)
+    (wf : ∀ j i, image.L (fwd j i) = (Y j).L i ∧ image.R (fwd j i) = (Y j).R i)
+    (pf : ∀ j i, prepared.L (fwd j i) = (Y j).L i ∧ prepared.R (fwd j i) = (Y j).R i)
+    (wfree : ∀ k, (∀ i, fan i ≠ k) → (∀ j i, recordBank j i ≠ k) → (∀ j i, rev j i ≠ k) → (∀ j i, fwd j i ≠ k) → image.L k = [] ∧ image.R k = [])
+    (pfree : ∀ k, (∀ i, fan i ≠ k) → (∀ i, target i ≠ k) → (∀ j i, recordBank j i ≠ k) → (∀ j i, rev j i ≠ k) → (∀ j i, fwd j i ≠ k) → prepared.L k = [] ∧ prepared.R k = [])
+    (k : Fin G) (off : ∀ h, fan h ≠ k) : image.L k = prepared.L k ∧
+      ((∀ i, target i ≠ k) → image.R k = prepared.R k) := by
+  classical
+  by_cases hit : ∃ i, target i = k
+  · obtain ⟨i,rfl⟩ := hit
+    exact ⟨(blankTarget i).1.trans (ph i).symm,fun miss => (miss i rfl).elim⟩
+  have noTarget := fun i eq => hit ⟨i,eq⟩
+  suffices image.L k = prepared.L k ∧ image.R k = prepared.R k from ⟨this.1,fun _ => this.2⟩
+  by_cases hitRecord : ∃ j i, recordBank j i = k
+  · obtain ⟨j,i,rfl⟩ := hitRecord
+    have ne : i.val ≠ payload.val := fun eq => off _ ((atSource j).symm.trans (congrArg (recordBank j) (Fin.ext eq.symm)))
+    exact ⟨(wrec j i ne).1.trans (prec j i ne).1.symm,(wrec j i ne).2.trans (prec j i ne).2.symm⟩
+  by_cases reverse : ∃ j i, rev j i = k
+  · obtain ⟨j,i,rfl⟩ := reverse
+    exact ⟨(wr j i).1.trans (pr j i).1.symm,(wr j i).2.trans (pr j i).2.symm⟩
+  by_cases forward : ∃ j i, fwd j i = k
+  · obtain ⟨j,i,rfl⟩ := forward
+    exact ⟨(wf j i).1.trans (pf j i).1.symm,(wf j i).2.trans (pf j i).2.symm⟩
+  have nr := fun j i eq => hitRecord ⟨j,i,eq⟩
+  have na := fun j i eq => reverse ⟨j,i,eq⟩
+  have nb := fun j i eq => forward ⟨j,i,eq⟩
+  have w := wfree k off nr na nb
+  have f := pfree k off noTarget nr na nb
+  exact ⟨w.1.trans f.1.symm,w.2.trans f.2.symm⟩
+
+/-- Initialize and execute all nine framed COPY windows on the caller’s arena. -/
+theorem initializedRowCopySweep :
+    ∃ need : ℕ, ∀ {P U : Type} {T Q : ℕ}, need ≤ Q → ∀ (host : P → Pr P T Q prime U)
+    (base : Fin rowT ↪ Fin T) (out : Fin (142081+2) ↪ Fin T) (apart : ∀ i j, base i ≠ out j)
+    (ports : Fin 8 ↪ Fin T) (baseOff : ∀ j, base j ∉ frameSlots ports)
+    (outOff : ∀ j, out j ∉ frameSlots ports) (entry framed : Pr P T Q prime U)
+    (chain : SuspendedBank host (entry.seq (clearWorkTapes (frameSlots ports))) (frameSlots ports) framed)
+    (stage : Fin 9) (phase : StageRun),
+    ∃ (G : ℕ) (fan : Fin (142081+2) ↪ Fin G) (R : Type) (body : R → Pr R G Q prime U)
+      (program : Pr R G Q prime U) (setup swaps rate basisRate : CopyIndex → ℕ),
+    ∀ {Z : ℕ} (outer : Fin (G+7) ↪ Fin Z) (parent : Fin rowT ↪ Fin Z),
+    let arena := (Fin.castAddEmb 7).trans outer
+    let ext := (Fin.natAddEmb G).trans outer
+    let r := (Fin.castLEEmb (by decide : 38 ≤ 39)).trans rowRegisters
+    let header := parentMoveHeaders r rowDirectory (rowRegisters 38)
+    (∀ l j, arena l ≠ parent j) →
+    (∀ j h, [parent (header h),arena j,ext 4,ext 5].Nodup) →
+    let machine := fun i => embProg arena id (body i)
+    ∃ loader : Pr R Z Q prime U,
+    ∀ (p : CutoffNodeInput) (blocks : ℕ), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
+    p.root.beforeH = blocks*prime^(64*p.root.width) → 64*p.cutoff < 49*(p.w+1) →
+    ∀ D R : ℝ, (∀ c : CutoffNodeInput, c.node.width < p.node.width →
+      c.root.Positive → 142080^(c.depth+1) ∣ c.root.rows →
+      c.root.beforeH = blocks*prime^(64*c.root.width) → c.cutoff < c.node.width →
+      MoveRowRun host entry base out c (cutoffTreeBudget D R c.cutoff (c.depth-c.path.length) c.node)) →
+    let price := fun j : CopyIndex => cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node ((basisOccurrence (.inl j)).child stage phase))+
+      (prime+9)*(600*p.cells)+2000001100*p.cells+3*(1192*p.cells+4)+4*T+2
+    let W := p.stageWidth
+    let M := prime^(p.w+1)
+    let _ : NeZero M := ⟨pow_ne_zero _ Shared50ModularControl.prime_prime.ne_zero⟩
+    let V := M^16*W
+    let helper := (Fin.last 142080).castAdd 2
+    let bill := fun j : CopyIndex => price j+rate j*(1+(setup j+swaps j*swapVolumeRate p.w)*p.cells)+
+      basisRate j*V+390+39*(75*V*142088+6)+13*(76*(Copy.lifecycles[j.val].targets.length+2)*V*142088+12)+22*V+35
+    ∀ x u S, StagePhaseControls p r rowDirectory (rowRegisters 38) rowCounters rowTemp rowBuffer parent ext S →
+    (∀ l, (∀ h, fan h ≠ l) → S.L (arena l) = [] ∧ S.R (arena l) = []) →
+    HelperFan (fan.trans arena) x S →
+    cleanupWeight (S.L (arena (fan helper))) (S.R (arena (fan helper))) ≤ 2*V+4 →
+    ∃ z F n y, Exec machine (loader.seq (embProg arena id program)) (mk u S) n (mk z F) ∧ z.user = u.user ∧
+      CleanupBound S F n (((178*9*p.cells+9*(8*(S.R (ext 6)).length+6)+2)+2700*p.cells)+((List.ofFn bill).sum+1)) ∧
+      HelperFan (fan.trans arena) y F ∧
+      cleanupWeight (F.L (arena (fan helper))) (F.R (arena (fan helper))) ≤ 2*V+4 ∧
+      InvocationComponentEffect stage phase (p.w+1) (M^112*p.B) p.stageFactor 1 x y := by
+  classical
+  obtain ⟨need,make⟩ := scheduledRowCopySweep
+  refine ⟨need,?_⟩
+  intro P U T Q room host base out apart archive baseOff outOff entry framed chain stage phase
+  obtain ⟨G,fan,R,body,program,A,B,rev,fwd,bank,recordBank,setup,swaps,rate,basisRate,
+    writer,write,atSource,inject,privateSlot,_,sweep⟩ :=
+    make room host base out apart archive baseOff outOff entry framed chain stage phase
+  refine ⟨G,fan,R,body,program,setup,swaps,rate,basisRate,?_⟩
+  intro Z outer parent arena ext r header separate regs machine
+  let target : CopyIndex × Fin 8 ↪ Fin G := ⟨_,inject⟩
+  obtain ⟨loader,load⟩ := initializeWindowBanks machine outer parent writer fan r rowDirectory
+    (rowRegisters 38) rowCounters rowTemp rowBuffer target privateSlot separate (fun i => regs _ _)
+  refine ⟨loader,?_⟩
+  intro p blocks pos rows before wide D R smaller price W M inst V helper bill x u S controls vacant live compact
+  obtain ⟨image,init,wr,wf,wrec,wbank,wfree⟩ := write p
+  obtain ⟨prepared,_,pr,pf,pfree,prec,ph,run⟩ := sweep p blocks pos rows before wide D R smaller
+    (embStk parent S) controls.controls (embStk (fan.trans arena) S)
+  have blankTarget (i : CopyIndex × Fin 8) := wbank i.1 (base (header i.2))
+    (base.injective.ne ((by decide : ∀ h, header h ≠ rowSource) i.2))
+  have compat := writerCompatible fan helper target (fun j => recordBank j) 24 (fun j => rev j) (fun j => fwd j)
+    image prepared (moveRecordSeed p.w W (binSyms p.root.width.size p.cutoff) [] [])
+    (fun j => basisHeaderStacks (A j) (p.w+1) W) (fun j => basisHeaderStacks (B j) (p.w+1) W) atSource blankTarget (fun i => (ph i.1 i.2).1) wrec prec wr pr wf pf wfree pfree
+  obtain ⟨v,E,m,start,user,paid,loaded,held⟩ := load p image prepared init compat (fun i => (blankTarget i).2)
+    u S controls.controls (fun i => (ph i.1 i.2).2) controls.modulus controls.spectator controls.unit controls.atom
+    controls.temp controls.saved controls.cutoff vacant
+  have kept h := held (arena (fan h)) (fun l priv => arena.injective.ne (priv h).symm)
+  have data : HelperFan fan x (embStk arena E) := by
+    intro h z
+    obtain ⟨hl,hr⟩ := kept h
+    simpa only [embStk,Function.comp_apply,Function.Embedding.trans_apply,hl,hr] using live h z
+  obtain ⟨q,Y,t,y,core,same,cost,output,stock,effect⟩ := run x (embDn arena v) (embStk arena E)
+    data loaded (by change cleanupWeight (E.L _) (E.R _) ≤ _; rw [(kept _).1,(kept _).2]; exact compact)
+  obtain ⟨z,F,placed,_,zu,projection,frame⟩ := exec_emb (body' := machine) (ι := id) arena.injective
+    (fun _ => rfl) core v rfl E rfl
+  subst Y
+  refine ⟨z,F,m+t,y,start.seq placed,zu.trans (same.trans user),?_,output,stock,effect⟩
+  have setupPrice (c n : ℕ) :
+      (178*Copy.lifecycles.length*c+Copy.lifecycles.length*(8*n+6)+2)+max 1 Copy.lifecycles.length*(300*c) =
+        (178*9*c+9*(8*n+6)+2)+2700*c := by
+    rw [Copy.copy_count,show max 1 9 = 9 from rfl,← Nat.mul_assoc 9 300 c]
+  rw [setupPrice] at paid
+  exact paid.seq (CleanupBound.place arena frame cost)
 
 end IntegerMultBounds.MathlibTM2.M6.BitNode
