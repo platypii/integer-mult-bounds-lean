@@ -75,7 +75,8 @@ banks, loading the twelve child header words before dispatch. Clearing the fixed
 banks after return restores every tape outside the call site's result. -/
 theorem routeRecursiveRows {T Q : ℕ} {U : Type} (base : Fin rowT ↪ Fin T)
     (out : Fin (142081+2) ↪ Fin T) :
-    ∃ (k : ℕ) (ports : Fin k ↪ Fin T), ∀ {P : Type} (entry : P) (label : Fin k × Bool → P),
+    ∃ (k : ℕ) (ports : Fin k ↪ Fin T), (∀ j, j ∈ frameSlots ports ↔ j ∉ Set.range base ∧ j ∉ Set.range out) ∧
+    ∀ {P : Type} (entry : P) (label : Fin k × Bool → P),
     let slots := frameSlots ports
     let child : Pr P T Q prime U := ((.call entry) : Pr P T Q prime U).seq (clearWorkTapes slots)
     ∀ (src dst : Fin (142081+2) ↪ Fin T) (tmp saved : Fin T)
@@ -104,7 +105,7 @@ theorem routeRecursiveRows {T Q : ℕ} {U : Type} (base : Fin rowT ↪ Fin T)
       ParentStageWords (fun i => dst (i.castAdd 2)) dst p.cells y F ∧ packedChildOutput (p.w+1) p.cells x y ∧
       ∀ j, j ∉ Set.range dst → F.L j = S.L j ∧ F.R j = S.R j := by
   obtain ⟨k,ports,covers⟩ := rowFramePorts base out
-  refine ⟨k,ports,?_⟩
+  refine ⟨k,ports,covers,?_⟩
   intro P entry label slots child src dst tmp saved inputApart outputApart dstOff banks auxBase auxOut auxDst inputPorts outputPorts sourceHeader headerApart headerPorts inputHeader
   let closed : Empty → Pr Empty T Q prime U := Empty.elim
   obtain ⟨load,copyIn⟩ := copyPackedRowsWithFrame closed src (rowFan.trans base) tmp saved inputApart

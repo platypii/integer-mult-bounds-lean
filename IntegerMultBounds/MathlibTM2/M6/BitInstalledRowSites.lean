@@ -35,6 +35,7 @@ theorem installRowSites {I W U : Type} {T Q : ℕ}
     let out := (Fin.castAddEmb 2 (n := 142081+2)).trans rest
     let aux := (Fin.natAddEmb (142081+2) (m := 2)).trans rest
     ∃ (k : ℕ) (ports : Fin k ↪ Fin (T+B)),
+    (∀ j, j ∈ frameSlots ports ↔ j ∉ Set.range base ∧ j ∉ Set.range out) ∧
     let Label := Option ((I ⊕ W) ⊕ (Fin k × Bool))
     let Prog := Pr Label (T+B) Q prime U
     let slots := frameSlots ports
@@ -49,8 +50,8 @@ theorem installRowSites {I W U : Type} {T Q : ℕ}
     let sourceHeader := fun j => caller (site i (rowHeaders j))
     InstalledRowSite host entry (some (.inl (.inl i))) base out src dst sourceHeader aux slots := by
   intro B caller privateBank base rest out aux
-  obtain ⟨k,ports,route⟩ := routeRecursiveRows (U := U) (Q := Q) base out
-  refine ⟨k,ports,?_⟩
+  obtain ⟨k,ports,covers,route⟩ := routeRecursiveRows (U := U) (Q := Q) base out
+  refine ⟨k,ports,covers,?_⟩
   intro Label Prog slots entry frame child
   have exterior (j : Fin B) (l : Fin T) : privateBank j ≠ caller l := by
     intro eq

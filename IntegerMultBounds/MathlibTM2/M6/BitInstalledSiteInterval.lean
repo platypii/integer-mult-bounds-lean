@@ -264,6 +264,7 @@ theorem installScheduledIntervals {W U : Type} {L T Q : ℕ}
     let returned := (Fin.castAddEmb 2 (n := 142081+2)).trans rest
     let aux := (Fin.natAddEmb (142081+2) (m := 2)).trans rest
     ∃ (k : ℕ) (framePorts : Fin k ↪ Fin (T+B)),
+    (∀ j, j ∈ frameSlots framePorts ↔ j ∉ Set.range fixed ∧ j ∉ Set.range returned) ∧
     let Label := Option ((NodeIntervalSite ⊕ W) ⊕ (Fin k × Bool))
     let Prog := Pr Label (T+B) Q prime U
     let slots := frameSlots framePorts
@@ -279,9 +280,9 @@ theorem installScheduledIntervals {W U : Type} {L T Q : ℕ}
   have apart i j k : site i j ≠ result i k := (place i).injective.ne (share.injective.ne (separate j k))
   have layout i : SiteIntervalLayout (ports i) (site i) (result i) :=
     placedRowIntervalLayout base out separate (place i)
-  obtain ⟨k,framePorts,routes,moves,run⟩ :=
+  obtain ⟨k,framePorts,covers,routes,moves,run⟩ :=
     installScheduledMoves (U := U) (W := W) site result apart (fun i => (nodeInterval i).index) capacity
-  refine ⟨k,framePorts,?_⟩
+  refine ⟨k,framePorts,covers,?_⟩
   intro Label Prog slots frame child
   have off (j : Fin B) (i : NodeIntervalSite) : privateBank j ∉ Set.range ((ports i).trans caller) := by
     rintro ⟨l,eq⟩

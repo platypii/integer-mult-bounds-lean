@@ -164,6 +164,51 @@ structure SiteMoveReady {T : ℕ} (base fixed : Fin rowT ↪ Fin T)
   tmp : S.R (aux 0) = []
   saved : S.R (aux 1) = []
 
+theorem SiteMoveReady.controlsAtSite {T p rate base fixed out returned aux slots S parent}
+    (ready : @SiteMoveReady T base fixed out returned aux slots p rate S parent) :
+    MoveControls p ((Fin.castLEEmb (Nat.le_succ 38)).trans rowRegisters) rowDirectory
+      (rowRegisters 38) rowCounters rowTemp rowBuffer (embStk base S) := by
+  apply ready.controls.restore
+  intro j mem
+  apply ready.loaded
+  rintro rfl
+  exact (by decide : rowSource ∉ parentMoveReset
+    ((Fin.castLEEmb (Nat.le_succ 38)).trans rowRegisters) rowDirectory
+    (rowRegisters 38) rowCounters rowTemp rowBuffer) mem
+
+theorem SiteMoveReady.privateBlank {T p rate base fixed out returned aux slots S parent}
+    (ready : @SiteMoveReady T base fixed out returned aux slots p rate S parent)
+    (j : Fin rowT) (src : j ≠ rowSource) (off : ∀ h, rowParentHeaders h ≠ j) :
+    S.L (base j) = [] ∧ S.R (base j) = [] := by
+  obtain ⟨l,r⟩ := ready.loaded j src
+  obtain ⟨hl,hr⟩ := ready.empty j off
+  exact ⟨l.trans hl,r.trans hr⟩
+
+/-- A saved set of private tapes can be cleared at its entry stock rate. -/
+theorem SiteMoveReady.workStock {T p rate base fixed out returned aux slots S parent}
+    (ready : @SiteMoveReady T base fixed out returned aux slots p rate S parent)
+    (large : 600 ≤ rate) (work : List (Fin T)) (covers : ∀ k ∈ work, k ∉ Set.range base → k ∈ slots ∨ k ∈ Set.range fixed ∨ k ∈ Set.range returned) :
+    tapeCharge cleanupWeight work S ≤ work.length*(rate*p.cells) := by
+  have positive : 0 < p.cells := by have := p.remainderSetup_le 1; omega
+  have rateBound := Nat.mul_le_mul_left rate positive
+  have saved := ready.controlsAtSite.savedStock base work (rate*p.cells) (fun k hk off => by
+    by_cases inside : k ∈ Set.range base
+    · obtain ⟨j,rfl⟩ := inside
+      by_cases src : j = rowSource
+      · exact src ▸ ready.payload
+      obtain ⟨l,r⟩ := ready.privateBlank j src (fun h eq => off h (congrArg base eq))
+      simp only [l,r,cleanupWeight,List.length_nil,Nat.mul_zero,Nat.add_zero,Nat.zero_add]
+      omega
+    · rcases covers k hk inside with saved | ⟨j,rfl⟩ | ⟨j,rfl⟩
+      · exact ready.exterior k saved inside
+      · obtain ⟨l,r⟩ := ready.fixedFree j
+        simp only [l,r,cleanupWeight,List.length_nil,Nat.mul_zero,Nat.zero_add]
+        omega
+      · obtain ⟨l,r⟩ := ready.returnedFree j
+        simp only [l,r,cleanupWeight,List.length_nil,Nat.mul_zero,Nat.zero_add]
+        omega)
+  simpa only [max_eq_right (Nat.mul_le_mul_right p.cells large)] using saved
+
 /-- Execution contract for a seeded MOVE calling the common recursive entry. -/
 def SeededSiteMove {U P : Type} {T Q : ℕ} (host : P → Pr P T Q prime U)
     (code : Pr P T Q prime U) (entry : P) (base fixed : Fin rowT ↪ Fin T)
@@ -250,49 +295,26 @@ theorem installedSeededSiteMove {U P : Type} {T Q : ℕ}
   intro host site rate large
   let frameRate := (slots.length+1)*rate
   intro p c child root cutoff x u S data parent ready price worker record mass
-  obtain ⟨controls,empty,loaded,bounded,exterior,fixedFree,returnedFree,outFree,auxTmp,auxSaved⟩ := ready
-  have ctrl : MoveControls p _ _ _ _ _ _ (embStk base S) := controls.restore (by
-    intro j mem
-    apply loaded
-    rintro rfl
-    exact (by decide : rowSource ∉ parentMoveReset
-      ((Fin.castLEEmb (Nat.le_succ 38)).trans rowRegisters) rowDirectory
-      (rowRegisters 38) rowCounters rowTemp rowBuffer) mem)
-  have privateBlank j (src : j ≠ rowSource) (off : ∀ h, rowParentHeaders h ≠ j) := by
-    obtain ⟨l,r⟩ := loaded j src
-    obtain ⟨hl,hr⟩ := empty j off
-    exact And.intro (l.trans hl) (r.trans hr)
+  have ctrl := ready.controlsAtSite
   have outsideSmall (j : Fin (intervalSplitTapes+1)) (k : Fin 57) : rowSmall k ≠ rowSplit j := by
     intro eq
     have h := congrArg Fin.val eq
     change k.val = 57+j.val at h
     omega
-  have bank j := privateBlank (rowSplit j) (outsideSmall j 56).symm (fun h => by
+  have bank j := ready.privateBlank (rowSplit j) (outsideSmall j 56).symm (fun h => by
     fin_cases h <;> apply outsideSmall)
   have scratch := ctrl.scratch
   have tmp := scratch rowTemp (by simp [parentMoveScratch])
   have buf := scratch rowBuffer (by simp [parentMoveScratch])
-  have positive : 0 < p.cells := by have := p.remainderSetup_le 1; omega
-  have rateBound := Nat.mul_le_mul_left rate positive
-  have saved := ctrl.savedStock base slots
-    (rate*p.cells) (fun k hk off => by
-      by_cases inside : k ∈ Set.range base
-      · obtain ⟨j,rfl⟩ := inside
-        by_cases src : j = rowSource
-        · exact src ▸ bounded
-        obtain ⟨l,r⟩ := privateBlank j src (fun h eq => off h (congrArg base eq))
-        simp only [l,r,cleanupWeight,List.length_nil,Nat.mul_zero,Nat.add_zero,Nat.zero_add]
-        omega
-      · exact exterior k hk inside)
-  rw [max_eq_right (Nat.mul_le_mul_right p.cells large)] at saved
+  have saved := ready.workStock large slots (fun _ hk _ => Or.inl hk)
   have scale : rate*p.cells ≤ frameRate*p.cells := by
     dsimp [frameRate]
     rw [Nat.succ_mul,Nat.add_mul]
     omega
   apply run host site p c child x u S data (fun j => (bank j).1) (fun j => (bank j).2)
     tmp.1 tmp.2 buf.2 _ ctrl.clock ctrl.radix ctrl.middle _ ctrl.inherited
-    (root ▸ cutoff ▸ ctrl.stop) fixedFree returnedFree outFree auxTmp auxSaved
-    price worker frameRate _ (bounded.trans scale)
+    (root ▸ cutoff ▸ ctrl.stop) ready.fixedFree ready.returnedFree ready.outFree ready.tmp ready.saved
+    price worker frameRate _ (ready.payload.trans scale)
   · intro j
     exact (scratch _ (List.mem_append_left _ (List.mem_append_right _ (List.mem_ofFn.mpr ⟨j,rfl⟩)))).2
   · intro j hj
@@ -317,6 +339,7 @@ theorem installScheduledMoves {I W U : Type} {T Q : ℕ}
     let returned := (Fin.castAddEmb 2 (n := 142081+2)).trans rest
     let aux := (Fin.natAddEmb (142081+2) (m := 2)).trans rest
     ∃ (k : ℕ) (ports : Fin k ↪ Fin (T+B)),
+    (∀ j, j ∈ frameSlots ports ↔ j ∉ Set.range fixed ∧ j ∉ Set.range returned) ∧
     let Label := Option ((I ⊕ W) ⊕ (Fin k × Bool))
     let Prog := Pr Label (T+B) Q prime U
     let slots := frameSlots ports
@@ -328,8 +351,8 @@ theorem installScheduledMoves {I W U : Type} {T Q : ℕ}
     ∀ i, SiteMoveRun host (moves i) none ((site i).trans caller) fixed ((result i).trans caller)
       returned aux slots (index i) := by
   intro B caller privateBank fixed rest returned aux
-  obtain ⟨k,ports,install⟩ := installRowSites (U := U) (W := W) (Q := Q) site result
-  refine ⟨k,ports,?_⟩
+  obtain ⟨k,ports,covers,install⟩ := installRowSites (U := U) (W := W) (Q := Q) site result
+  refine ⟨k,ports,covers,?_⟩
   intro Label Prog slots frame child
   obtain ⟨routes,routed⟩ := install
   have exterior (j : Fin B) (l : Fin T) : privateBank j ≠ caller l := by

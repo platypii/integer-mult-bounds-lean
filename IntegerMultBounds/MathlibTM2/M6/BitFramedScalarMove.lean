@@ -21,7 +21,7 @@ theorem framedScalarMoveBlock (stage : Fin 9) (phase : StageRun) (afterCopy : Bo
     ∃ (code : Pr P T Q prime U) (rate : ℕ), ∀ (body : P → Pr P T Q prime U) (w W : ℕ) [NeZero (prime^w)],
     let V := (prime^w)^16*W
     ∀ (x : Fin 142081 → Fin V → ZMod 2) u S price, 0 < V → HelperFan fan x S →
-    ∀ keep : Fin T → Prop, (∀ k, keep k → k ∉ Set.range fan) →
+    ∀ keep : Fin T → Prop,
     (∀ (a : Fin 142081 → Fin V → ZMod 2) v D, HelperFan fan a D →
       (∀ k, (∀ h, fan h ≠ k) → D.L k = S.L k ∧ D.R k = S.R k) →
       (∀ k, cleanupWeight (D.L k) (D.R k) ≤ cleanupWeight (S.L k) (S.R k)+rate*V) →
@@ -31,7 +31,9 @@ theorem framedScalarMoveBlock (stage : Fin 9) (phase : StageRun) (afterCopy : Bo
         ∀ s h, y (copyAddress.symm (AffineFieldProgram.run (selectedWord w spec.edge) s,h)) =
           a (spec.owner stage phase) (copyAddress.symm (s,h))) →
     ∃ z F n, Exec body code (mk u S) n (mk z F) ∧ z.user = u.user ∧
-      CleanupBound S F n (price+rate*V) ∧ (∀ k, keep k → F.L k = S.L k ∧ F.R k = S.R k) ∧
+      CleanupBound S F n (price+rate*V) ∧ (∀ k, keep k →
+        (k ∉ Set.range fan → F.L k = S.L k ∧ F.R k = S.R k) ∧
+        cleanupWeight (F.L k) (F.R k) ≤ cleanupWeight (S.L k) (S.R k)+rate*V) ∧
       HelperFan fan (selectedMoveOutput (w := w) (W := W) stage phase afterCopy j x) F := by
   intro i spec
   let owner : Fin 661 ↪ Fin 142081 := ⟨ownerTape stage phase.1 phase.2,ownerTape_injective ..⟩
@@ -42,7 +44,7 @@ theorem framedScalarMoveBlock (stage : Fin 9) (phase : StageRun) (afterCopy : Bo
   obtain ⟨pre,preRate,enter⟩ := compile (U := U) room _ allowed
   obtain ⟨post,postRate,leave⟩ := compile (U := U) room _ lastAllowed
   refine ⟨(embProg fan Empty.elim pre).seq (move.seq (embProg fan Empty.elim post)),preRate+postRate,?_⟩
-  intro body w W inst V x u S price pos live keep outside worker
+  intro body w W inst V x u S price pos live keep worker
   obtain ⟨v,D,l,start,paid,user,liveA⟩ := enter pos x (embDn fan u) (embStk fan S) live
   obtain ⟨q,E,first,_,same,projection,off⟩ := exec_emb (body' := body) (ι := Empty.elim)
     fan.injective (fun g => nomatch g) start u rfl S rfl
@@ -67,11 +69,18 @@ theorem framedScalarMoveBlock (stage : Fin 9) (phase : StageRun) (afterCopy : Bo
     rw [Nat.add_mul, Nat.add_left_comm price]
     exact total
   · intro k hk
-    have miss l (eq : fan l = k) := outside k hk ⟨l,eq⟩
-    obtain ⟨hl,hr⟩ := off' k miss
     obtain ⟨ml,mr⟩ := coreFrame k hk
-    obtain ⟨el,er⟩ := off k miss
-    exact ⟨hl.trans (ml.trans el),hr.trans (mr.trans er)⟩
+    constructor
+    · intro outside
+      have miss l (eq : fan l = k) := outside ⟨l,eq⟩
+      obtain ⟨hl,hr⟩ := off' k miss
+      obtain ⟨el,er⟩ := off k miss
+      exact ⟨hl.trans (ml.trans el),hr.trans (mr.trans er)⟩
+    · have before := CleanupBound.place fan off paid [k] (by simp)
+      have after := CleanupBound.place fan off' paid' [k] (by simp)
+      simp only [tapeCharge,List.map_cons,List.map_nil,List.sum_cons,List.sum_nil,Nat.add_zero,ml,mr] at before after
+      simp only [cleanupWeight,Nat.add_mul]
+      omega
   · have facts := selectedPhaseIndex_spec afterCopy j
     dsimp only [selectedMoveOutput]
     rw [← facts.1,← facts.2]
@@ -204,10 +213,12 @@ theorem scheduledFramedScalarMove :
       z.user = u.user ∧ CleanupBound (embStk ext S) F n fee ∧ HelperFan fan y F := by
     suffices h : ∃ z F n, Exec (fun l => embProg embed id (table l)) code (mk (embDn ext u) (embStk ext S)) n (mk z F) ∧
         z.user = u.user ∧ CleanupBound (embStk ext S) F n fee ∧
-        (∀ k : Fin L, False → F.L k = (embStk ext S).L k ∧ F.R k = (embStk ext S).R k) ∧ HelperFan fan y F by
+        (∀ k : Fin L, False → (k ∉ Set.range fan → F.L k = (embStk ext S).L k ∧ F.R k = (embStk ext S).R k) ∧
+          cleanupWeight (F.L k) (F.R k) ≤ cleanupWeight ((embStk ext S).L k) ((embStk ext S).R k)+scalarRate*V) ∧
+        HelperFan fan y F by
       obtain ⟨z,F,n,exec,user,paid,_,result⟩ := h
       exact ⟨z,F,n,exec,user,paid,result⟩
-    apply block (fun l => embProg embed id (table l)) (p.w+1) W x (embDn ext u) (embStk ext S) _ positive live (fun _ => False) (by simp)
+    apply block (fun l => embProg embed id (table l)) (p.w+1) W x (embDn ext u) (embStk ext S) _ positive live (fun _ => False)
     intro payload v E liveE unchanged growth
     let initialBank := embStk (Fin.castAddEmb 2) prepared
     have kept k (off : ∀ h, fan h ≠ k) : E.L k = initialBank.L k ∧ E.R k = initialBank.R k :=
