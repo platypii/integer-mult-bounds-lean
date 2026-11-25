@@ -537,7 +537,7 @@ theorem initializedRowCopySweep :
     (chain : SuspendedBank host (entry.seq (clearWorkTapes (frameSlots ports))) (frameSlots ports) framed)
     (stage : Fin 9) (phase : StageRun),
     ∃ (G : ℕ) (fan : Fin (142081+2) ↪ Fin G) (R : Type) (body : R → Pr R G Q prime U)
-      (program : Pr R G Q prime U) (setup swaps rate basisRate : CopyIndex → ℕ),
+      (setup swaps rate basisRate : CopyIndex → ℕ),
     ∀ {Z : ℕ} (outer : Fin (G+7) ↪ Fin Z) (parent : Fin rowT ↪ Fin Z),
     let arena := (Fin.castAddEmb 7).trans outer
     let ext := (Fin.natAddEmb G).trans outer
@@ -546,30 +546,33 @@ theorem initializedRowCopySweep :
     (∀ l j, arena l ≠ parent j) →
     (∀ j h, [parent (header h),arena j,ext 4,ext 5].Nodup) →
     let machine := fun i => embProg arena id (body i)
-    ∃ loader : Pr R Z Q prime U,
+    ∃ sweepCode : Pr R Z Q prime U,
     ∀ (p : CutoffNodeInput) (blocks : ℕ), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
     p.root.beforeH = blocks*prime^(64*p.root.width) → 64*p.cutoff < 49*(p.w+1) →
     ∀ D R : ℝ, (∀ c : CutoffNodeInput, c.node.width < p.node.width →
       c.root.Positive → 142080^(c.depth+1) ∣ c.root.rows →
       c.root.beforeH = blocks*prime^(64*c.root.width) → c.cutoff < c.node.width →
       MoveRowRun host entry base out c (cutoffTreeBudget D R c.cutoff (c.depth-c.path.length) c.node)) →
-    let price := fun j : CopyIndex => cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node ((basisOccurrence (.inl j)).child stage phase))+
-      (prime+9)*(600*p.cells)+2000001100*p.cells+3*(1192*p.cells+4)+4*T+2
+    let childCost := fun j : CopyIndex => cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node ((basisOccurrence (.inl j)).child stage phase))
     let W := p.stageWidth
     let M := prime^(p.w+1)
     let _ : NeZero M := ⟨pow_ne_zero _ Shared50ModularControl.prime_prime.ne_zero⟩
     let V := M^16*W
     let helper := (Fin.last 142080).castAdd 2
-    let bill := fun j : CopyIndex => price j+rate j*(1+(setup j+swaps j*swapVolumeRate p.w)*p.cells)+
+    let overhead := fun j : CopyIndex => (prime+9)*(600*p.cells)+2000001100*p.cells+3*(1192*p.cells+4)+4*T+2+rate j*(1+(setup j+swaps j*swapVolumeRate p.w)*p.cells)+
       basisRate j*V+390+39*(75*V*142088+6)+13*(76*(Copy.lifecycles[j.val].targets.length+2)*V*142088+12)+22*V+35
-    ∀ x u S, StagePhaseControls p r rowDirectory (rowRegisters 38) rowCounters rowTemp rowBuffer parent ext S →
+    ∀ x u S stockLimit, (∀ i : Fin 142081, let k := arena (fan (i.castAdd 2))
+      cleanupWeight (S.L k) (S.R k) ≤ stockLimit) → S.L (ext 4) = [] →
+    StagePhaseControls p r rowDirectory (rowRegisters 38) rowCounters rowTemp rowBuffer parent ext S →
     (∀ l, (∀ h, fan h ≠ l) → S.L (arena l) = [] ∧ S.R (arena l) = []) →
     HelperFan (fan.trans arena) x S →
     cleanupWeight (S.L (arena (fan helper))) (S.R (arena (fan helper))) ≤ 2*V+4 →
-    ∃ z F n y, Exec machine (loader.seq (embProg arena id program)) (mk u S) n (mk z F) ∧ z.user = u.user ∧
-      CleanupBound S F n (((178*9*p.cells+9*(8*(S.R (ext 6)).length+6)+2)+2700*p.cells)+((List.ofFn bill).sum+1)) ∧
+    ∃ z F n y, Exec machine sweepCode (mk u S) n (mk z F) ∧ z.user = u.user ∧
+      CleanupBound S F n (((178*9*p.cells+9*(8*p.root.width.size+6)+2)+2700*p.cells)+((List.ofFn overhead).sum+1)+4*G+1+142081*(stockLimit+14*V+19)+1+(List.ofFn childCost).sum) ∧
       HelperFan (fan.trans arena) y F ∧
-      cleanupWeight (F.L (arena (fan helper))) (F.R (arena (fan helper))) ≤ 2*V+4 ∧
+      (∀ i : Fin 142081, let k := arena (fan (i.castAdd 2))
+        F.L k = [] ∧ F.R k = List.ofFn (fun j => SparseRoleCircuit.encode (y i j))) ∧
+      (∀ k, (∀ h, arena (fan h) ≠ k) → F.L k = S.L k ∧ F.R k = S.R k) ∧
       InvocationComponentEffect stage phase (p.w+1) (M^112*p.B) p.stageFactor 1 x y := by
   classical
   obtain ⟨need,make⟩ := scheduledRowCopySweep
@@ -578,13 +581,21 @@ theorem initializedRowCopySweep :
   obtain ⟨G,fan,R,body,program,A,B,rev,fwd,bank,recordBank,setup,swaps,rate,basisRate,
     writer,write,atSource,inject,privateSlot,_,sweep⟩ :=
     make room host base out apart archive baseOff outOff entry framed chain stage phase
-  refine ⟨G,fan,R,body,program,setup,swaps,rate,basisRate,?_⟩
+  refine ⟨G,fan,R,body,setup,swaps,rate,basisRate,?_⟩
   intro Z outer parent arena ext r header separate regs machine
   let target : CopyIndex × Fin 8 ↪ Fin G := ⟨_,inject⟩
   obtain ⟨loader,load⟩ := initializeWindowBanks machine outer parent writer fan r rowDirectory
     (rowRegisters 38) rowCounters rowTemp rowBuffer target privateSlot separate (fun i => regs _ _)
-  refine ⟨loader,?_⟩
-  intro p blocks pos rows before wide D R smaller price W M inst V helper bill x u S controls vacant live compact
+  obtain ⟨release,clear⟩ := releaseWindowBank machine arena fan
+  let full := fan.trans arena
+  let pack := (List.finRange 142081).foldr (fun i tail =>
+    (compactOwner (full (i.castAdd 2)) (ext 4) (ext 5)).seq tail) (.act .done : Pr R Z Q prime U)
+  refine ⟨((loader.seq (embProg arena id program)).seq release).seq pack,?_⟩
+  intro p blocks pos rows before wide D R smaller childCost W M inst V helper overhead x u S stockLimit ownerStock tmpLeft controls vacant live compact
+  let price := fun j : CopyIndex => cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node ((basisOccurrence (.inl j)).child stage phase))+
+      (prime+9)*(600*p.cells)+2000001100*p.cells+3*(1192*p.cells+4)+4*T+2
+  let bill := fun j : CopyIndex => price j+rate j*(1+(setup j+swaps j*swapVolumeRate p.w)*p.cells)+
+      basisRate j*V+390+39*(75*V*142088+6)+13*(76*(Copy.lifecycles[j.val].targets.length+2)*V*142088+12)+22*V+35
   obtain ⟨image,init,wr,wf,wrec,wbank,wfree⟩ := write p
   obtain ⟨prepared,_,pr,pf,pfree,prec,ph,run⟩ := sweep p blocks pos rows before wide D R smaller
     (embStk parent S) controls.controls (embStk (fan.trans arena) S)
@@ -606,12 +617,52 @@ theorem initializedRowCopySweep :
   obtain ⟨z,F,placed,_,zu,projection,frame⟩ := exec_emb (body' := machine) (ι := id) arena.injective
     (fun _ => rfl) core v rfl E rfl
   subst Y
-  refine ⟨z,F,m+t,y,start.seq placed,zu.trans (same.trans user),?_,output,stock,effect⟩
   have setupPrice (c n : ℕ) :
       (178*Copy.lifecycles.length*c+Copy.lifecycles.length*(8*n+6)+2)+max 1 Copy.lifecycles.length*(300*c) =
         (178*9*c+9*(8*n+6)+2)+2700*c := by
     rw [Copy.copy_count,show max 1 9 = 9 from rfl,← Nat.mul_assoc 9 300 c]
   rw [setupPrice] at paid
-  exact paid.seq (CleanupBound.place arena frame cost)
+  have total := paid.seq (CleanupBound.place arena frame cost)
+  have outside k (off : ∀ i, arena i ≠ k) : F.L k = S.L k ∧ F.R k = S.R k := by
+    obtain ⟨l,r⟩ := frame k off
+    obtain ⟨ll,rr⟩ := held k (fun i _ => off i)
+    exact ⟨l.trans ll,r.trans rr⟩
+  obtain ⟨last,final,n,finish,lastUser,charged,owners,restored⟩ := clear z S F _ _ total vacant outside
+  have represented : HelperFan full y final := by
+    intro h w
+    obtain ⟨l,r⟩ := owners h
+    simpa only [full,embStk,Function.comp_apply,Function.Embedding.trans_apply,l,r] using output h w
+  have externalOff i (h : Fin (142081+2)) : full h ≠ ext i := by
+    apply outer.injective.ne
+    intro eq
+    have e := congrArg Fin.val eq
+    change (fan h).val = G+i.val at e
+    omega
+  have distinct (i : Fin 142081) : [full (i.castAdd 2),ext 4,ext 5].Nodup := by
+    simp only [List.nodup_cons,List.mem_cons,not_or,List.not_mem_nil,not_false_eq_true,List.nodup_nil,and_true]
+    exact ⟨⟨externalOff 4 _,externalOff 5 _⟩,ext.injective.ne (by decide)⟩
+  obtain ⟨v,D,tPack,packed,sameUser,packCost,liveOut,words,off⟩ :=
+    compactReturnedOwners machine full (ext 4) (ext 5) distinct (List.finRange _) (List.nodup_finRange _)
+      (V := V) y last S final _ _ stockLimit charged represented (fun i _ => ownerStock i)
+      ((restored _ (externalOff 4)).1.trans tmpLeft) ((restored _ (externalOff 4)).2.trans controls.temp)
+      ((restored _ (externalOff 5)).2.trans controls.saved)
+  refine ⟨v,D,_,y,((start.seq placed).seq finish).seq packed,sameUser.trans (lastUser.trans (zu.trans (same.trans user))),
+    ?_,liveOut,fun i => words i (List.mem_finRange i),?_,effect⟩
+  · have split : (List.ofFn bill).sum = (List.ofFn childCost).sum + (List.ofFn overhead).sum := by
+      simp only [List.sum_ofFn,← Finset.sum_add_distrib]
+      apply Finset.sum_congr rfl
+      intro j _
+      simp only [bill,price,childCost,overhead,Nat.add_assoc]
+    have reorder (init headers children localBill release compact : ℕ) :
+        (init+headers)+(children+localBill+1)+release+1+compact+1 =
+        (init+headers)+(localBill+1)+release+1+compact+1+children := by omega
+    have bound : CleanupBound S D (m+t+n+tPack) (((178*9*p.cells+9*(8*(S.R (ext 6)).length+6)+2)+2700*p.cells)+
+        ((List.ofFn bill).sum+1)+4*G+1+142081*(stockLimit+14*V+19)+1) := by
+      simpa only [List.length_finRange,tapeCharge,cleanupWeight] using packCost
+    rw [split,controls.cutoff,length_binSyms,reorder] at bound
+    exact bound
+  · intro k away
+    obtain ⟨hl,hr⟩ := off k (fun i _ => away (i.castAdd 2))
+    exact ⟨hl.trans (restored k away).1,hr.trans (restored k away).2⟩
 
 end IntegerMultBounds.MathlibTM2.M6.BitNode
