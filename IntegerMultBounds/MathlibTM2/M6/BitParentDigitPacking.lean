@@ -89,10 +89,10 @@ theorem withParentDigitPacking [M8.Machine.Net] {Config U : Type} {Q : ℕ}
       (price : Config → ℕ) (modify : ∀ c, (Fin (V c) → ZMod 2) → Fin (V c) → ZMod 2),
     let ready := fun c (S : Stacks (29+(72+M)) prime) => ∀ j, j ≠ slot →
       S.L j = (parentOwnerSeed M (v c) (cut c)).L j ∧ S.R j = (parentOwnerSeed M (v c) (cut c)).R j
-    (∀ c x u S, RecordPayload slot (fun _ => blank) 0 x S → ready c S →
+    ∀ c, (∀ x u S, RecordPayload slot (fun _ => blank) 0 x S → ready c S →
       ∃ z F n, Exec host child (mk u S) n (mk z F) ∧ z.user = u.user ∧ CleanupBound S F n (price c) ∧
         RecordPayload slot (fun _ => blank) 0 (modify c x) F ∧ ∀ j, j ≠ slot → F.L j = S.L j ∧ F.R j = S.R j) →
-    ∀ c x u S, RecordPayload slot (fun _ => blank) 0 x S → ready c S →
+    ∀ x u S, RecordPayload slot (fun _ => blank) 0 x S → ready c S →
       let cells := volume prime (v c)
       let atomCost := ⌊(C*(w c : ℝ)^M8.Machine.BudgetBound.tau)*(cells*142080 : ℕ)⌋₊
       let result := route.reverse.foldl (act c) (modify c (route.foldl (act c) x))
@@ -106,12 +106,12 @@ theorem withParentDigitPacking [M8.Machine.Net] {Config U : Type} {Q : ℕ}
   obtain ⟨rp,pack,forward⟩ := compile place label caller calls front r false
   obtain ⟨ru,unpack,backward⟩ := compile place label caller calls front r true
   refine ⟨rp+ru,pack,unpack,?_⟩
-  intro child price modify ready run c x u S stored init cells atomCost result
+  intro child price modify ready c run x u S stored init cells atomCost result
   have transfer {D F : Stacks (29+(72+M)) prime} (h : ready c D)
       (frame : ∀ j, j ≠ slot → F.L j = D.L j ∧ F.R j = D.R j) : ready c F :=
     fun j hj => ⟨(frame j hj).1.trans (h j hj).1,(frame j hj).2.trans (h j hj).2⟩
   obtain ⟨a,D,n,fwd,ua,payA,packed,fa⟩ := forward c x u S stored init
-  obtain ⟨b,E,m,call,ub,payB,changed,fb⟩ := run c _ a D packed (transfer init fa)
+  obtain ⟨b,E,m,call,ub,payB,changed,fb⟩ := run _ a D packed (transfer init fa)
   obtain ⟨z,F,k,back,uz,payZ,out,fz⟩ := backward c _ b E changed (transfer (transfer init fa) fb)
   refine ⟨z,F,_,(fwd.seq call).seq back,uz.trans (ub.trans ua),?_,out,fun j h =>
     ⟨(fz j h).1.trans ((fb j h).1.trans (fa j h).1),(fz j h).2.trans ((fb j h).2.trans (fa j h).2)⟩⟩

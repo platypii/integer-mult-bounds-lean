@@ -142,6 +142,27 @@ theorem digitSchedule_read {V : ℕ} (v : Descriptor) (width : v.width = 64) (w 
     rw [head,tail,ext_cast]
     simpa only [ext_cast] using read
 
+/-- Transport a child read between packed addresses through both physical routing passes. -/
+theorem routedChild_read {V : ℕ} (v : Descriptor) (width : v.width = 64) (w : ℕ)
+    (ops : List (Fin 64 × Fin 64)) :
+    let view := fun ij : Fin 64 × Fin 64 => {(RecursiveInterchangeLayout.child (prime^w) 1 1 v ij.1 ij.2) with width := w}
+    ∀ (size : ∀ ij, volume prime (view ij) = V),
+    let act := fun (x : Fin V → ZMod 2) ij (j : Fin V) =>
+      Shared50RecursiveNodeRows.transpose (one_dvd (view ij).rows) (fun k => x (k.cast (size ij))) (j.cast (size ij).symm)
+    ∀ (a : Fin v.beforeRows) (row : Fin v.rows) (before : Fin v.beforeH)
+      (mid : Fin v.between) (post : Fin v.afterD),
+    let addr := fun (z : Fin 128 → ZMod (prime^w)) => RecursiveInterchangeLayout.index (prime^w) v a row before
+      (rank (fun k : Fin 64 => z (k.castAdd 64))).val mid (rank (fun k : Fin 64 => z (k.natAdd 64))).val post
+    ∀ word changed src dst,
+      ext changed (addr (ops.foldl exchangeDigits dst)) =
+        ext (ops.foldl act word) (addr (ops.foldl exchangeDigits src)) →
+      ext (ops.reverse.foldl act changed) (addr dst) = ext word (addr src) := by
+  intro view size act a row before mid post addr word changed src dst read
+  have back := digitSchedule_read v width w ops.reverse size a row before mid post changed
+    (ops.foldl exchangeDigits dst)
+  rw [reverseDigitPairs] at back
+  exact back.trans (read.trans (digitSchedule_read v width w ops size a row before mid post word src))
+
 /-- A cell at the source address of a PR589 rank child occurs at its packed
 address after the owner's scheduled transposes, with the same spectator indices. -/
 theorem pr589DigitPacking_read {V : ℕ} (v : Descriptor) (width : v.width = 64) (w : ℕ)
