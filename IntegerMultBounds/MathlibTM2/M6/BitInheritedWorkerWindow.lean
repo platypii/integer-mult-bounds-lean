@@ -15,7 +15,7 @@ noncomputable def idleLane (v : Descriptor) (w : ℕ) (i : Fin 9) (k : Fin 222) 
   let e := idleInterval i k
   inheritedInterval v ((e.1+1)*w) (((e.2+1)-(e.1+1))*w) ((64-(e.2+1))*w)
 
-private theorem laneSize (v : Descriptor) (w : ℕ) (width : v.width = 64*w) (i k) :
+theorem laneSize (v : Descriptor) (w : ℕ) (width : v.width = 64*w) (i k) :
     volume prime (wideLane (idleLane v w i k)) = volume prime (wideLane v) := by
   unfold idleLane wideLane
   rw [← inheritedInterval_trailingRows]
@@ -44,7 +44,7 @@ private theorem childReadAtVolume {P U : Type} {N Q price V : ℕ} (lane : Descr
   obtain ⟨z,F,n,exec,paid,user,out⟩ := seededInheritedWorker body entry lane cut run word u D left right ready
   exact ⟨z,F,n,_,exec,paid,user,out,fun _ => rfl⟩
 
-private theorem windowEffect {A U : Type} {T Q V price : ℕ}
+theorem windowEffect {A U : Type} {T Q V price : ℕ}
     {body : A → Pr A T Q prime U} {code src dst seed} {reads result}
     (run : PackedPieceHandoffWithReserve cleanupWeight (fun _ _ => 0) V reads body code src dst seed price)
     (interpret : ∀ x y, reads x y → result x y) :
