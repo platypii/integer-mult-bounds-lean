@@ -26,6 +26,44 @@ private theorem restoredCharge {T : ℕ} (slots js : List (Fin T)) (S F : Stacks
     simp only [tapeCharge,List.map_cons,List.sum_cons] at ih ⊢
     by_cases h : j ∈ slots <;> simp only [clearSlots,replaceBank,h,ite_true,ite_false] at * <;> omega
 
+/-- Run a child with the caller frame cleared and restore both sides of its tapes on return. -/
+theorem SuspendedBank.runWithCleanup {P U : Type} {T Q : ℕ} (body : P → Pr P T Q prime U)
+    (move entry : Pr P T Q prime U) (slots : List (Fin T)) (distinct : slots.Nodup)
+    (installed : SuspendedBank body (move.seq (clearWorkTapes slots)) slots entry)
+    (v : HS T Q prime U) (S : Stacks T prime) (price : ℕ) (post : Stacks T prime → Prop)
+    (worker : ∀ u : HS T Q prime U, ∃ a F m, Exec body move (mk u (clearSlots slots S)) m (mk a F) ∧
+      a.user = u.user ∧ CleanupBound (clearSlots slots S) F m price ∧
+      post F) :
+    ∃ z F n, Exec body entry (mk v S) n (mk z F) ∧ z.user = v.user ∧
+      CleanupBound S F n (price+4*slots.length+1+
+        (prime+8)*(slots.map (fun j => (S.L j).length+(S.R j).length+2)).sum) ∧
+      ∃ D, post D ∧ F = replaceBank slots D S := by
+  obtain ⟨a,D,m,run,user,cost,out⟩ := worker (if slots.isEmpty then v else {v with sym := none})
+  obtain ⟨z,same,clear⟩ := clearWorkTapes_exec body slots distinct a D
+  let G := clearSlots slots D
+  have clean (j) (h : j ∈ slots) : G.L j = [] ∧ G.R j = [] := by simp [G,clearSlots,replaceBank,h]
+  have bill := cleanupBound_clearBank slots distinct cost (Nat.le_refl (tapeCharge cleanupWeight slots D+1))
+    (F := G) clean (fun j => by by_cases h : j ∈ slots <;> simp [G,clearSlots,replaceBank,h])
+  have initial : tapeCharge cleanupWeight slots (clearSlots slots S) = 4*slots.length := by
+    unfold tapeCharge
+    rw [List.map_congr_left (g := fun _ => 4) (fun j h => by simp [cleanupWeight,clearSlots,replaceBank,h])]
+    simp [List.map_const',Nat.mul_comm]
+  rw [initial] at bill
+  obtain ⟨n,paid,exec⟩ := installed.replay S G distinct clean _ v z (run.seq clear)
+  have restored : replaceBank slots G S = replaceBank slots D S := by
+    unfold G clearSlots replaceBank
+    congr 1 <;> funext j <;> by_cases h : j ∈ slots <;> simp [h]
+  refine ⟨z,replaceBank slots G S,n,exec,same.trans (by split at user <;> exact user),?_,D,out,restored⟩
+  · intro js nd
+    have bound := bill js nd
+    have eq := restoredCharge slots js S D
+    change n+tapeCharge cleanupWeight js _ ≤ tapeCharge cleanupWeight js S+_
+    change _+tapeCharge cleanupWeight js G ≤ tapeCharge cleanupWeight js (clearSlots slots S)+_ at bound
+    rw [restored]
+    change n ≤ m+(tapeCharge cleanupWeight slots D+1)+_ at paid
+    dsimp only [G] at bound
+    omega
+
 /-- Execute a packed MOVE on a borrowed bank with arbitrary incoming words.
 The transposed payload survives erasure and every borrowed tape is restored. -/
 theorem suspendedMove_run {P U : Type} {T Q : ℕ} (body : P → Pr P T Q prime U)
@@ -41,37 +79,15 @@ theorem suspendedMove_run {P U : Type} {T Q : ℕ} (body : P → Pr P T Q prime 
         (prime+8)*(slots.map (fun j => (S.L j).length+(S.R j).length+2)).sum) ∧
       RecordPayload payload (fun _ => blank) 0 y F ∧
       ∀ j, j ∈ slots ∨ keep j → F.L j = S.L j ∧ F.R j = S.R j := by
-  obtain ⟨a,D,m,run,user,cost,out,frame⟩ := worker (if slots.isEmpty then v else {v with sym := none})
-  obtain ⟨z,same,clear⟩ := clearWorkTapes_exec body slots distinct a D
-  let G := clearSlots slots D
-  have clean (j) (h : j ∈ slots) : G.L j = [] ∧ G.R j = [] := by simp [G,clearSlots,replaceBank,h]
-  have bill := cleanupBound_clearBank slots distinct cost (Nat.le_refl (tapeCharge cleanupWeight slots D+1))
-    (F := G) clean (fun j => by by_cases h : j ∈ slots <;> simp [G,clearSlots,replaceBank,h])
-  have initial : tapeCharge cleanupWeight slots (clearSlots slots S) = 4*slots.length := by
-    unfold tapeCharge
-    rw [List.map_congr_left (g := fun _ => 4) (fun j h => by simp [cleanupWeight,clearSlots,replaceBank,h])]
-    simp [List.map_const',Nat.mul_comm]
-  rw [initial] at bill
-  obtain ⟨n,paid,exec⟩ := installed.replay S G distinct clean _ v z (run.seq clear)
-  refine ⟨z,replaceBank slots G S,n,exec,same.trans (by split at user <;> exact user),?_,?_,?_⟩
-  · intro js nd
-    have bound := bill js nd
-    have eq := restoredCharge slots js S D
-    change n+tapeCharge cleanupWeight js _ ≤ tapeCharge cleanupWeight js S+_
-    change _+tapeCharge cleanupWeight js G ≤ tapeCharge cleanupWeight js (clearSlots slots S)+_ at bound
-    have restored : replaceBank slots G S = replaceBank slots D S := by
-      unfold G clearSlots replaceBank
-      congr 1 <;> funext j <;> by_cases h : j ∈ slots <;> simp [h]
-    rw [restored]
-    change n ≤ m+(tapeCharge cleanupWeight slots D+1)+_ at paid
-    dsimp only [G] at bound
-    omega
+  obtain ⟨z,F,n,run,same,paid,D,⟨out,frame⟩,rfl⟩ := SuspendedBank.runWithCleanup body move entry
+    slots distinct installed v S price _ worker
+  refine ⟨z,_,n,run,same,paid,?_,?_⟩
   · intro j
-    simpa [G,clearSlots,replaceBank,external] using out j
+    simpa [replaceBank,external] using out j
   · intro j h
     by_cases mem : j ∈ slots
     · simp [replaceBank,mem]
-    · simpa [replaceBank,G,clearSlots,mem] using frame j (h.resolve_left mem) mem
+    · simpa [replaceBank,mem] using frame j (h.resolve_left mem) mem
 
 /-- Install the save and restore procedures alongside the original worker labels. -/
 theorem installedSuspendedMove {R U : Type} {H Q k : ℕ} (ports : Fin k ↪ Fin H)

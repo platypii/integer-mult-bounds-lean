@@ -22,17 +22,23 @@ theorem recursiveDispatch_localCharge (p : CutoffNodeInput) {D : ℝ} (room : 1 
   linarith [paid.trans (Nat.floor_le pos), Nat.floor_le (mul_nonneg (sub_nonneg.mpr room) pos)]
 
 /-- Recursive entry on the rows and header words materialized by a scheduled MOVE. -/
-def HeaderRowRun {P U : Type} {T Q : ℕ} (host : P → Pr P T Q prime U) (code : Pr P T Q prime U)
-    (src dst : Fin (142081+2) ↪ Fin T) (headers : Fin 12 → Fin T) (cmp : Fin 10 ↪ Fin T) (privateTape : Fin T → Prop)
+def HeaderRowRunFrom {P U : Type} {T Q : ℕ} (host : P → Pr P T Q prime U) (code : Pr P T Q prime U)
+    (src dst : Fin (142081+2) ↪ Fin T) (headers : Fin 12 → Fin T) (cmp : Fin 10 ↪ Fin T) (ready : Stacks T prime → Prop)
     (c : CutoffNodeInput) (price : ℕ) : Prop :=
   ∀ (x : Fin 142081 → Fin c.cells → ZMod 2) u S,
-    (∀ j, privateTape j → S.L j = [] ∧ S.R j = []) →
+    ready S →
     ParentStageWords (fun j => src (j.castAdd 2)) src c.cells x S →
     (∀ j, S.R (headers j) = nodeSeedWords c j) →
     (S.R (cmp 0)).length = c.w → S.R (cmp 1) = binSyms c.root.width.size c.cutoff →
     (∀ j : Fin 10, 2 ≤ j.val → S.R (cmp j) = []) →
     ∃ z F n, Exec host code (mk u S) n (mk z F) ∧ z.user = u.user ∧ CleanupBound S F n price ∧
       ∃ y, ParentStageWords (fun j => dst (j.castAdd 2)) dst c.cells y F ∧ packedChildOutput (c.w+1) c.cells x y
+
+def HeaderRowRun {P U : Type} {T Q : ℕ} (host : P → Pr P T Q prime U) (code : Pr P T Q prime U)
+    (src dst : Fin (142081+2) ↪ Fin T) (headers : Fin 12 → Fin T) (cmp : Fin 10 ↪ Fin T) (privateTape : Fin T → Prop)
+    (c : CutoffNodeInput) (price : ℕ) : Prop :=
+  HeaderRowRunFrom host code src dst headers cmp
+    (fun S => ∀ j, privateTape j → S.L j = [] ∧ S.R j = []) c price
 
 /-- The recursive hypothesis at one scheduled child, priced in its parent's directory. -/
 def ScheduledChildCall [M8.Machine.Net] (run : CutoffNodeInput → ℕ → Prop) (D R : ℝ)

@@ -126,14 +126,15 @@ theorem installedBandMove {U K : Type} {T : ℕ} (blocks : ℕ)
       exact payloadBank _ (congrArg caller eq.symm)
     · exact aux 1
     · exact aux 2
-  have prepare (i : Fin nodeChildren5.length) := scheduledMoveSplit (P := Label) (U := U) regs fields count bank payload tmp buf dst saved disjoint i
+  have prepare (i : Fin nodeChildren5.length) := scheduledMoveSplit (U := U) regs fields count bank payload tmp buf dst saved disjoint i
     fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadCount payloadOff apart copyPorts capacity
   choose prep merge execute using prepare
+  let embed := fun code : Pr Empty (T+N) Q prime U => stateMapProg id id (Empty.elim : Empty → Label) code
   let suffix := (List.finRange N).map (Fin.natAddEmb T)
   let scratch := List.finRange (intervalSplitTapes+1)
   let work := suffix ++ scratch.map bank
   let release : Prog := clearWorkTapes work
-  refine ⟨dst,fun i => ((((prep i).seq (.call none)).seq (merge i)).seq release).seq (clearWorkTapes reset),band,procedures,?_⟩
+  refine ⟨dst,fun i => ((((embed (prep i)).seq (.call none)).seq (embed (merge i))).seq release).seq (clearWorkTapes reset),band,procedures,?_⟩
   intro host wide dispatch installed
   have run := table host wide dispatch installed
   have ports : moveSeedHeaders r fields cut = fun j => caller (headers j) := by
@@ -158,13 +159,18 @@ theorem installedBandMove {U K : Type} {T : ℕ} (blocks : ℕ)
     · rw [ports]
       exact (run D R localRoom leafRoom).1 c ⟨root ▸ positive,by simpa only [depth,root] using rows,root ▸ label,active⟩ ((scheduledChildBand_iff p c i child cutEq).2 fits)
     · exact width (Nat.lt_of_not_ge fits)
-  obtain ⟨v,E,n,exec,user,bill,out,outputSize⟩ := execute i host none p c child x u S data left free tl tr br empty clock radix middle fresh inherited cutoff off privateTape
+  obtain ⟨v,E,n,exec,user,bill,out,outputSize,_⟩ := (execute i host (.call none) p c child x u S data left free tl tr br empty clock radix middle fresh inherited cutoff off privateTape
     (by rintro _ ⟨k,rfl⟩; exact ⟨fun j => separate _ _,(separate _ _).symm,fun j => (separate _ _).symm⟩)
-    (by rintro _ ⟨k,rfl⟩; exact vacant k) (cleanupWeight (S.L payload) (S.R payload)) (by
+    (cleanupWeight (S.L payload) (S.R payload)) (by
       intro j
       have small (k) : cleanupWeight (S.L (bank k)) (S.R (bank k)) ≤ cleanupWeight (S.L payload) (S.R payload) := by
         simp [cleanupWeight,left,free]
-      fin_cases j <;> first | exact le_rfl | exact small _) (cutoffTreeBudget D R c.cutoff (c.depth-c.path.length) c.node) h
+      fin_cases j <;> first | exact le_rfl | exact small _) (cutoffTreeBudget D R c.cutoff (c.depth-c.path.length) c.node)).1 (by
+      intro data v F frame
+      apply h data v F
+      rintro _ ⟨k,rfl⟩
+      have kept := frame _ ⟨k,rfl⟩
+      exact ⟨kept.1.trans (vacant k).1,kept.2.trans (vacant k).2⟩)
   have nd : work.Nodup := List.nodup_append.mpr ⟨(List.nodup_finRange _).map (Fin.natAddEmb T).injective,
     (List.nodup_finRange _).map bank.injective,by
       intro a ha b hb eq

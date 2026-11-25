@@ -2,7 +2,7 @@ module
 
 public import IntegerMultBounds.MathlibTM2.M6.BitHeaderRowCall
 public import IntegerMultBounds.MathlibTM2.M6.BitScheduledMoveSeedHeaders
-public import IntegerMultBounds.MathlibTM2.M6.BitPackedMoveCaller
+public import IntegerMultBounds.MathlibTM2.M6.BitSuspendedMove
 public import IntegerMultBounds.MathlibTM2.Host.StateTransport
 public import IntegerMultBounds.MathlibTM2.M6.BitScheduledSeededRows
 
@@ -11,6 +11,54 @@ namespace IntegerMultBounds.MathlibTM2.M6.BitNode
 open IntegerMultBounds.Machine IntegerMultBounds.Networks Stack Host Cover.Fallback M8.RevMachine
 open RecursiveInterchangeLayout
 open Shared50ModularControl (prime)
+
+private theorem ParentStageWords.offFrame {T V : ℕ} {fan : Fin (142081+2) ↪ Fin T}
+    {slots : List (Fin T)} (apart : ∀ i, fan i ∉ slots) {S : Stacks T prime} (saved : Stacks T prime)
+    {x : Fin 142081 → Fin V → ZMod 2}
+    (rows : ParentStageWords (fun i => fan (i.castAdd 2)) fan V x S) :
+    ParentStageWords (fun i => fan (i.castAdd 2)) fan V x (replaceBank slots S saved) := by
+  refine ⟨fun i => ?_,fun i => ?_,fun j z => ?_⟩
+  · simpa [replaceBank,apart] using rows.left i
+  · simpa [replaceBank,apart] using rows.right i
+  · simpa [replaceBank,apart] using rows.controls j z
+
+/-- Suspend occupied caller tapes at the recursive row call. Its returned rows
+survive the unwind, and only the saved tapes incur the frame surcharge. -/
+theorem HeaderRowRun.suspend {P U : Type} {T Q : ℕ} {body : P → Pr P T Q prime U}
+    {child entry : Pr P T Q prime U} {slots : List (Fin T)} (distinct : slots.Nodup)
+    (installed : SuspendedBank body (child.seq (clearWorkTapes slots)) slots entry)
+    {src dst : Fin (142081+2) ↪ Fin T} {headers : Fin 12 → Fin T} {cmp : Fin 10 ↪ Fin T}
+    {privateTape : Fin T → Prop} {c : CutoffNodeInput} {price : ℕ}
+    (run : HeaderRowRun body child src dst headers cmp privateTape c price)
+    (inputOff : ∀ i, src i ∉ slots) (outputOff : ∀ i, dst i ∉ slots)
+    (headersOff : ∀ i, headers i ∉ slots) (cmpOff : ∀ i, cmp i ∉ slots)
+    (x : Fin 142081 → Fin c.cells → ZMod 2) (v : HS T Q prime U) (S : Stacks T prime)
+    (free : ∀ j, privateTape j → j ∉ slots → S.L j = [] ∧ S.R j = [])
+    (rows : ParentStageWords (fun i => src (i.castAdd 2)) src c.cells x S)
+    (words : ∀ j, S.R (headers j) = nodeSeedWords c j)
+    (clock : (S.R (cmp 0)).length = c.w) (cut : S.R (cmp 1) = binSyms c.root.width.size c.cutoff)
+    (empty : ∀ j : Fin 10, 2 ≤ j.val → S.R (cmp j) = []) :
+    ∃ z F n, Exec body entry (mk v S) n (mk z F) ∧ z.user = v.user ∧
+      CleanupBound S F n (price+4*slots.length+1+
+        (prime+8)*(slots.map (fun j => (S.L j).length+(S.R j).length+2)).sum) ∧
+      (∃ y, ParentStageWords (fun i => dst (i.castAdd 2)) dst c.cells y F ∧ packedChildOutput (c.w+1) c.cells x y) ∧
+      ∀ j ∈ slots, F.L j = S.L j ∧ F.R j = S.R j := by
+  let post := fun F => ∃ y, ParentStageWords (fun i => dst (i.castAdd 2)) dst c.cells y F ∧
+    packedChildOutput (c.w+1) c.cells x y
+  obtain ⟨z,F,n,exec,same,bill,D,⟨y,result,effect⟩,rfl⟩ := SuspendedBank.runWithCleanup body child entry
+    slots distinct installed v S price post (by
+      intro u
+      apply run x u (clearSlots slots S)
+      · intro j hj
+        by_cases mem : j ∈ slots
+        · simp [clearSlots,replaceBank,mem]
+        · simpa [clearSlots,replaceBank,mem] using free j hj mem
+      · exact rows.offFrame inputOff _
+      · intro j; simpa [clearSlots,replaceBank,headersOff] using words j
+      · simpa [clearSlots,replaceBank,cmpOff] using clock
+      · simpa [clearSlots,replaceBank,cmpOff] using cut
+      · intro j hj; simpa [clearSlots,replaceBank,cmpOff] using empty j hj)
+  exact ⟨z,_,n,exec,same,bill,⟨y,result.offFrame outputOff S,effect⟩,fun j hj => by simp [replaceBank,hj]⟩
 
 private theorem mergedTranspose {T m N : ℕ} (port : Fin T) (F : Stacks T prime) (atom W : ℕ)
     (cells : volume prime (packedDescriptor (64*atom) W) = m) (size : m*142080 = N)
@@ -30,7 +78,7 @@ private theorem mergedTranspose {T m N : ℕ} (port : Fin T) (F : Stacks T prime
 /-- Build the scheduled child's headers and split its serialized parent record.
 Call the shared dispatcher on the packed rows and all twelve child headers,
 then merge the returned rows into one represented word. -/
-theorem scheduledMoveSplit {P U : Type} {T Q : ℕ}
+theorem scheduledMoveSplit {U : Type} {T Q : ℕ}
     (regs : Fin 39 ↪ Fin T) (fields : Fin 6 → Fin T) (count : Fin 9 ↪ Fin T)
     (bank : Fin (intervalSplitTapes+1) ↪ Fin T) (payload tmp buf : Fin T)
     (dst : Fin (142081+2) ↪ Fin T) (saved : Fin 3 ↪ Fin T)
@@ -47,7 +95,7 @@ theorem scheduledMoveSplit {P U : Type} {T Q : ℕ}
     payload ≠ count 2 → (∀ k, payload ≠ regs k) →
     [payload,tmp,count 0].Nodup → [payload,tmp,bank (Fin.succ 0)].Nodup →
     (let q := 7+(CyclicRowCycle.states 142080+5)+4; q+q ≤ Q) →
-    ∃ prep merge : Pr P T Q prime U, ∀ (host : P → Pr P T Q prime U) (entry : P),
+    ∃ prep merge : Pr Empty T Q prime U, ∀ {P : Type} (host : P → Pr P T Q prime U) (childCode : Pr P T Q prime U),
       ∀ (p c : CutoffNodeInput) (child : c.node = scheduledChild prime p.node i),
       ∀ x : Fin p.cells → ZMod 2, ∀ u (S : Stacks T prime),
       RecordPayload payload (fun _ => blank) 0 x S →
@@ -67,14 +115,32 @@ theorem scheduledMoveSplit {P U : Type} {T Q : ℕ}
         ring
       ∀ (privateTape : Fin T → Prop),
       (∀ j, privateTape j → (∀ k, bank k ≠ j) ∧ j ≠ count 2 ∧ ∀ k, j ≠ regs k) →
-      (∀ j, privateTape j → S.L j = [] ∧ S.R j = []) →
       ∀ bound, (∀ j, cleanupWeight (S.L (saved j)) (S.R (saved j)) ≤ bound) →
-      ∀ price, HeaderRowRun host (.call entry) fan dst (moveSeedHeaders r fields cut) cmp privateTape c price →
-      ∃ z F n, Exec host ((prep.seq (.call entry)).seq merge) (mk u S) n (mk z F) ∧ z.user = u.user ∧
-        CleanupBound S F n (price+2000000000*p.cells+3*bound) ∧
+      let execute := fun (code : Pr P T Q prime U) (budget : ℕ) (keep : Fin T → Prop) =>
+        ∃ z F n, Exec host (((stateMapProg id id Empty.elim prep).seq code).seq (stateMapProg id id Empty.elim merge)) (mk u S) n (mk z F) ∧ z.user = u.user ∧
+        CleanupBound S F n (budget+2000000000*p.cells+3*bound) ∧
         RecordPayload (saved 0) (fun _ => blank) 0
           (Shared50RecursiveNodeRows.transpose (one_dvd record.rows) (fun j => x (j.cast mass))) F ∧
-        (F.L (saved 0)).length + (F.R (saved 0)).length ≤ 298*p.cells := by
+        (F.L (saved 0)).length + (F.R (saved 0)).length ≤ 298*p.cells ∧
+        ∀ j, keep j → (∀ k, returnedMergeBank saved (childReturnFan dst) disjoint k ≠ j) →
+          F.L j = S.L j ∧ F.R j = S.R j
+      ∀ price,
+      (HeaderRowRunFrom host childCode fan dst (moveSeedHeaders r fields cut) cmp
+        (fun F => ∀ j, privateTape j → F.L j = S.L j ∧ F.R j = S.R j) c price →
+        execute childCode price (fun _ => False)) ∧
+      (∀ {V H : ℕ} (parentFan : Fin (142081+2) ↪ Fin H) (ret : Fin 3 ↪ Fin H)
+        (apart : ∀ a b, ret a ≠ parentFan b) (place : Fin H ↪ Fin T) (y : Fin 142081 → Fin V → ZMod 2),
+        ParentStageWords (fun j => place (parentFan (j.castAdd 2))) (parentFan.trans place) V y S →
+        let slots := frameSlots (moveFramePorts parentFan ret apart place)
+        let controls := List.ofFn (fun j => place (ret j)) ++
+          List.ofFn (fun j : Fin 2 => place (parentFan (j.natAdd 142081)))
+        ∀ entry, SuspendedBank host (childCode.seq (clearWorkTapes slots)) slots entry →
+        (∀ j ∈ slots, privateTape j) → (∀ k, dst k ∉ slots) →
+        (∀ k, moveSeedHeaders r fields cut k ∉ slots) →
+        (∀ j, privateTape j → j ∉ slots → S.L j = [] ∧ S.R j = []) →
+        HeaderRowRun host childCode fan dst (moveSeedHeaders r fields cut) cmp privateTape c price →
+        execute entry (price+4*(3+(142081+2))+1+(prime+8)*
+          (142081*(V+2)+tapeCharge cleanupWeight controls S)) (fun j => j ∈ slots)) := by
   intro r cut cmp fan fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadCount payloadOff apart copyPorts capacity
   have cutOff (k : Fin 38) : cut ≠ r k := regs.injective.ne (by intro eq; have := congrArg Fin.val eq; change 38 = k.val at this; omega)
   let empty : Empty → Pr Empty T Q prime U := Empty.elim
@@ -84,8 +150,8 @@ theorem scheduledMoveSplit {P U : Type} {T Q : ℕ}
   let ports := returnedMergeBank saved (childReturnFan dst) disjoint
   obtain ⟨merge,finish⟩ := placedChargedMergeReturn empty ports capacity
   let prep := (headers.seq (loadCompactWord payload tmp (bank (Fin.succ 0)))).seq pack
-  refine ⟨stateMapProg id id Empty.elim prep,stateMapProg id id Empty.elim merge,?_⟩
-  intro host entry p c child x u S data left free tl tr br countBlank clock radix middle fresh inherited cutoff headersOff record mass privateTape outside vacant bound stock price branch
+  refine ⟨prep,merge,?_⟩
+  intro P host childCode p c child x u S data left free tl tr br countBlank clock radix middle fresh inherited cutoff headersOff record mass privateTape outside bound stock execute price
   have size : c.cells*142080 = p.cells := by rw [c.cells_share,child,scheduledChildVolume]
   have pos : 0 < c.cells := Nat.mul_pos (pow_pos (pow_pos Shared50ModularControl.prime_prime.pos _) _)
     (Nat.mul_pos c.idlePositive (by decide))
@@ -127,17 +193,57 @@ theorem scheduledMoveSplit {P U : Type} {T Q : ℕ}
   norm_num [intervalSplitTapes] at splitCost
   have allHeaders j := ((rest _ (fun k => headersOff k j)).2.trans
     (unchanged _ (headersOff _ j).symm)).trans (words j)
-  obtain ⟨last,G,m,call,same,callCost,out⟩ := branch _ z F (by
-    intro j hj
+  have unchangedFrame j (hj : privateTape j) : F.L j = S.L j ∧ F.R j = S.R j := by
     obtain ⟨off,countOff,regsOff⟩ := outside j hj
     have kept := same j countOff regsOff
-    exact ⟨(rest j off).1.trans (kept.1.trans (vacant j hj).1),
-      (rest j off).2.trans ((unchanged j (off _).symm).trans (kept.2.trans (vacant j hj).2))⟩) rows allHeaders
-    ((congrArg List.length (kept 0)).trans width) ((kept 1).trans cutAt)
-    (fun j hj => (kept j).trans (clear j hj))
+    exact ⟨(rest j off).1.trans kept.1,
+      (rest j off).2.trans ((unchanged j (off _).symm).trans kept.2)⟩
+  have clockAt := (congrArg List.length (kept 0)).trans width
+  have cutWord := (kept 1).trans cutAt
+  have emptyAt (j : Fin 10) (hj : 2 ≤ j.val) := (kept j).trans (clear j hj)
+  suffices finishCall : ∀ code budget (keep : Fin T → Prop) last G m,
+      Exec host code (mk z F) m (mk last G) → last.user = z.user → CleanupBound F G m budget →
+      (∃ out, ParentStageWords (fun j => dst (j.castAdd 2)) dst c.cells out G ∧ packedChildOutput (c.w+1) c.cells (Fin.lastCases (fun _ => 0) (fun row j => y (finProdFinEquiv (j,row)))) out) →
+      (∀ j, keep j → G.L j = S.L j ∧ G.R j = S.R j) → execute code budget keep by
+    constructor
+    · intro branch
+      obtain ⟨last,G,m,call,same,bill,out⟩ := branch _ z F unchangedFrame rows allHeaders clockAt cutWord emptyAt
+      exact finishCall _ _ _ last G m call same bill out (fun _ h => h.elim)
+    · intro V H parentFan ret apart place data parentWords slots controls entry installed owned outputOff headersAway vacant worker
+      have distinctSlots : slots.Nodup := by
+        simpa [slots,frameSlots] using (List.nodup_finRange _).map (moveFramePorts parentFan ret apart place).injective
+      have inputOff k : fan k ∉ slots := fun mem => (outside _ (owned _ mem)).1 _ rfl
+      have cmpOff k : cmp k ∉ slots := fun mem => (outside _ (owned _ mem)).2.2 _ rfl
+      obtain ⟨last,G,m,call,same,bill,out,restored⟩ := worker.suspend distinctSlots installed inputOff outputOff
+        headersAway cmpOff _ z F (fun j hj off => ⟨(unchangedFrame j hj).1.trans (vacant j hj off).1,
+          (unchangedFrame j hj).2.trans (vacant j hj off).2⟩) rows allHeaders clockAt cutWord emptyAt
+      let frameSize := fun j => (S.L j).length+(S.R j).length+2
+      have mass := List.map_congr_left (l := slots) (f := fun j => (F.L j).length+(F.R j).length+2)
+        (g := frameSize) (fun j hj => by
+          rw [(unchangedFrame j (owned j hj)).1,(unchangedFrame j (owned j hj)).2])
+      have count : slots.length = 3+(142081+2) := by simp [slots,frameSlots]
+      have total := parentMoveFrameCost parentFan ret apart place S data parentWords
+      change (slots.map frameSize).sum = _ at total
+      rw [mass,count,total] at bill
+      have controlBound : (∑ j, frameSize (place (ret j))) +
+          (∑ j : Fin 2, frameSize (place (parentFan (j.natAdd 142081)))) ≤ tapeCharge cleanupWeight controls S := by
+        have small j : frameSize j ≤ cleanupWeight (S.L j) (S.R j) := by dsimp [frameSize,cleanupWeight]; omega
+        simp only [controls,tapeCharge,List.map_append,List.sum_append,List.map_ofFn,List.sum_ofFn,Function.comp_apply]
+        exact Nat.add_le_add (Finset.sum_le_sum (fun j _ => small _)) (Finset.sum_le_sum (fun j _ => small _))
+      apply finishCall _ _ _ last G m call same _ out (fun j hj =>
+        ⟨(restored j hj).1.trans (unchangedFrame j (owned j hj)).1,
+         (restored j hj).2.trans (unchangedFrame j (owned j hj)).2⟩)
+      intro js nd
+      apply (bill js nd).trans
+      apply Nat.add_le_add_left
+      apply Nat.add_le_add_left
+      apply Nat.mul_le_mul_left
+      rw [Nat.add_left_comm]
+      exact Nat.add_le_add_left controlBound _
+  intro code budget keepTape last G m call same callCost out restored
   obtain ⟨y,returned,action⟩ := out
   have rowsOut := ParentStageWords.returnFan (bank := Function.Embedding.refl (Fin T)) returned
-  obtain ⟨w,H,t,ret,finalUser,payloadOut,outputSize,_,cost⟩ := finish pos (fun row => y row.castSucc) last G
+  obtain ⟨w,H,t,ret,finalUser,payloadOut,outputSize,mergeFrame,cost⟩ := finish pos (fun row => y row.castSucc) last G
     ((returnedMergeBank_owners saved (childReturnFan dst) disjoint) ▸ rowsOut)
   rw [show ports 0 = saved 0 from returnedMergeBank_target ..] at payloadOut outputSize
   rw [size] at outputSize
@@ -154,7 +260,8 @@ theorem scheduledMoveSplit {P U : Type} {T Q : ℕ}
   have lift {code s f n} (run : Exec empty code s n f) :=
     stateMap_exec id id (fun _ => rfl) Empty.elim (body' := host) (fun e => nomatch e) run
   refine ⟨w,H,_,(((lift ((prep.seq copy).seq exec)).seq call).seq (lift ret)),
-    finalUser.trans (same.trans (zu.trans (wu.trans user))),?_,canonical,outputSize⟩
+    finalUser.trans (same.trans (zu.trans (wu.trans user))),?_,canonical,outputSize,fun j hj off =>
+      ⟨(mergeFrame j off).1.trans (restored j hj).1,(mergeFrame j off).2.trans (restored j hj).2⟩⟩
   apply coverReturnCharge saved stock
   intro js nd covered
   have mergeCost := cost js nd (by
