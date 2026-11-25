@@ -286,8 +286,10 @@ theorem installedWideStages {U K : Type} {T : ℕ} (blocks : ℕ)
     [payload,tmp,count 0].Nodup → [payload,tmp,bank (Fin.succ 0)].Nodup →
     (let q := 7+(CyclicRowCycle.states 142080+5)+4; q+q ≤ Q) →
     rowSwapBlock.states ≤ Q → columnCapacity ≤ Q →
-    ∀ (wide : Prog) (workers : K → Prog), ∃ (dst : Fin (142081+2) ↪ Fin (T+N)) (host : Label → Prog),
-    (∀ k, host (some (.inr k)) = workers k) ∧
+    ∃ (dst : Fin (142081+2) ↪ Fin (T+N))
+      (band : Prog) (procedures : P → Prog), ∀ (host : Label → Prog) (wide : Prog),
+    host none = recursiveBandDispatch (moveComparePorts.trans regs) wide band →
+    (∀ f, host (some (.inl f)) = procedures f) →
     ∀ D R : ℝ, minLocal ≤ D → minLeaf ≤ R →
     HeaderRowClosure host none wide (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
       dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))
@@ -299,9 +301,11 @@ theorem installedWideStages {U K : Type} {T : ℕ} (blocks : ℕ)
   intro Q room
   obtain ⟨N,P,minLocal,minLeaf,install⟩ := build room
   refine ⟨N,P,minLocal,minLeaf,?_⟩
-  intro caller regs fields count bank payload tmp buf r cut Label Prog fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity columnCap wide workers
-  obtain ⟨dst,host,labels,program,rates⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity wide workers
-  refine ⟨dst,host,labels,?_⟩
+  intro caller regs fields count bank payload tmp buf r cut Label Prog fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity columnCap
+  obtain ⟨dst,program,band,procedures,table⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity
+  refine ⟨dst,band,procedures,?_⟩
+  intro host wide dispatch installed
+  have rates := table host wide dispatch installed
   intro D R localRoom leafRoom
   obtain ⟨closure,children,copy,scalar⟩ := rates D R localRoom leafRoom
   refine ⟨closure,?_,fun stage => ?_⟩

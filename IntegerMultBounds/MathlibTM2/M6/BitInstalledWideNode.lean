@@ -36,8 +36,10 @@ theorem installedWideNode {U K : Type} {T : ℕ} (blocks : ℕ)
     (∀ k, tmp ≠ regs k ∧ buf ≠ regs k) → tmp ≠ count 2 → buf ≠ count 2 →
     (∀ j, payload ≠ bank j) → payload ≠ count 2 → (∀ k, payload ≠ regs k) →
     [payload,tmp,count 0].Nodup → [payload,tmp,bank (Fin.succ 0)].Nodup →
-    ∀ (wide : Prog) (workers : K → Prog), ∃ (dst : Fin (142081+2) ↪ Fin (T+N)) (host : Label → Prog),
-    (∀ k, host (some (.inr k)) = workers k) ∧
+    ∃ (dst : Fin (142081+2) ↪ Fin (T+N)) (stopCode : Prog) (stopProcedures : P → Prog),
+    ∀ (host : Label → Prog) (wide : Prog),
+    host none = recursiveBandDispatch (moveComparePorts.trans regs) wide stopCode →
+    (∀ f, host (some (.inl f)) = stopProcedures f) →
     ∃ (H : ℕ) (F : Type) (fan out : Fin (142081+2) ↪ Fin H)
       (minWide : ℝ), ∀ {B : ℕ} (incoming : Fin (142081+2) ↪ Fin B) (headers : Fin 12 → Fin B),
       let size := H+(12+(80+273))
@@ -47,15 +49,14 @@ theorem installedWideNode {U K : Type} {T : ℕ} (blocks : ℕ)
       ∃ place : Fin size ↪ Fin (B+size), (∀ i, place (work (fan i)) = callerBank (incoming i)) ∧
       (∀ i : Fin 142081, place (work (out (i.castAdd 2))) = privateBank (work (out (i.castAdd 2)))) ∧
       (∀ j : Fin 2, place (work (out (j.natAdd 142081))) = callerBank (incoming (j.natAdd 142081))) ∧
-      ∀ {A : Type}, let L := Option (Option F ⊕ A)
+      ∀ {L : Type} (label : Option F → L),
       let extend := Fin.castAddEmb ((142081+2)+2) (n := B+size)
       let resultBank := Fin.natAddEmb (B+size) (m := (142081+2)+2)
       let result := (Fin.castAddEmb 2 (n := 142081+2)).trans resultBank
       let Proc := Pr L ((B+size)+((142081+2)+2)) Q prime U
-      ∀ (cmp : Fin 10 ↪ Fin (B+size)) (band : Proc) (procedures : A → Proc),
-      ∃ (outer : L → Proc) (branch : Proc),
-        outer none = recursiveBandDispatch (cmp.trans extend) branch band ∧
-        (∀ a, outer (some (.inr a)) = procedures a) ∧
+      ∀ cmp : Fin 10 ↪ Fin (B+size),
+      ∃ (branch : Proc) (procedures : Option F → Proc), ∀ outer : L → Proc,
+        (∀ f, outer (label f) = procedures f) →
         ∀ D R : ℝ, max minLocal minWide ≤ D → minLeaf ≤ R →
     HeaderRowClosure host none wide (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
       dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))
@@ -82,10 +83,12 @@ theorem installedWideNode {U K : Type} {T : ℕ} (blocks : ℕ)
   have sc := (le_max_right ..).trans caps
   obtain ⟨N,P,minLocal,minLeaf,install⟩ := build ((le_max_left ..).trans room)
   refine ⟨N,P,minLocal,minLeaf,?_⟩
-  intro caller regs fields count bank payload tmp buf r cut Label Prog fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts wide workers
-  obtain ⟨dst,host,labels,rates⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts ((le_max_left ..).trans caps)
-    ((le_max_left ..).trans sc) ((le_max_right ..).trans sc) wide workers
-  refine ⟨dst,host,labels,?_⟩
+  intro caller regs fields count bank payload tmp buf r cut Label Prog fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts
+  obtain ⟨dst,stopCode,stopProcedures,table⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts ((le_max_left ..).trans caps)
+    ((le_max_left ..).trans sc) ((le_max_right ..).trans sc)
+  refine ⟨dst,stopCode,stopProcedures,?_⟩
+  intro host wide entryInstalled stopsInstalled
+  have rates := table host wide entryInstalled stopsInstalled
   obtain ⟨_,idle,active⟩ := rates minLocal minLeaf (le_refl _) (le_refl _)
   obtain ⟨H,fan,parent,src,F,machine,program,cost,⟨C,bound⟩,fs,ps,fp,run⟩ :=
     preparedWideNode blocks registers directory counters split source temp buffer minLocal minLeaf dst host active idle
@@ -115,22 +118,17 @@ theorem installedWideNode {U K : Type} {T : ℕ} (blocks : ℕ)
   · intro j
     rw [returnedFan_counter]
     exact shared _
-  intro A L extend resultBank result Proc cmp band procedures
+  intro L label extend resultBank result Proc cmp
   let proc : Option F := none
   let core : Option F → Pr (Option F) (B+size) Q prime U
     | none => embProg loc some worker
     | some f => embProg loc some (embProg work id (embProg place id (machine f)))
   let call := (stateMapProg id id Empty.elim save).seq (.call proc)
-  let label (f : Option F) : L := some (.inl f)
   obtain ⟨branch,finish⟩ := HeaderRowRun.commonReturn core call (incoming.trans callerBank)
     (((returnedFan fan).trans work).trans loc) (callerBank ∘ headers) cmp (Set.range privateBank) label
-  let outer : L → Proc
-    | none => recursiveBandDispatch (cmp.trans extend) branch band
-    | some (.inl f) => embProg extend label (core f)
-    | some (.inr a) => procedures a
   have load := compile core proc
-  refine ⟨outer,branch,rfl,fun _ => rfl,?_⟩
-  intro D R enough leafRoom
+  refine ⟨branch,fun f => embProg extend label (core f),?_⟩
+  intro outer installed D R enough leafRoom
   obtain ⟨localRoom,wideRoom⟩ := max_le_iff.mp enough
   refine ⟨(rates D R localRoom leafRoom).1,?_⟩
   intro p pos rows align off wide children fuel
@@ -139,7 +137,7 @@ theorem installedWideNode {U K : Type} {T : ℕ} (blocks : ℕ)
   have limit := wideRecordPrice_le p ((133*142080+65+142)+entry+(142081*14+44)) (cost p) childSum C D (bound p) wideRoom
   have loaded := load p price
   suffices call : _ by
-    have branchRun := finish outer (fun _ => rfl) p _ (loaded call cmp)
+    have branchRun := finish outer installed p _ (loaded call cmp)
     intro x u S vacant rows words clock cutWord clear
     obtain ⟨z,F,n,exec,same,paid,out⟩ := branchRun x u S (by
       intro j hj
@@ -213,10 +211,16 @@ theorem installedRecursiveRows {U K : Type} {T B : ℕ} (blocks : ℕ)
     (∀ k, tmp ≠ regs k ∧ buf ≠ regs k) → tmp ≠ count 2 → buf ≠ count 2 →
     (∀ j, payload ≠ bank j) → payload ≠ count 2 → (∀ k, payload ≠ regs k) →
     [payload,tmp,count 0].Nodup → [payload,tmp,bank (Fin.succ 0)].Nodup →
-    ∀ (wide : Prog) (workers : K → Prog), ∃ (dst : Fin (142081+2) ↪ Fin (T+N)) (host : Label → Prog),
-    (∀ k, host (some (.inr k)) = workers k) ∧
-    ∃ (Z : ℕ) (A : Type) (outer : A → Pr A Z Q prime U) (entry : A)
-      (base : Fin B ↪ Fin Z) (out : Fin (142081+2) ↪ Fin Z) (D R : ℝ),
+    ∃ (dst : Fin (142081+2) ↪ Fin (T+N)) (stopCode : Prog) (stopProcedures : P → Prog),
+    ∀ (host : Label → Prog) (wide : Prog),
+    host none = recursiveBandDispatch (moveComparePorts.trans regs) wide stopCode →
+    (∀ f, host (some (.inl f)) = stopProcedures f) →
+    ∃ (Z : ℕ) (W J : Type) (base : Fin B ↪ Fin Z) (out : Fin (142081+2) ↪ Fin Z) (D R : ℝ),
+      ∀ {A : Type} (wideLabel : W → A) (bandLabel : J → A),
+      let Proc := Pr A Z Q prime U
+      ∃ (dispatch : Proc) (wideBody : W → Proc) (bandBody : J → Proc),
+      ∀ (outer : A → Proc) (entry : A), outer entry = dispatch →
+      (∀ f, outer (wideLabel f) = wideBody f) → (∀ j, outer (bandLabel j) = bandBody j) →
       let valid := fun p : CutoffNodeInput => p.root.Positive ∧ 142080^(p.depth+1) ∣ p.root.rows ∧
         p.root.beforeH = blocks*prime^(64*p.root.width) ∧ p.cutoff < p.node.width
       let actual := HeaderRowRun outer (.call entry) (inputFan.trans base) out (base ∘ inputFields)
@@ -241,8 +245,11 @@ theorem installedRecursiveRows {U K : Type} {T B : ℕ} (blocks : ℕ)
   obtain ⟨N,P,minLocal,minLeaf,install⟩ := build ((le_max_left ..).trans room)
   obtain ⟨M,J,bandLocal,bandLeaf,band⟩ := first ((le_max_right ..).trans room)
   refine ⟨N,P,?_⟩
-  intro caller regs fields count bank payload tmp buf r cut Label Prog fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts wide workers
-  obtain ⟨dst,host,labels,H,F,fan,ret,minWide,join⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts wide workers
+  intro caller regs fields count bank payload tmp buf r cut Label Prog fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts
+  obtain ⟨dst,stopCode,stopProcedures,table⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts
+  refine ⟨dst,stopCode,stopProcedures,?_⟩
+  intro host wide entryInstalled stopsInstalled
+  obtain ⟨H,F,fan,ret,minWide,join⟩ := table host wide entryInstalled stopsInstalled
   let front := Fin.castAddEmb M (n := B)
   let size := H+(12+(80+273))
   let work := Fin.castAddEmb size (n := B+M)
@@ -251,15 +258,16 @@ theorem installedRecursiveRows {U K : Type} {T B : ℕ} (blocks : ℕ)
   let base := (front.trans work).trans ext
   obtain ⟨loc,_,_,_,make⟩ := join (inputFan.trans front) (front ∘ inputFields)
   obtain ⟨body,compile⟩ := band inputFan inputFields (compare.trans front) size
-  let L := Option (Option F ⊕ J)
-  let embed (f : J) : L := some (.inr f)
-  obtain ⟨stop,stopping⟩ := compile embed
-  obtain ⟨outer,branch,dispatch,installed,rates⟩ := make (A := J) ((compare.trans front).trans work)
-    stop (fun f => embProg ext embed (body f))
   let D := max (max minLocal minWide) (max 1 bandLocal)
   let R := max (max minLeaf bandLeaf) 0
-  obtain ⟨_,step⟩ := rates D R (le_max_left ..) ((le_max_left ..).trans (le_max_left ..))
-  refine ⟨dst,host,labels,_,L,outer,none,base,out,D,R,?_⟩
+  refine ⟨_,Option F,J,base,out,D,R,?_⟩
+  intro A wideLabel bandLabel Proc
+  obtain ⟨stop,stopping⟩ := compile bandLabel
+  obtain ⟨branch,procedures,run⟩ := make wideLabel ((compare.trans front).trans work)
+  refine ⟨recursiveBandDispatch (compare.trans base) branch stop,procedures,
+    fun f => embProg ext bandLabel (body f),?_⟩
+  intro outer entry dispatch wideInstalled bandInstalled
+  obtain ⟨_,step⟩ := run outer wideInstalled D R (le_max_left ..) ((le_max_left ..).trans (le_max_left ..))
   intro valid actual child off price
   dsimp only [actual]
   rw [outsidePrefix base (fun _ => rfl)]
@@ -268,7 +276,7 @@ theorem installedRecursiveRows {U K : Type} {T B : ℕ} (blocks : ℕ)
   have baseRun (p : CutoffNodeInput) (ok : valid p) (fits : 49*(p.w+1) ≤ 64*p.cutoff) :
       runs stop p (cutoffTreeBudget (D-1) R p.cutoff (p.depth-p.path.length) p.node) := by
     intro x u S empty rows words clock cutoff clear
-    obtain ⟨z,G,n,h,user,paid,y,rowsOut,effect⟩ := stopping outer installed p ok.1 ok.2.1 ok.2.2.1 ok.2.2.2 fits
+    obtain ⟨z,G,n,h,user,paid,y,rowsOut,effect⟩ := stopping outer bandInstalled p ok.1 ok.2.1 ok.2.2.1 ok.2.2.2 fits
       x u S empty rows words clock cutoff clear
     refine ⟨z,G,n,h,user,fun js nd => ?_,y,rowsOut,effect⟩
     have hd : bandLocal ≤ D := (le_max_right ..).trans (le_max_right ..)
@@ -286,14 +294,14 @@ theorem installedRecursiveRows {U K : Type} {T B : ℕ} (blocks : ℕ)
     (zero_le_one.trans roomD) (le_max_right ..) exponent gap,?_⟩
   constructor
   · intro p ok fits
-    apply headerRowDispatchAt outer none _ _ _ _ _ branch stop dispatch D R roomD p ok.2.2.2 (baseRun p ok)
+    apply headerRowDispatchAt outer entry _ _ _ _ _ branch stop dispatch D R roomD p ok.2.2.2 (baseRun p ok)
     intro large
     apply wideRun p ok large
     intro i above
     have limit := Nat.mul_le_mul_right (p.w+1) (nodeChildren5_le i)
     omega
   · intro transport
-    apply headerRowDispatch outer none _ _ _ _ _ branch stop dispatch D R roomD blocks baseRun
+    apply headerRowDispatch outer entry _ _ _ _ _ branch stop dispatch D R roomD blocks baseRun
     intro p ok large children
     exact wideRun p ok large (fun i above => transport p ok large i above (children i))
 
@@ -338,8 +346,10 @@ theorem concreteRecursiveRows {U K : Type} (blocks : ℕ) :
     let caller := Fin.castAddEmb N (n := rowT)
     let Label := Option (P ⊕ K)
     let Prog := Pr Label (rowT+N) Q prime U
-    ∀ (wide : Prog) (workers : K → Prog), ∃ (dst : Fin (142081+2) ↪ Fin (rowT+N)) (host : Label → Prog),
-    (∀ k, host (some (.inr k)) = workers k) ∧
+    ∃ (dst : Fin (142081+2) ↪ Fin (rowT+N)) (stopCode : Prog) (stopProcedures : P → Prog),
+    ∀ (host : Label → Prog) (wide : Prog),
+    host none = recursiveBandDispatch (rowCompare.trans caller) wide stopCode →
+    (∀ f, host (some (.inl f)) = stopProcedures f) →
     ∃ (Z : ℕ) (A : Type) (outer : A → Pr A Z Q prime U) (entry : A)
       (base : Fin rowT ↪ Fin Z) (out : Fin (142081+2) ↪ Fin Z) (D R : ℝ),
       let valid := fun p : CutoffNodeInput => p.root.Positive ∧ 142080^(p.depth+1) ∣ p.root.rows ∧
@@ -376,7 +386,7 @@ theorem concreteRecursiveRows {U K : Type} (blocks : ℕ) :
   intro Q capacity
   obtain ⟨N,P,build⟩ := build capacity
   refine ⟨N,P,?_⟩
-  intro caller Label Prog wide workers
+  intro caller Label Prog
   let regs := rowRegisters.trans caller
   let fields := caller ∘ rowDirectory
   let r := (Fin.castLEEmb (by decide : 38 ≤ 39)).trans regs
@@ -384,7 +394,7 @@ theorem concreteRecursiveRows {U K : Type} (blocks : ℕ) :
   let bank := rowSplit.trans caller
   let embed := rowSmall.trans caller
   have away i j : bank i ≠ embed j := caller.injective.ne (disjoint i j)
-  obtain ⟨dst,host,labels,Z,A,outer,entry,base,out,D,R,run⟩ := build
+  obtain ⟨dst,stopCode,stopProcedures,table⟩ := build
     (fun j k => embed.injective.ne ((show ∀ j k, f₀ j ≠ r₀ k by decide) j k))
     (fun k => embed.injective.ne ((show ∀ k : Fin 39, c₀ 2 ≠ k.castLE (by decide : 39 ≤ 57) by decide) k))
     (fun j => embed.injective.ne ((show ∀ j, f₀ j ≠ c₀ 2 by decide) j))
@@ -396,11 +406,23 @@ theorem concreteRecursiveRows {U K : Type} (blocks : ℕ) :
     (fun j => (away j _).symm) (embed.injective.ne (by decide : (56 : Fin 57) ≠ c₀ 2))
     (fun k => embed.injective.ne ((show ∀ k : Fin 39, (56 : Fin 57) ≠ k.castLE (by decide) by decide) k))
     ((show ([56,54,c₀ 0] : List (Fin 57)).Nodup by decide).map embed.injective)
-    ((show ([rowSource,rowTemp,rowSplit (Fin.succ 0)] : List (Fin rowT)).Nodup by decide).map caller.injective) wide workers
+    ((show ([rowSource,rowTemp,rowSplit (Fin.succ 0)] : List (Fin rowT)).Nodup by decide).map caller.injective)
+  refine ⟨dst,stopCode,stopProcedures,?_⟩
+  intro host wide entryInstalled stopsInstalled
+  obtain ⟨Z,W,J,base,out,D,R,link⟩ := table host wide entryInstalled stopsInstalled
+  let A := Option (W ⊕ J)
+  let label (f : W) : A := some (.inl f)
+  let bandLabel (j : J) : A := some (.inr j)
+  obtain ⟨dispatch,wideBody,bandBody,linked⟩ := link label bandLabel
+  let outer : A → Pr A Z Q prime U
+    | none => dispatch
+    | some (.inl f) => wideBody f
+    | some (.inr j) => bandBody j
+  have run := linked outer none rfl (fun _ => rfl) (fun _ => rfl)
   have headers : moveSeedHeaders r fields cut = caller ∘ rowHeaders := by
     funext j
     fin_cases j <;> rfl
-  refine ⟨dst,host,labels,Z,A,outer,entry,base,out,D,R,?_⟩
+  refine ⟨Z,A,outer,none,base,out,D,R,?_⟩
   dsimp only [MoveRowCall]
   rw [← headers,suffixRange rowT N]
   apply run
