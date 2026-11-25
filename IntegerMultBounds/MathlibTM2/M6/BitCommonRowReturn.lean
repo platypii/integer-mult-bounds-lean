@@ -26,7 +26,7 @@ theorem copyPackedRowsWithFrame {P U : Type} {T Q : ℕ} (body : P → Pr P T Q 
   let order := List.finRange 2
   obtain ⟨copy,load⟩ := installChildSeed body owners (Function.Embedding.refl _)
     (fun i => src (i.castAdd 2)) tmp saved (fun _ _ => apart _ _) (fun i => ports (i.castAdd 2))
-  obtain ⟨lengthCode,volume⟩ := preparePrivateCounters body dst (src ((1 : Fin 2).natAdd 142081))
+  obtain ⟨lengthCode,volume⟩ := preparePrivateCounters (P := P) (U := U) (Q := Q) dst (src ((1 : Fin 2).natAdd 142081))
     tmp saved (ports _)
   refine ⟨copy.seq ((markArchivePorts counters order).seq lengthCode),?_⟩
   intro V x u S rows vacant ht hs
@@ -46,7 +46,7 @@ theorem copyPackedRowsWithFrame {P U : Type} {T Q : ℕ} (body : P → Pr P T Q 
     change LengthControl (R _) V
     rw [frame _ (fun _ => apart _ _)]
     exact helperFan_lengthWord rows.helperFan
-  obtain ⟨z,finish,last,controls,bill⟩ := volume V v B len
+  obtain ⟨z,finish,last,controls,bill⟩ := volume body V v B len
     (fun j => ⟨marked j (List.mem_finRange _),(frame _ (fun i => ownerCounter i j)).trans (vacant _).2⟩)
     ((frame _ (fun i => (scratch _).1)).trans ht) ((frame _ (fun i => (scratch _).2)).trans hs)
   have cost : CleanupBound S A n (142081*(8*V+6)+1) := by

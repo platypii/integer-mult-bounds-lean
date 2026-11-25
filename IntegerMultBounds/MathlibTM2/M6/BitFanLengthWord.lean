@@ -49,9 +49,9 @@ theorem helperFan_lengthWord {k T V : ℕ} {fan : Fin (k+2) ↪ Fin T} {x : Fin 
     CountedLoopReuseAlphabet.binary,embStk,readAt] using h.symm
 
 /-- Read a canonical length up to its first blank and restore the entire source stack. -/
-theorem copyLengthPrefix {P U : Type} {T Q : ℕ} (body : P → Pr P T Q prime U)
+theorem copyLengthPrefix {P U : Type} {T Q : ℕ}
     (src dst tmp saved : Fin T) (ports : [src,dst,tmp,saved].Nodup) :
-    ∃ code, ∀ (V : ℕ) u (S : Stacks T prime),
+    ∃ code, ∀ (body : P → Pr P T Q prime U) (V : ℕ) u (S : Stacks T prime),
       LengthControl (S.R src) V →
       S.R dst = [] → S.R tmp = [] → S.R saved = [] →
       let F := {S with R := Function.update S.R dst (binSyms V.size V)}
@@ -59,7 +59,7 @@ theorem copyLengthPrefix {P U : Type} {T Q : ℕ} (body : P → Pr P T Q prime U
   regs_ne ports
   refine ⟨(Routing.configurationScan src tmp saved WordCmd.isBit).seq
     ((moveR tmp dst id).seq (moveR saved src id)),?_⟩
-  intro V u S lengthWord hd ht hs F
+  intro body V u S lengthWord hd ht hs F
   let word := binSyms (A := prime) V.size V
   obtain ⟨rest,source,stop⟩ := lengthWord
   change S.R src = word ++ rest at source
@@ -106,11 +106,11 @@ theorem spectatorFromControl {P U : Type} {T Q : ℕ} (body : P → Pr P T Q pri
       let W := c.spectatorWidth stage
       let F := {S with R := Function.update S.R (division 2) (binSyms W.size W)}
       ∃ z t, Exec body code (mk u S) t (mk z F) ∧ z.user = u.user ∧ CleanupBound S F t (2000255*c.cells) := by
-  obtain ⟨read,run⟩ := copyLengthPrefix body control (division 0) (division 3) (division 4)
+  obtain ⟨read,run⟩ := copyLengthPrefix (P := P) (U := U) (Q := Q) control (division 0) (division 3) (division 4)
     (by simp [outside,division.injective.eq_iff])
   refine spectatorFromLengthReader body division base baseOff stage (fun V S => LengthControl (S.R control) V) read ?_
   intro V u S lengthWord free
-  obtain ⟨v,exec,user⟩ := run V u S lengthWord (free 0) (free 3) (free 4)
+  obtain ⟨v,exec,user⟩ := run body V u S lengthWord (free 0) (free 3) (free 4)
   have size : V.size ≤ V := Nat.size_le.mpr Nat.lt_two_pow_self
   exact ⟨v,_,user,by omega,exec⟩
 

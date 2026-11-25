@@ -316,6 +316,38 @@ theorem writeScalarHeaders {n L T Q : ℕ} {P U : Type} (host : P → Pr P T Q p
 
 -- The existential seed construction is available in 905d02fa.
 
+/-- The header writer initializes every record port except the live payload.
+Embed the canonical seed to witness the record read at this window. -/
+theorem writtenWindowRecord {T w W : ℕ} (ports : Fin (rowSwapBlock.tapes+35) ↪ Fin T)
+    (archive : List (Fin (prime+4))) (S : Stacks T prime)
+    (written : ∀ k : Fin (rowSwapBlock.tapes+35), k.val ≠ 24 →
+      let X := moveRecordSeed w W archive [] []
+      S.L (ports k) = X.L k ∧ S.R (ports k) = X.R k) :
+    let M := prime^(w+1)
+    ∃ seed : Stacks T prime,
+      RecordReady (b := prime) (w := w) (d := 16) (W := W) (scheduledRecordPorts ports)
+        M.size W.size archive SparseRoleCircuit.encode (fun _ => blank) (fun _ => blank) 0 0 (fun _ => 0) seed ∧
+      (∀ k : Fin 35, k ≠ 24 → let l := scheduledRecordPorts ports k
+        S.L l = seed.L l ∧ S.R l = seed.R l) ∧
+      ∀ k : Fin (rowSwapBlock.tapes+35), 35 ≤ k.val → S.L (ports k) = [] ∧ S.R (ports k) = [] := by
+  let X := moveRecordSeed w W archive [] []
+  let seed : Stacks T prime := ⟨[],[],embExt ports X.L (fun _ => []),embExt ports X.R (fun _ => [])⟩
+  have view k : seed.L (ports k) = X.L k ∧ seed.R (ports k) = X.R k := by
+    simp [seed,embExt_apply ports.injective]
+  obtain ⟨stored,empty⟩ := moveRecordStacks (w := w) (W := W) archive (fun _ => blank) 0 [] []
+    (fun z => by simp [readAt_nil_left,wordTape_nil]; rfl)
+  refine ⟨seed,stored.returnPayload (output := fun _ => 0) (fun _ _ => view _) ?_,?_,?_⟩
+  · intro z
+    change _ = readAt blank (seed.L (ports _)) (seed.R (ports _)) _
+    rw [(view _).1,(view _).2]
+    exact (stored.src z).symm
+  · intro k ne
+    let l := (scheduledRecordPorts (Function.Embedding.refl (Fin (rowSwapBlock.tapes+35)))) k
+    have off : l.val ≠ 24 := fun eq => ne (Fin.ext eq)
+    exact ⟨(written l off).1.trans (view l).1.symm,(written l off).2.trans (view l).2.symm⟩
+  · intro k hk
+    exact ⟨(written k (by omega)).1.trans (empty k hk).1,(written k (by omega)).2.trans (empty k hk).2⟩
+
 /-- Compose the installed MOVE programs for a selected phase, charging each
 recursive child and each window's local work once. -/
 theorem installedScalarPhaseRun (stage : Fin 9) (phase : StageRun) (afterCopy : Bool) :
@@ -431,19 +463,7 @@ theorem installedScalarPhaseRun (stage : Fin 9) (phase : StageRun) (afterCopy : 
     · exact (auxEq 0).2.trans old.tmp
     · exact (auxEq 1).2.trans old.saved
   let archive := binSyms (A := prime) p.root.width.size p.cutoff
-  let X := moveRecordSeed p.w W archive [] []
-  let seed j : Stacks T prime := ⟨[],[],embExt (ports j) X.L (fun _ => []),embExt (ports j) X.R (fun _ => [])⟩
-  have view j k : (seed j).L (ports j k) = X.L k ∧ (seed j).R (ports j k) = X.R k := by
-    simp [seed,embExt_apply (ports j).injective]
-  obtain ⟨stored,empty⟩ := moveRecordStacks (w := p.w) (W := W) archive (fun _ => blank) 0 [] []
-    (fun z => by simp [readAt_nil_left,wordTape_nil]; rfl)
-  have record j := stored.returnPayload (outBank := scheduledRecordPorts (ports j)) (F := seed j)
-    (output := fun _ => 0) (fun _ _ => view j _) (fun z => by
-      change _ = readAt blank ((seed j).L (ports j _)) ((seed j).R (ports j _)) _
-      rw [(view j _).1,(view j _).2]
-      exact (stored.src z).symm)
-  have clean j (k : Fin (rowSwapBlock.tapes+35)) (hk : 35 ≤ k.val) := And.intro
-    ((written j k (by omega)).1.trans (empty k hk).1) ((written j k (by omega)).2.trans (empty k hk).2)
+  choose seed record seedAt clean using fun j => writtenWindowRecord (ports j) archive S (written j)
   suffices phaseRun : ∃ z F n, Exec host (order.foldr (fun j tail => (code j).seq tail) (.act .done)) (mk v S) n (mk z F) ∧
       z.user = v.user ∧ CleanupBound S F n ((List.ofFn price).sum+1) ∧
       ScalarWindowReturn fan (order.flatMap work) (invocationPhaseOutput (w := p.w+1) (W := W) stage phase afterCopy x)
@@ -460,10 +480,7 @@ theorem installedScalarPhaseRun (stage : Fin 9) (phase : StageRun) (afterCopy : 
   intro j data v E live same tmpEq stock ready
   obtain ⟨forward,backward,regs,scratch⟩ := (layout j).windowEntry _ _ S E same (basis j).1 (basis j).2 (clean j)
   have agree (k : Fin 35) (ne : k ≠ 24) : E.L ((scheduledRecordPorts (ports j)) k) = (seed j).L ((scheduledRecordPorts (ports j)) k) ∧ E.R ((scheduledRecordPorts (ports j)) k) = (seed j).R ((scheduledRecordPorts (ports j)) k) := by
-    let l := (scheduledRecordPorts (Function.Embedding.refl (Fin (rowSwapBlock.tapes+35)))) k
-    have off : l.val ≠ 24 := fun eq => ne (Fin.ext eq)
-    exact And.intro (((regs k ne).1.trans (written j l off).1).trans (view j l).1.symm)
-      (((regs k ne).2.trans (written j l off).2).trans (view j l).2.symm)
+    exact ⟨(regs k ne).1.trans (seedAt j k ne).1,(regs k ne).2.trans (seedAt j k ne).2⟩
   exact run j host limit (setup (index j) _) (swaps (index j)) (by dsimp [limit]; omega) (interval (index j) _ (by dsimp [limit]; omega)) p blocks pos rows label wide D R
     smaller _ _ _ _ data v E (parent j) (seed j) live agree (record j) scratch ready (tmpEq.trans tmp) stock forward backward
 
@@ -590,12 +607,12 @@ theorem SiteMoveReady.privateCopyControls {T p rate base fixed out returned aux 
 
 /-- Prepare the private COPY controls from the preceding scalar fan, execute
 the sweep and clear both controls. The preparation pays the clearing reserve. -/
-theorem runCopyControls {P U : Type} {T Q : ℕ} (host : P → Pr P T Q prime U)
+theorem runCopyControls {P U : Type} {T Q : ℕ}
     (copy : Pr P T Q prime U) (fan localFan : Fin (142081+2) ↪ Fin T) (tmp saved : Fin T)
     (shared : ∀ i : Fin 142081, localFan (i.castAdd 2) = fan (i.castAdd 2))
     (privateControl : ∀ i : Fin 2, localFan (i.natAdd 142081) ∉ Set.range fan)
     (ports : [fan ((1 : Fin 2).natAdd 142081),localFan ((1 : Fin 2).natAdd 142081),tmp,saved].Nodup) :
-    ∃ code, ∀ (work : List (Fin T)) V (x : Fin 142081 → Fin V → ZMod 2) u (S : Stacks T prime) price
+    ∃ code, ∀ (host : P → Pr P T Q prime U) (work : List (Fin T)) V (x : Fin 142081 → Fin V → ZMod 2) u (S : Stacks T prime) price
       (effect : (Fin 142081 → Fin V → ZMod 2) → Prop),
     let controls := (List.finRange 2).map (fun i => localFan (i.natAdd 142081))
     let dst := localFan ((1 : Fin 2).natAdd 142081)
@@ -612,11 +629,11 @@ theorem runCopyControls {P U : Type} {T Q : ℕ} (host : P → Pr P T Q prime U)
       (∀ k, k ∉ Set.range localFan → k ∉ work → F.L k = D.L k ∧ F.R k = D.R k) ∧ effect y) →
     ∃ z F n y, Exec host code (mk u S) n (mk z F) ∧ z.user = u.user ∧
       CleanupBound S F n (price+10*V.size+34) ∧ ScalarWindowReturn fan (work++controls) y 0 S F ∧ effect y := by
-  obtain ⟨prep,prepare⟩ := preparePrivateCounters host localFan _ tmp saved ports
+  obtain ⟨prep,prepare⟩ := preparePrivateCounters (P := P) (U := U) (Q := Q) localFan _ tmp saved ports
   let ctr := (Fin.natAddEmb 142081 (m := 2)).trans localFan
   let order := List.finRange 2
   refine ⟨(markArchivePorts ctr order).seq (prep.seq (copy.seq (clearWorkTapes (order.map ctr)))),?_⟩
-  intro work V x u S price effect controls dst marked D unusedFan input fresh ht hs sweep
+  intro host work V x u S price effect controls dst marked D unusedFan input fresh ht hs sweep
   have mem i : ctr i ∈ controls := List.mem_map.mpr ⟨i,List.mem_finRange i,rfl⟩
   have off k : fan k ∉ controls := by
     intro hit
@@ -635,7 +652,7 @@ theorem runCopyControls {P U : Type} {T Q : ℕ} (host : P → Pr P T Q prime U)
   rw [eq] at mark charge
   have markedFresh i : marked.L (ctr i) = [separator] ∧ marked.R (ctr i) = [] := by
     exact ⟨ite_eq_left (mem i),(fresh i).2⟩
-  obtain ⟨v,setup,same,ctrl,reserve⟩ := prepare V u marked (show LengthControl (S.R _) V from helperFan_lengthWord input) markedFresh ht hs
+  obtain ⟨v,setup,same,ctrl,reserve⟩ := prepare host V u marked (show LengthControl (S.R _) V from helperFan_lengthWord input) markedFresh ht hs
   have miss k : fan k ≠ dst := fun eq => privateControl 1 ⟨k,eq⟩
   have orig : HelperFan fan x D := by
     intro k h
@@ -709,10 +726,10 @@ theorem placeCopyControls {P U : Type} {T Q : ℕ} (src : Fin (142081+2) ↪ Fin
     have e := congrArg Fin.val eq
     change (src j).val = T+i.val at e
     omega
-  obtain ⟨code,run⟩ := runCopyControls host (embProg place label copy) fan localFan (extra 2) (extra 3) owners away ports
+  obtain ⟨code,run⟩ := runCopyControls (embProg place label copy) fan localFan (extra 2) (extra 3) owners away ports
   refine ⟨code,?_⟩
   intro work V x u S price effect controls marked D unusedFan live fresh sweep
-  have ready := run (work.map place) V x u S price effect
+  have ready := run host (work.map place) V x u S price effect
   simp only [ctr] at ready
   apply ready unusedFan live (fun i => fresh _) (fresh 2).2 (fresh 3).2
   intro v input

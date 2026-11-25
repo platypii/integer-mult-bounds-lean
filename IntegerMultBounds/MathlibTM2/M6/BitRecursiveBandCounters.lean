@@ -9,10 +9,10 @@ open Shared50ModularControl (prime)
 
 /-- Read the volume once into private counters. Their entire initial cleanup
 reserve is then paid by the entry, independently of padding on the caller tapes. -/
-theorem preparePrivateCounters {P U : Type} {T Q : ℕ} (body : P → Pr P T Q prime U)
+theorem preparePrivateCounters {P U : Type} {T Q : ℕ}
     (fan : Fin (142081+2) ↪ Fin T) (source tmp saved : Fin T)
     (ports : [source,fan ((1 : Fin 2).natAdd 142081),tmp,saved].Nodup) :
-    ∃ code, ∀ V u (S : Stacks T prime), LengthControl (S.R source) V →
+    ∃ code, ∀ (body : P → Pr P T Q prime U) V u (S : Stacks T prime), LengthControl (S.R source) V →
       (∀ j : Fin 2, S.L (fan (j.natAdd 142081)) = [separator] ∧ S.R (fan (j.natAdd 142081)) = []) →
       S.R tmp = [] → S.R saved = [] →
       let dst := fan ((1 : Fin 2).natAdd 142081)
@@ -21,10 +21,10 @@ theorem preparePrivateCounters {P U : Type} {T Q : ℕ} (body : P → Pr P T Q p
         StageControls fan V F ∧ ∀ js : List (Fin T), js.Nodup →
           6*V.size+6+counterCharge fan F+tapeCharge cleanupWeight js F ≤
             tapeCharge cleanupWeight js S+10*V.size+22 := by
-  obtain ⟨code,copy⟩ := copyLengthPrefix body _ _ _ _ ports
+  obtain ⟨code,copy⟩ := copyLengthPrefix (P := P) (U := U) (Q := Q) _ _ _ _ ports
   refine ⟨code,?_⟩
-  intro V u S word fresh ht hs dst F
-  obtain ⟨v,run,user⟩ := copy V u S word (fresh 1).2 ht hs
+  intro body V u S word fresh ht hs dst F
+  obtain ⟨v,run,user⟩ := copy body V u S word (fresh 1).2 ht hs
   have right (j : Fin 2) : F.R (fan (j.natAdd 142081)) =
       if j = 0 then [] else binSyms V.size V := by
     fin_cases j
@@ -69,12 +69,12 @@ theorem runWithPrivateCounters {P U : Type} {T Q : ℕ} (body : P → Pr P T Q p
       ∃ z F steps y, Exec body code (mk u S) steps (mk z F) ∧
         CleanupBound S F steps (price+10*V.size+22) ∧ z.user = u.user ∧
         ParentStageWords (fun i => dst (i.castAdd 2)) dst V y F ∧ effect x y := by
-  obtain ⟨prep,prepare⟩ := preparePrivateCounters body src _ tmp saved ports
+  obtain ⟨prep,prepare⟩ := preparePrivateCounters (P := P) (U := U) (Q := Q) src _ tmp saved ports
   refine ⟨prep.seq worker,?_⟩
   intro V effect seed price child x u S words fresh ht hs privateTapes
   let j := src ((1 : Fin 2).natAdd 142081)
   let D := {S with R := Function.update S.R j (binSyms V.size V)}
-  obtain ⟨v,setup,user,controls,entry⟩ := prepare V u S (helperFan_lengthWord words.helperFan) fresh ht hs
+  obtain ⟨v,setup,user,controls,entry⟩ := prepare body V u S (helperFan_lengthWord words.helperFan) fresh ht hs
   have input : ParentStageWords (fun i => src (i.castAdd 2)) src V x D := by
     refine ⟨fun i => owners i ▸ words.left i,?_,controls⟩
     intro i
