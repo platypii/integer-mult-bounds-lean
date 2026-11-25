@@ -133,17 +133,21 @@ private theorem recordSeedStock (p : CutoffNodeInput) i :
 basis outputs are read through the same embeddings as the installed MOVE. -/
 theorem writeScalarHeaders {n L T Q : ℕ} {P U : Type} (host : P → Pr P T Q prime U)
     (H : Fin n → ℕ) (inner : ∀ j, Fin L ↪ Fin (H j)) (ports : Fin (rowSwapBlock.tapes+35) ↪ Fin L)
+    (row : Fin rowT ↪ Fin L) (out : Fin (142081+2) ↪ Fin L) (rows : SiteIntervalLayout ports row out)
     (fan : ∀ j, Fin (142081+2) ↪ Fin (H j)) (A B : Fin n → List (FlatCoordinateSchedule.Op 16))
     (a : ∀ j, Fin (FlatCoordinateCleanSchedule.tapeCount (A j)) ↪ Fin (H j))
     (b : ∀ j, Fin (FlatCoordinateCleanSchedule.tapeCount (B j)) ↪ Fin (H j))
     (header : ∀ j, SiteHeaderLayout (inner j) ports (fan j) (A j) (B j) (a j) (b j))
-    (bank : ∀ j, Fin (H j) ↪ Fin T) (caller : Fin 6 ↪ Fin T) (cut : Fin T)
+    (bank : ∀ j, Fin (H j) ↪ Fin T) (full : Fin (142081+2) ↪ Fin T)
+    (atOwner : ∀ j h, bank j (fan j h) = full h) (caller : Fin 6 ↪ Fin T) (cut : Fin T)
     (away : ∀ j l k, bank j l ≠ caller k) (offCut : ∀ j l, bank j l ≠ cut)
     (tmp : cut ≠ caller 4) (saved : cut ≠ caller 5)
     (separate : ∀ i k, (∀ h, fan i h ≠ k) → ∀ j, j ≠ i → ∀ l, bank j l ≠ bank i k) :
     let regs := fun j => ports.trans (inner j)
     let writes := fun j k => (∃ i : Fin (rowSwapBlock.tapes+35), i.val ≠ 24 ∧ regs j i = k) ∨
       k ∈ Set.range (header j).pre ∨ k ∈ Set.range (header j).post
+    let work := fun j => scalarWindowWork ((a j).trans (bank j)) ((b j).trans (bank j))
+      ((regs j).trans (bank j)) ((row.trans (inner j)).trans (bank j)) ((out.trans (inner j)).trans (bank j)) full
     ∃ code, ∀ (p : CutoffNodeInput) u (S : Stacks T prime),
       let w := p.w
       let W := p.stageWidth
@@ -160,8 +164,16 @@ theorem writeScalarHeaders {n L T Q : ℕ} {P U : Type} (host : P → Pr P T Q p
         (∀ j, CopyBasisWorkspace (w+1) W (A j) ((a j).trans (bank j)) F ∧
           CopyBasisWorkspace (w+1) W (B j) ((b j).trans (bank j)) F) ∧
         (∀ k, cleanupWeight (F.L k) (F.R k) ≤ max (600*p.cells) (cleanupWeight (S.L k) (S.R k))) ∧
+        (∀ j h, let k := bank j (fan j h)
+          F.L k = S.L k ∧ F.R k = S.R k) ∧
+        (∀ j h, let k := bank j (inner j (row h))
+          F.L k = S.L k ∧ F.R k = S.R k) ∧
+        (∀ j h, let k := bank j (inner j (out h))
+          F.L k = S.L k ∧ F.R k = S.R k) ∧
+        (∀ k, (∀ j, k ∉ work j) →
+          F.L k = S.L k ∧ F.R k = S.R k) ∧
         ∀ k, (∀ j l, writes j l → bank j l ≠ k) → F.L k = S.L k ∧ F.R k = S.R k := by
-  intro regs writes
+  intro regs writes work
   have apart i k (h : writes i k) := separate i k (by
     rcases h with ⟨l,ne,rfl⟩ | ⟨l,rfl⟩ | ⟨l,rfl⟩
     · exact (header i).owned.recordPrivate l ne
@@ -175,7 +187,22 @@ theorem writeScalarHeaders {n L T Q : ℕ} {P U : Type} (host : P → Pr P T Q p
   have banks j := recordBasisStacks_banks (regs j) (header j).pre (header j).post
     (fun i => (header j).preOff (ports i)) (fun i => (header j).postOff (ports i)) (header j).separate
     (moveRecordSeed w W (S.R cut) [] []) (basisHeaderStacks (A j) (w+1) W) (basisHeaderStacks (B j) (w+1) W)
-  refine ⟨z,F,t,exec,user,paid,?_,?_,?_,frame⟩
+  have localFrame j k (unused : ¬ writes j k) : F.L (bank j k) = S.L (bank j k) ∧ F.R (bank j k) = S.R (bank j k) := by
+    apply frame
+    intro i l used eq
+    by_cases hit : i = j
+    · subst i
+      exact unused ((bank j).injective eq ▸ used)
+    · exact apart i l used j (Ne.symm hit) k eq.symm
+  have rowFrame j k (off : ∀ i : Fin (rowSwapBlock.tapes+35), i.val ≠ 24 → ports i ≠ k) :
+      F.L (bank j (inner j k)) = S.L (bank j (inner j k)) ∧ F.R (bank j (inner j k)) = S.R (bank j (inner j k)) := by
+    apply localFrame
+    rintro (⟨i,ne,eq⟩ | ⟨i,eq⟩ | ⟨i,eq⟩)
+    · exact off i ne ((inner j).injective eq)
+    · exact (header j).preOff k i eq.symm
+    · exact (header j).postOff k i eq.symm
+  refine ⟨z,F,t,exec,user,paid,?_,?_,?_,?_,fun j h => rowFrame j _ (fun i ne eq =>
+    rows.privatePort i ne ⟨h,eq.symm⟩),fun j h => rowFrame j _ (fun i _ eq => rows.freeOut h ⟨i,eq⟩),?_,frame⟩
   · intro j k ne
     obtain ⟨hl,hr⟩ := stored j _ (Or.inl ⟨k,ne,rfl⟩)
     exact ⟨hl.trans ((banks j).1 k).1,hr.trans ((banks j).1 k).2⟩
@@ -213,6 +240,47 @@ theorem writeScalarHeaders {n L T Q : ℕ} {P U : Type} (host : P → Pr P T Q p
     · obtain ⟨hl,hr⟩ := frame k (fun j l used eq => hit ⟨j,l,used,eq⟩)
       rw [hl,hr]
       exact Nat.le_max_right ..
+
+  · intro j h
+    apply localFrame
+    rintro (⟨i,ne,eq⟩ | ⟨i,eq⟩ | ⟨i,eq⟩)
+    · exact (header j).owned.recordPrivate i ne h eq.symm
+    · exact (header j).owned.reversePrivate i h eq.symm
+    · exact (header j).owned.forwardPrivate i h eq.symm
+
+  · intro k off
+    by_cases owned : k ∈ Set.range full
+    · obtain ⟨h,rfl⟩ := owned
+      apply frame
+      intro j l used eq
+      have same := (bank j).injective (eq.trans (atOwner j h).symm)
+      rcases used with ⟨i,ne,rfl⟩ | ⟨i,rfl⟩ | ⟨i,rfl⟩
+      · exact (header j).owned.recordPrivate i ne h same.symm
+      · exact (header j).owned.reversePrivate i h same.symm
+      · exact (header j).owned.forwardPrivate i h same.symm
+    have unused j : k ∉ Set.range ((regs j).trans (bank j)) ∧
+        k ∉ Set.range ((a j).trans (bank j)) ∧ k ∉ Set.range ((b j).trans (bank j)) := by
+      have h := off j
+      simp only [work,scalarWindowWork,List.mem_filter,List.mem_finRange,true_and,decide_eq_true_eq,
+        and_iff_right owned,not_or] at h
+      exact ⟨h.2.2.1,h.1,h.2.1⟩
+    by_cases hit : ∃ j l, writes j l ∧ bank j l = k
+    · obtain ⟨j,l,used,rfl⟩ := hit
+      obtain ⟨hl,hr⟩ := stored j l used
+      obtain ⟨sl,sr⟩ := empty j l used
+      rcases used with ⟨i,ne,rfl⟩ | ⟨i,rfl⟩ | ⟨i,rfl⟩
+      · exact False.elim ((unused j).1 ⟨i,rfl⟩)
+      · by_cases src : i = segmentSource (A j)
+        · subst i
+          rw [hl.trans ((banks j).2.1 _).1,hr.trans ((banks j).2.1 _).2,sl,sr]
+          simp [basisHeaderStacks,segmentSource]
+        · exact False.elim ((unused j).2.1 ⟨i,congrArg (bank j) ((header j).enters i src)⟩)
+      · by_cases src : i = segmentSource (B j)
+        · subst i
+          rw [hl.trans ((banks j).2.2 _).1,hr.trans ((banks j).2.2 _).2,sl,sr]
+          simp [basisHeaderStacks,segmentSource]
+        · exact False.elim ((unused j).2.2 ⟨i,congrArg (bank j) ((header j).leaves i src)⟩)
+    · exact frame k (fun j l used eq => hit ⟨j,l,used,eq⟩)
 
 -- The existential seed construction is available in 905d02fa.
 
@@ -303,8 +371,13 @@ theorem installedScalarPhaseRun (stage : Fin 9) (phase : StageRun) (afterCopy : 
     let order := List.finRange (selectedPhaseSchedule afterCopy).1.length
     ∀ (writer : Pr P T Q prime U) x u v (caller S : Stacks T prime) elapsed bill (parent : J → Stacks rowT prime),
     Exec host writer (mk u caller) elapsed (mk v S) → v.user = u.user → CleanupBound caller S elapsed bill →
-    ScalarWindowReturn fan [] x 0 S S → S.L (aux 0) = [] →
-    (∀ j, SiteMoveReady (base j) fixed (out j) returned aux slots p rate S (parent j)) →
+    (∀ k, cleanupWeight (S.L k) (S.R k) ≤ max (600*p.cells) (cleanupWeight (caller.L k) (caller.R k))) →
+    (∀ k, (∀ j, k ∉ work j) →
+      S.L k = caller.L k ∧ S.R k = caller.R k) →
+    (∀ j k, S.L (base j k) = caller.L (base j k) ∧ S.R (base j k) = caller.R (base j k)) →
+    (∀ j k, S.L (out j k) = caller.L (out j k) ∧ S.R (out j k) = caller.R (out j k)) →
+    ScalarWindowReturn fan [] x 0 caller caller → caller.L (aux 0) = [] →
+    (∀ j, SiteMoveReady (base j) fixed (out j) returned aux slots p rate caller (parent j)) →
     (∀ j, CopyBasisWorkspace (p.w+1) W (A j) (a j) S ∧ CopyBasisWorkspace (p.w+1) W (B j) (b j) S) →
     (∀ j (k : Fin (rowSwapBlock.tapes+35)), k.val ≠ 24 →
       let X := moveRecordSeed p.w W (binSyms (A := prime) p.root.width.size p.cutoff) [] []
@@ -312,7 +385,7 @@ theorem installedScalarPhaseRun (stage : Fin 9) (phase : StageRun) (afterCopy : 
     ∃ z F n, Exec host (writer.seq (order.foldr (fun j tail => (code j).seq tail) (.act .done))) (mk u caller) n (mk z F) ∧
       z.user = u.user ∧ CleanupBound caller F n (bill+((List.ofFn price).sum+1)) ∧
       ScalarWindowReturn fan (order.flatMap work) (invocationPhaseOutput (w := p.w+1) (W := W) stage phase afterCopy x)
-        ((List.ofFn scalarRate).sum*p.cells) S F := by
+        ((List.ofFn scalarRate).sum*p.cells) caller F := by
   classical
   intro J spec
   choose A B basisRate states install using installedSiteScalarMove stage phase afterCopy
@@ -336,7 +409,36 @@ theorem installedScalarPhaseRun (stage : Fin 9) (phase : StageRun) (afterCopy : 
     (cap j).1 (cap j).2.1 (cap j).2.2
   refine ⟨code,scalarRate,?_⟩
   intro host rate setup swaps limit large interval p blocks pos rows label wide D R smaller price W M inst order
-    writer x u v caller S elapsed bill parent write writerUser writerBill start tmp entryReady basis written
+    writer x u v caller S elapsed bill parent write writerUser writerBill stockBound exterior rowEq outEq compact auxBlank initial basis written
+  have shared k (hk : k ∈ Set.range fan ∨ k ∈ Set.range fixed ∨ k ∈ Set.range returned ∨ k ∈ Set.range aux) :=
+    exterior k (hk.elim (fun inside j used => ((mem j _).1 used).1 inside) (fun h => (common k h).2))
+  have fanEq k := shared (fan k) (Or.inl ⟨k,rfl⟩)
+  have start : ScalarWindowReturn fan [] x 0 S S := by
+    refine ⟨?_,?_,fun _ => by simp,by simp,fun _ _ _ => ⟨rfl,rfl⟩⟩
+    · intro i h
+      simpa only [embStk,Function.comp_apply,(fanEq i).1,(fanEq i).2] using compact.fanData i h
+    · intro i
+      rw [(fanEq _).1,(fanEq _).2]
+      exact compact.words i
+  have auxEq k := shared (aux k) (Or.inr (Or.inr (Or.inr ⟨k,rfl⟩)))
+  have tmp := (auxEq 0).1.trans auxBlank
+  have bounded k (old : cleanupWeight (caller.L k) (caller.R k) ≤ rate*p.cells) :=
+    (stockBound k).trans (max_le (Nat.mul_le_mul_right _ large) old)
+  have entryReady j : SiteMoveReady (base j) fixed (out j) returned aux slots p rate S (parent j) := by
+    have old := initial j
+    refine ⟨old.controls,old.empty,?_,bounded _ old.payload,fun k hk off => bounded _ (old.exterior k hk off),?_,?_,?_,?_,?_⟩
+    · intro k ne
+      exact ⟨(rowEq j k).1.trans (old.loaded k ne).1,(rowEq j k).2.trans (old.loaded k ne).2⟩
+    · intro k
+      obtain ⟨l,r⟩ := shared _ (Or.inr (Or.inl ⟨k,rfl⟩))
+      exact ⟨l.trans (old.fixedFree k).1,r.trans (old.fixedFree k).2⟩
+    · intro k
+      obtain ⟨l,r⟩ := shared _ (Or.inr (Or.inr (Or.inl ⟨k,rfl⟩)))
+      exact ⟨l.trans (old.returnedFree k).1,r.trans (old.returnedFree k).2⟩
+    · intro k
+      exact ⟨(outEq j k).1.trans (old.outFree k).1,(outEq j k).2.trans (old.outFree k).2⟩
+    · exact (auxEq 0).2.trans old.tmp
+    · exact (auxEq 1).2.trans old.saved
   let archive := binSyms (A := prime) p.root.width.size p.cutoff
   let X := moveRecordSeed p.w W archive [] []
   let seed j : Stacks T prime := ⟨[],[],embExt (ports j) X.L (fun _ => []),embExt (ports j) X.R (fun _ => [])⟩
@@ -356,7 +458,12 @@ theorem installedScalarPhaseRun (stage : Fin 9) (phase : StageRun) (afterCopy : 
       ScalarWindowReturn fan (order.flatMap work) (invocationPhaseOutput (w := p.w+1) (W := W) stage phase afterCopy x)
         ((List.ofFn scalarRate).sum*p.cells) S F by
     obtain ⟨z,F,n,exec,user,paid,result⟩ := phaseRun
-    exact ⟨z,F,_,write.seq exec,user.trans writerUser,writerBill.seq paid,result⟩
+    refine ⟨z,F,_,write.seq exec,user.trans writerUser,writerBill.seq paid,result.fanData,result.words,?_,result.empty,?_⟩
+    · intro i
+      simpa only [(fanEq _).1,(fanEq _).2] using result.counters i
+    · intro k off unused
+      have eq := exterior k (fun j hj => unused (List.mem_flatMap.mpr ⟨j,List.mem_finRange j,hj⟩))
+      exact ⟨((result.frame k off unused).1).trans eq.1,((result.frame k off unused).2).trans eq.2⟩
   apply preparedSitePhase stage phase afterCopy host fan p rate large code work scalarRate price base out fixed returned
     aux slots parent (fun j k hk => ((mem j k).1 hk).1) apart baseIn outIn common x v S start entryReady
   intro j data v E live same tmpEq stock ready
