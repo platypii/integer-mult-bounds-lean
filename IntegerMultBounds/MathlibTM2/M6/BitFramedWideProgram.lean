@@ -1,0 +1,142 @@
+module
+
+public import IntegerMultBounds.MathlibTM2.M6.BitFramedStageWindow
+public import IntegerMultBounds.MathlibTM2.M6.BitPreparedLastStages
+
+@[expose] public section
+namespace IntegerMultBounds.MathlibTM2.M6.BitNode
+open IntegerMultBounds.Machine IntegerMultBounds.Networks Stack Host Cover.Fallback M8.RevMachine
+open Cover RecursiveInterchangeLayout Certificates.PR589 M8.Machine.Segments
+open Shared50ModularControl (prime)
+
+noncomputable local instance framedProgramNet : M8.Machine.Net := BinaryRadixEqualShared.supplierNet
+
+variable {P U : Type} {T Q : ℕ} {host : P → Pr P T Q prime U} {entry : Pr P T Q prime U}
+  {base : Fin rowT ↪ Fin T} {out : Fin (142081+2) ↪ Fin T}
+
+theorem FramedWideProgram.append {pieces tail : List Piece}
+    (a : FramedWideProgram host entry base out pieces) (b : FramedWideProgram host entry base out tail) :
+    FramedWideProgram host entry base out (pieces++tail) := by
+  obtain ⟨m,x,c,src,A,f,ac,L,lb,xs,cs,xc,left⟩ := a
+  obtain ⟨n,y,e,t,B,g,bc,M,mb,yt,et,ye,right⟩ := b
+  obtain ⟨place,join⟩ := wideProgramJoin x c src y e t xc xs cs ye yt et f g ac bc
+  let front := Fin.castAddEmb n (n := m)
+  let body := Sum.elim (fun k => embProg front Sum.inl (f k)) (fun k => embProg place Sum.inr (g k))
+  let prog := (embProg front Sum.inl ac).seq (embProg place Sum.inr bc)
+  let live := x.trans front
+  let parent := c.trans front
+  let source := src.trans front
+  refine ⟨_,live,parent,source,_,body,prog,fun p => L p+M p,?_,fun i j => front.injective.ne (xs i j),
+    fun i j => front.injective.ne (cs i j),fun i j => front.injective.ne (xc i j),?_⟩
+  · obtain ⟨C,h⟩ := lb
+    obtain ⟨E,k⟩ := mb
+    exact ⟨C+E,fun p => by simpa only [Nat.cast_add,add_mul] using add_le_add (h p) (k p)⟩
+  intro p blocks pos rows align wide D R smaller V time
+  rw [List.map_append,List.sum_append,Nat.add_add_add_comm]
+  apply join
+  · intro P P' S S' same words h
+    exact ⟨h.1.restore (fun j _ => same j),fun i => (words i).2.trans (h.2 i)⟩
+  · exact left p blocks pos rows align wide D R smaller
+  · exact right p blocks pos rows align wide D R smaller
+
+private theorem stageCharge (time : ℕ → ℕ) (stage : Fin 9) :
+    ([Piece.stage stage].map (wideChildBill time)).sum =
+      ((List.range' (stageChildStart stage) (stageRuns.flatMap (fun _ => Geometry.Moves.localPaid)).length).map time).sum := by
+  rw [List.map_cons,List.map_nil,List.sum_cons,List.sum_nil,Nat.add_zero]
+  rfl
+
+theorem FramedWideProgram.bank {pieces : List Piece} (before : FramedWideProgram host entry base out pieces)
+    (room : wideNodeStates ≤ Q) (piece : Piece) (mem : piece ∈ nodeProgram)
+    (kind : (∃ d s, piece = .bridge d s) ∨ piece = .exchangeSides) :
+    FramedWideProgram host entry base out (pieces++[piece]) := by
+  have worker := wideProgramBridge piece mem kind
+  have needed : worker.choose ≤ wideNodeStates := (le_max_right ..).trans (bankStates_le piece mem kind)
+  obtain ⟨H,fan,parent,source,F,body,prog,L,bound,fs,ps,fp,run⟩ := before
+  obtain ⟨code,rate,finish⟩ := worker.choose_spec body prog fan parent source fp fs (needed.trans room)
+  let front := Fin.castAddEmb 2 (n := H)
+  refine ⟨_,fan.trans front,parent.trans front,source.trans front,F,fun f => embProg front id (body f),code,
+    fun p => L p+rate*p.cells,?_,fun i j => front.injective.ne (fs i j),fun i j => front.injective.ne (ps i j),
+    fun i j => front.injective.ne (fp i j),?_⟩
+  · obtain ⟨C,h⟩ := bound
+    refine ⟨C+rate,fun p => ?_⟩
+    have volume : (p.cells : ℝ) ≤ p.cells*((p.w+1 : ℕ) : ℝ)^M8.Machine.BudgetBound.tau :=
+      le_mul_of_one_le_right (Nat.cast_nonneg _) (Real.one_le_rpow
+        (by exact_mod_cast Nat.le_add_left 1 p.w) M8.Machine.BudgetBound.exponent_range.1.le)
+    rw [Nat.cast_add,Nat.cast_mul,add_mul]
+    exact add_le_add (h p) (mul_le_mul_of_nonneg_left volume (Nat.cast_nonneg _))
+  intro p blocks pos rows align wide D R smaller V time
+  have zero : wideChildBill time piece = 0 := by
+    rcases kind with ⟨d,s,rfl⟩ | rfl <;> rfl
+  simp only [List.map_append,List.map_cons,List.map_nil,List.sum_append,List.sum_cons,List.sum_nil,zero,Nat.add_zero]
+  rw [Nat.add_right_comm (L p) (rate*p.cells)]
+  apply finish
+  · have := p.remainderSetup_le 1
+    change 0 < p.cells
+    omega
+  · exact run p blocks pos rows align wide D R smaller
+
+theorem framedProgramStage :
+    ∃ need : ℕ, ∀ {P U : Type} {T Q : ℕ}, need ≤ Q → ∀ (host : P → Pr P T Q prime U)
+    (base : Fin rowT ↪ Fin T) (out : Fin (142081+2) ↪ Fin T) (apart : ∀ i j, base i ≠ out j)
+    (ports : Fin 8 ↪ Fin T) (baseOff : ∀ j, base j ∉ frameSlots ports)
+    (outOff : ∀ j, out j ∉ frameSlots ports) (entryCode framed : Pr P T Q prime U)
+    (chain : SuspendedBank host (entryCode.seq (clearWorkTapes (frameSlots ports))) (frameSlots ports) framed)
+    (stage : Fin 9), preparedWideStates stage ≤ Q →
+    FramedWideProgram host entryCode base out [.stage stage] := by
+  obtain ⟨need,make⟩ := framedPreparedStage
+  refine ⟨need,?_⟩
+  intro P U T Q enough host base out apart ports baseOff outOff entryCode framed chain stage room
+  have build := make enough host base out apart ports baseOff outOff entryCode framed chain stage room
+  obtain ⟨H,fan,parent,src,_,F,body,code,L,lb,fs,ps,_,fp,_,_,run⟩ := build
+  refine ⟨H,fan,parent,src,F,body,code,fun p => L p+8*p.root.width.size,?_,fs,ps,fp,?_⟩
+  · obtain ⟨C,h⟩ := lb
+    refine ⟨C+142,fun p => ?_⟩
+    have dim := p.remainderSetup_le 1
+    have bound : 8*p.root.width.size ≤ 142*p.cells := by omega
+    have volume : (p.cells : ℝ) ≤ p.cells*((p.w+1 : ℕ) : ℝ)^M8.Machine.BudgetBound.tau :=
+      le_mul_of_one_le_right (Nat.cast_nonneg _) (Real.one_le_rpow
+        (by exact_mod_cast Nat.le_add_left 1 p.w) M8.Machine.BudgetBound.exponent_range.1.le)
+    have digit := (Nat.cast_le (α := ℝ)).mpr bound
+    rw [Nat.cast_mul,Nat.cast_mul] at digit
+    rw [Nat.cast_add,Nat.cast_mul,add_mul]
+    exact add_le_add (h p) (digit.trans (mul_le_mul_of_nonneg_left volume (by positivity)))
+  intro p blocks pos rows align wide D R smaller V time x u S live stock headers free
+  obtain ⟨z,F,t,y,exec,user,paid,done,weight,cp,sp,_,_,_,act⟩ :=
+    run p blocks pos rows align wide D R smaller x u S live stock headers.1 headers.2 free
+  have digits := headers.1.stop
+  change S.R (parent (rowRegisters 38)) = _ at digits
+  rw [digits,length_binSyms] at paid
+  refine ⟨z,F,t,y,exec,user,?_,done,weight,cp,sp,fun _ ⟨j,eq⟩ => eq ▸ act j⟩
+  rw [stageCharge]
+  exact paid
+
+theorem framedWidePrefix :
+    ∃ need : ℕ, ∀ {P U : Type} {T Q : ℕ}, need ≤ Q → ∀ (host : P → Pr P T Q prime U)
+    (base : Fin rowT ↪ Fin T) (out : Fin (142081+2) ↪ Fin T) (apart : ∀ i j, base i ≠ out j)
+    (ports : Fin 8 ↪ Fin T) (baseOff : ∀ j, base j ∉ frameSlots ports)
+    (outOff : ∀ j, out j ∉ frameSlots ports) (entryCode framed : Pr P T Q prime U)
+    (chain : SuspendedBank host (entryCode.seq (clearWorkTapes (frameSlots ports))) (frameSlots ports) framed),
+    (let q := 7+(CyclicRowCycle.states 142080+5)+4; q+q ≤ Q) → rowSwapBlock.states ≤ Q →
+    wideNodeStates ≤ Q → FramedWideProgram host entryCode base out (nodeProgram.take 20) := by
+  obtain ⟨stageNeed,makeStage⟩ := framedProgramStage
+  obtain ⟨windowNeed,makeWindow⟩ := framedStageWindow
+  refine ⟨max stageNeed windowNeed,?_⟩
+  intro P U T Q enough host base out apart ports baseOff outOff entryCode framed chain capacity swapRoom room
+  let segment := FramedWideProgram host entryCode base out
+  have single (i : Fin 9) : segment [.stage i] :=
+    makeStage ((le_max_left ..).trans enough) host base out apart ports baseOff outOff entryCode framed chain i ((stageStates_le i).trans room)
+  have paired (i w : Fin 9) : segment [.stage i,.remainder w.val] :=
+    makeWindow ((le_max_right ..).trans enough) host base out apart ports baseOff outOff entryCode framed chain i w capacity swapRoom ((stageStates_le i).trans room)
+  have advance {ps : List Piece} (before : segment ps) (i w : Fin 9) (d s : ℕ)
+      (mem : Piece.bridge d s ∈ nodeProgram) :
+      segment ((ps++[.stage i,.remainder w.val])++[.bridge d s]) :=
+    (before.append (paired i w)).bank room _ mem (Or.inl ⟨d,s,rfl⟩)
+  have a := advance (single 0) 1 0 0 1 (by simp [nodeProgram])
+  have b := advance a 2 1 0 1 (by simp [nodeProgram])
+  have c := advance b 3 2 1 2 (by simp [nodeProgram])
+  have d := advance c 4 3 1 2 (by simp [nodeProgram])
+  have e := advance d 5 4 2 3 (by simp [nodeProgram])
+  have f := advance e 6 5 2 3 (by simp [nodeProgram])
+  exact f.append (single 7)
+
+end IntegerMultBounds.MathlibTM2.M6.BitNode
