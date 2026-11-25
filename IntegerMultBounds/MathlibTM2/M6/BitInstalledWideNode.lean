@@ -1,5 +1,7 @@
 module
 
+public import IntegerMultBounds.MathlibTM2.M6.BitInstalledCopyConversion
+public import IntegerMultBounds.MathlibTM2.M6.BitInstalledOwnerMoves
 public import IntegerMultBounds.MathlibTM2.M6.BitWideNodeEndpoint
 public import IntegerMultBounds.MathlibTM2.M6.BitCommonRowReturn
 public import IntegerMultBounds.MathlibTM2.M6.BitWideHeaderBranch
@@ -791,6 +793,351 @@ theorem scheduledRowMove {U P : Type} {T Q : ℕ} (host : P → Pr P T Q prime U
       dsimp only [payload,rowSource] at size
       omega
 
+/-- Execution of a sequence of scheduled MOVEs in the recursive dispatcher's table. -/
+def RowMoveSequence {P U : Type} {T Q : ℕ} (host : P → Pr P T Q prime U)
+    (entry : Pr P T Q prime U) (base : Fin rowT ↪ Fin T) (out : Fin (142081+2) ↪ Fin T)
+    (code : Fin nodeChildren5.length → Pr P T Q prime U) : Prop :=
+  ∀ (p : CutoffNodeInput) {eligible} (steps : List (BandMoveAt p eligible))
+    (price : Fin nodeChildren5.length → ℕ),
+    (∀ op ∈ steps, MoveRowRun host entry base out op.child (price op.index)) →
+    ∀ stock, 1192*p.cells+4 ≤ stock → ∀ x u S, RowMoveReady base p stock S →
+    RecordPayload (base rowSource) (fun _ => blank) 0 x S →
+    ∃ z G n, Exec host (steps.foldr (fun op tail => (code op.index).seq tail) (.act .done))
+      (mk u S) n (mk z G) ∧ z.user = u.user ∧
+      CleanupBound S G n ((steps.map (fun op => price op.index)).sum + steps.length*
+        ((prime+9)*(600*p.cells)+2000000000*p.cells+3*stock+1100*p.cells+4*T+2)+1) ∧
+      RecordPayload (base rowSource) (fun _ => blank) 0 (steps.foldl (fun y op => op.apply y) x) G ∧
+      RowMoveReady base p stock G
+
+private theorem scheduledRowMoves {U P : Type} {T Q : ℕ} (host : P → Pr P T Q prime U)
+    (base : Fin rowT ↪ Fin T) (out : Fin (142081+2) ↪ Fin T) (apart : ∀ i j, base i ≠ out j)
+    (ports : Fin 8 ↪ Fin T) (baseOff : ∀ j, base j ∉ frameSlots ports)
+    (outOff : ∀ j, out j ∉ frameSlots ports) (entry framed : Pr P T Q prime U)
+    (chain : SuspendedBank host (entry.seq (clearWorkTapes (frameSlots ports))) (frameSlots ports) framed)
+    (capacity : let q := 7+(CyclicRowCycle.states 142080+5)+4; q+q ≤ Q) :
+    ∃ code, RowMoveSequence host entry base out code := by
+  choose code run using fun i => scheduledRowMove host base out apart ports baseOff outOff entry framed chain i capacity
+  refine ⟨code,?_⟩
+  intro p eligible steps price
+  induction steps with
+  | nil =>
+    intro _ stock _ x u S ready data
+    refine ⟨u,S,1,Exec.act _ _,rfl,?_,data,ready⟩
+    intro js _
+    simp [Nat.add_comm]
+  | cons op steps ih =>
+    intro calls stock large x u S ready data
+    obtain ⟨v,F,n,exec,user,bill,result,next⟩ := run op.index p op.child op.node x u S data
+      op.root op.cutoff stock large ready (price op.index) (calls op List.mem_cons_self)
+    obtain ⟨z,G,m,tail,same,cost,output,finalState⟩ := ih
+      (fun child h => calls child (List.mem_cons_of_mem _ h)) stock large (op.apply x) v F next
+      (op.castOutput x _ _ result)
+    refine ⟨z,G,_,exec.seq tail,same.trans user,?_,output,finalState⟩
+    intro js nd
+    apply ((bill.seq cost) js nd).trans
+    apply Nat.add_le_add_left
+    simp only [List.map_cons,List.sum_cons,List.length_cons]
+    rw [Nat.succ_mul steps.length]
+    omega
+
+/-- The parent directory price agrees with the child price in the width induction. -/
+theorem scheduledChildCallOfSmaller {p : CutoffNodeInput} {blocks : ℕ} {D R : ℝ}
+    {run : CutoffNodeInput → ℕ → Prop} (pos : p.root.Positive)
+    (rows : 142080^(p.depth+1) ∣ p.root.rows) (label : p.root.beforeH = blocks*prime^(64*p.root.width))
+    (smaller : ∀ c : CutoffNodeInput, c.node.width < p.node.width → c.root.Positive →
+      142080^(c.depth+1) ∣ c.root.rows → c.root.beforeH = blocks*prime^(64*c.root.width) →
+      c.cutoff < c.node.width → run c (cutoffTreeBudget D R c.cutoff (c.depth-c.path.length) c.node))
+    (i : Fin nodeChildren5.length) : ScheduledChildCall run D R p i := by
+  intro c node root depth path cutoff active
+  have shrink : c.node.width < p.node.width := by
+    rw [node]
+    change nodeChildren5[i.val]*(p.node.width/64) < p.node.width
+    rw [p.width,Nat.mul_div_cancel_left _ (by decide)]
+    exact Nat.mul_lt_mul_of_pos_right (Nat.lt_of_le_of_lt (nodeChildren5_le _) (by decide)) (by omega)
+  have child := smaller c shrink (root ▸ pos) (by simpa only [root,depth] using rows) (root ▸ label) active
+  simpa only [cutoff,depth,path,List.length_append,List.length_singleton,node] using child
+
+/-- Pack the selected coordinate interval around the native recursive child on record
+tape 24, for either a COPY or a MOVE occurrence. -/
+theorem scheduledRowBasisPayload {P U : Type} {T Q : ℕ} (host : P → Pr P T Q prime U)
+    (base : Fin rowT ↪ Fin T) (out : Fin (142081+2) ↪ Fin T) (apart : ∀ i j, base i ≠ out j)
+    (ports : Fin 8 ↪ Fin T) (baseOff : ∀ j, base j ∉ frameSlots ports)
+    (outOff : ∀ j, out j ∉ frameSlots ports) (entry framed : Pr P T Q prime U)
+    (chain : SuspendedBank host (entry.seq (clearWorkTapes (frameSlots ports))) (frameSlots ports) framed)
+    (capacity : let q := 7+(CyclicRowCycle.states 142080+5)+4; q+q ≤ Q)
+    (swapRoom : rowSwapBlock.states ≤ Q) (stage : Fin 9) (phase : StageRun)
+    (j : CopyIndex ⊕ MoveIndex) :
+    let spec := basisOccurrence j
+    let index := spec.child stage phase
+    let N := rowSwapBlock.tapes+35
+    ∃ (worker : Pr P T Q prime U) (code : Pr P (N+T) Q prime U) (setup swaps rate : ℕ),
+    ∀ (p : CutoffNodeInput) (blocks : ℕ), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
+    p.root.beforeH = blocks*prime^(64*p.root.width) → 64*p.cutoff < 49*(p.w+1) →
+    ∀ D R : ℝ, (∀ c : CutoffNodeInput, c.node.width < p.node.width →
+      c.root.Positive → 142080^(c.depth+1) ∣ c.root.rows →
+      c.root.beforeH = blocks*prime^(64*c.root.width) → c.cutoff < c.node.width →
+      MoveRowRun host entry base out c (cutoffTreeBudget D R c.cutoff (c.depth-c.path.length) c.node)) →
+    let available := fun S : Stacks T prime =>
+      MoveControls p ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans rowRegisters)
+        rowDirectory (rowRegisters 38) rowCounters rowTemp rowBuffer (embStk base S) ∧
+      ∀ j, j ∉ Set.range (rowSmall.trans base) → S.L j = [] ∧ S.R j = []
+    let price := cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node index)+
+      (prime+9)*(600*p.cells)+2000001100*p.cells+3*(1192*p.cells+4)+4*T+2
+    ∃ op : BandMoveAt p (fun _ => True), op.index = index ∧
+      PackedIntervalRun host worker (base rowSource) code setup swaps rate spec.lo spec.hi 8 p.stageWidth
+        spec.ordered spec.fits p op ∧
+      (∀ {S F : Stacks T prime}, (∀ k, k ≠ base rowSource → S.L k = F.L k ∧ S.R k = F.R k) →
+        available S → available F) ∧
+      ∀ x u S, RecordPayload (base rowSource) (fun _ => blank) 0 x S → available S →
+      ∃ z F n, Exec host worker (mk u S) n (mk z F) ∧ z.user = u.user ∧
+        CleanupBound S F n (price+3*cleanupWeight (S.L (base rowSource)) (S.R (base rowSource))) ∧
+        RecordPayload (base rowSource) (fun _ => blank) 0 (op.apply x) F ∧ available F := by
+  intro spec index N
+  obtain ⟨worker,run⟩ := scheduledRowMove host base out apart ports baseOff outOff entry framed chain index capacity
+  obtain ⟨code,setup,swaps,rate,compile⟩ := intervalPayloadBank host worker (base rowSource) swapRoom spec.lo spec.hi 8
+    (by decide) spec.ordered spec.fits
+  refine ⟨worker,code,setup,swaps,rate,?_⟩
+  intro p blocks pos rows label wide D R smaller available price
+  let W := p.stageWidth
+  let lane := phaseIntervalChild spec.lo spec.hi (p.w+1) W 8
+  obtain ⟨op,atIndex⟩ := BandMoveAt.atIndex (eligible := fun _ => True) p blocks pos rows label index
+    (wideChildActive p index wide) trivial
+  have width : op.record.width = lane.width := by
+    change op.child.node.width = (spec.hi-spec.lo)*(p.w+1)
+    rw [op.node,atIndex]
+    change nodeChildren5[index.val]*(p.node.width/64) = _
+    rw [spec.rank stage phase,p.width,Nat.mul_div_cancel_left _ (by decide)]
+  have stagePos : 0 < W := Nat.pos_of_mul_pos_left (show 0 < (prime^(p.w+1))^16*W by
+    rw [show (prime^(p.w+1))^16*W = p.cells from p.stageCells]
+    exact Nat.mul_pos (pow_pos (pow_pos Shared50ModularControl.prime_prime.pos _) _) (Nat.mul_pos p.idlePositive (by decide)))
+  have transfer {S F : Stacks T prime} (same : ∀ j, j ≠ base rowSource → S.L j = F.L j ∧ S.R j = F.R j)
+      (h : available S) : available F := by
+    refine ⟨h.1.restore ?_,?_⟩
+    · intro j hj
+      have miss : j ≠ rowSource := fun eq =>
+        (show rowSource ∉ List.ofFn rowParentHeaders ++ rowScratch by decide) (eq ▸ hj)
+      have preserved := same _ (base.injective.ne miss)
+      exact ⟨preserved.1.symm,preserved.2.symm⟩
+    · intro j off
+      have preserved := same j (fun eq => off ⟨56,eq.symm⟩)
+      exact ⟨preserved.1.symm.trans (h.2 j off).1,preserved.2.symm.trans (h.2 j off).2⟩
+  refine ⟨op,atIndex,compile p op W stagePos p.stageCells width,fun same h => transfer same h,?_⟩
+  intro x u S data ok
+  have node : op.child.node = scheduledChild prime p.node index := atIndex ▸ op.node
+  have call := scheduledChildCallOfSmaller pos rows label smaller index op.child node op.root op.depth
+    (atIndex ▸ op.path) op.cutoff op.active
+  let stock := cleanupWeight (S.L (base rowSource)) (S.R (base rowSource))
+  obtain ⟨z,F,n,exec,user,bill,result,ctrl,_,free⟩ := run p op.child node x u S data op.root op.cutoff
+    (1192*p.cells+4+stock) (by omega) ⟨ok.1,by dsimp [stock]; omega,ok.2⟩ _ call
+  refine ⟨z,F,n,exec,user,?_,op.castOutput x _ _ result,ctrl,free⟩
+  intro js nd
+  apply (bill js nd).trans
+  apply Nat.add_le_add_left
+  dsimp only [price,stock]
+  omega
+
+def BasisPayloadEffect {P U : Type} {T L Q : ℕ}
+    (table : P → Pr P (((rowSwapBlock.tapes+35)+T)) Q prime U) (code : Pr P L Q prime U)
+    (ports : Fin (rowSwapBlock.tapes+35) ↪ Fin (((rowSwapBlock.tapes+35)+T))) (src : Fin (((rowSwapBlock.tapes+35)+T))) (share : Fin T ↪ Fin (((rowSwapBlock.tapes+35)+T)))
+    (embed : Fin (((rowSwapBlock.tapes+35)+T)) ↪ Fin L) (fan : Fin (142081+2) ↪ Fin L)
+    (A B' : List (FlatCoordinateSchedule.Op 16)) (a : Fin (FlatCoordinateCleanSchedule.tapeCount A) ↪ Fin L)
+    (b : Fin (FlatCoordinateCleanSchedule.tapeCount B') ↪ Fin L)
+    (helper : Fin 142081) (spec : BasisOccurrence) (available : Stacks T prime → Prop)
+    (p : CutoffNodeInput) (price setup swaps rate basisRate : ℕ) : Prop :=
+    let W := p.stageWidth
+    let M := prime^(p.w+1)
+    let _ : NeZero M := ⟨pow_ne_zero _ Shared50ModularControl.prime_prime.ne_zero⟩
+    let ready := fun (record : List (Fin (prime+4))) (dest : ℤ → Fin 4) (q : ℤ) => RecordReady (A := prime) (b := prime) (w := p.w) (W := W) (d := 16)
+      (scheduledRecordPorts ports) M.size W.size record SparseRoleCircuit.encode (fun _ => blank) dest 0 q
+    let clean := fun S : Stacks (((rowSwapBlock.tapes+35)+T)) prime => ∀ k : Fin (rowSwapBlock.tapes+35), 35 ≤ k.val → S.L (ports k) = [] ∧ S.R (ports k) = []
+    let V := M^16*W
+    let work := fun (stages : List (FlatCoordinateSchedule.Op 16)) (ports : Fin (FlatCoordinateCleanSchedule.tapeCount stages) ↪ Fin L)
+      (S : Stacks L prime) => ∀ i, i ≠ segmentSource stages → ∀ h,
+        (phaseBasisTapes stages (fun _ => 0 : Fin V → ZMod 2)).tape i h =
+          readAt blank (S.L (ports i)) (S.R (ports i))
+            (h-(phaseBasisTapes stages (fun _ => 0 : Fin V → ZMod 2)).head i)
+    ∀ record dest q (initial : Fin V → ZMod 2) (x : Fin 142081 → Fin V → ZMod 2) u (S : Stacks L prime) (seed : Stacks (((rowSwapBlock.tapes+35)+T)) prime),
+      (∀ k, k ≠ src → S.L (embed k) = seed.L k ∧ S.R (embed k) = seed.R k) →
+      ready record dest q initial seed → clean seed → available (embStk share seed) →
+      HelperFan fan x S → work A a S → work B' b S →
+      ∃ z F n, ∃ y : Fin V → ZMod 2, Exec (fun j => embProg embed id (table j)) code (mk u S) n (mk z F) ∧
+        z.user = u.user ∧ CleanupBound S F n (price+rate*(1+(setup+swaps*swapVolumeRate p.w)*p.cells)+
+          3*cleanupWeight (S.L (embed src)) (S.R (embed src))+basisRate*V+390) ∧
+        HelperFan fan (Function.update x helper y) F ∧
+        ∀ s h, y (copyAddress.symm (AffineFieldProgram.run (selectedWord (p.w+1) spec.edge) s,h)) =
+          x helper (copyAddress.symm (s,h))
+
+/-- Apply the selected basis changes around the framed interval worker. -/
+theorem scheduledRowBasisConversion {P U : Type} {T Q : ℕ} (host : P → Pr P T Q prime U)
+    (base : Fin rowT ↪ Fin T) (out : Fin (142081+2) ↪ Fin T) (apart : ∀ i j, base i ≠ out j)
+    (ports : Fin 8 ↪ Fin T) (baseOff : ∀ j, base j ∉ frameSlots ports)
+    (outOff : ∀ j, out j ∉ frameSlots ports) (entry framed : Pr P T Q prime U)
+    (chain : SuspendedBank host (entry.seq (clearWorkTapes (frameSlots ports))) (frameSlots ports) framed)
+    (capacity : let q := 7+(CyclicRowCycle.states 142080+5)+4; q+q ≤ Q)
+    (swapRoom : rowSwapBlock.states ≤ Q) (stage : Fin 9) (phase : StageRun)
+    (j : CopyIndex ⊕ MoveIndex) :
+    let spec := basisOccurrence j
+    let index := spec.child stage phase
+    let N := rowSwapBlock.tapes+35
+    let ports := Fin.castAddEmb T (n := N)
+    let src := (scheduledRecordPorts ports) 24
+    let share := Record.payloadBank ((scheduledRecordPorts (Function.Embedding.refl (Fin N))) 24) (base rowSource)
+    let table := fun l => embProg share id (host l)
+    ∃ (A B' : List (FlatCoordinateSchedule.Op 16)) (L : ℕ) (embed : Fin (N+T) ↪ Fin L)
+      (fan : Fin (142081+2) ↪ Fin L) (a : Fin (FlatCoordinateCleanSchedule.tapeCount A) ↪ Fin L)
+      (b : Fin (FlatCoordinateCleanSchedule.tapeCount B') ↪ Fin L),
+    let helper := spec.owner stage phase
+    embed src = fan (helper.castAdd 2) ∧
+    (∀ k, k ≠ src → ∀ i, fan i ≠ embed k) ∧
+    (∀ k, k ≠ segmentSource A → ∀ i, fan i ≠ a k) ∧
+    (∀ k, k ≠ segmentSource B' → ∀ i, fan i ≠ b k) ∧ CopyBasisSeedLayout embed fan A B' a b ∧
+    (stateCount (FlatCoordinateCleanSchedule.program A) ≤ Q →
+     stateCount (FlatCoordinateCleanSchedule.program B') ≤ Q →
+    ∃ (code : Pr P L Q prime U) (setup swaps rate basisRate : ℕ),
+    ∀ (p : CutoffNodeInput) (blocks : ℕ), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
+    p.root.beforeH = blocks*prime^(64*p.root.width) → 64*p.cutoff < 49*(p.w+1) →
+    ∀ D R : ℝ, (∀ c : CutoffNodeInput, c.node.width < p.node.width →
+      c.root.Positive → 142080^(c.depth+1) ∣ c.root.rows →
+      c.root.beforeH = blocks*prime^(64*c.root.width) → c.cutoff < c.node.width →
+      MoveRowRun host entry base out c (cutoffTreeBudget D R c.cutoff (c.depth-c.path.length) c.node)) →
+    let available := fun S : Stacks T prime =>
+      MoveControls p ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans rowRegisters)
+        rowDirectory (rowRegisters 38) rowCounters rowTemp rowBuffer (embStk base S) ∧
+      ∀ j, j ∉ Set.range (rowSmall.trans base) → S.L j = [] ∧ S.R j = []
+    let price := cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node index)+
+      (prime+9)*(600*p.cells)+2000001100*p.cells+3*(1192*p.cells+4)+4*T+2
+    BasisPayloadEffect table code ports src share embed fan A B' a b helper spec available p price setup swaps rate basisRate ) := by
+  intro spec index N ports src share table
+  obtain ⟨worker,program,setup,swaps,rate,run⟩ := scheduledRowBasisPayload host base out apart _ baseOff outOff entry framed chain capacity swapRoom stage phase j
+  obtain ⟨A,B',basis⟩ := placedBasisInterval _ _ _ spec.ordered spec.fits spec.profile
+  obtain ⟨L,embed,fan,a,b,shared,privateBank,privateA,privateB,seeds,wrap⟩ := basis src (spec.owner stage phase)
+  refine ⟨A,B',L,embed,fan,a,b,shared,privateBank,privateA,privateB,seeds,?_⟩
+  intro qa qb
+  obtain ⟨code,basisRate,convert⟩ := wrap table program qa qb
+  refine ⟨code,setup,swaps,rate,basisRate,?_⟩
+  intro p blocks pos rows label wide D R smaller available price
+  unfold BasisPayloadEffect
+  intro W M inst ready clean V work record dest q initial x u S seed seedFrame stored free privateReady live pre post
+  obtain ⟨op,_,pack,transfer,childRun⟩ := run p blocks pos rows label wide D R smaller
+  let lane := phaseIntervalChild spec.lo spec.hi (p.w+1) W
+  let size := phaseIntervalChild_volume spec.ordered spec.fits (p.w+1) W
+  have stagePositive : 0 < W := Nat.pos_of_mul_pos_left (show 0 < V by
+    rw [show V = p.cells from p.stageCells]
+    exact Nat.mul_pos (pow_pos (pow_pos Shared50ModularControl.prime_prime.pos _) _) (Nat.mul_pos p.idlePositive (by decide)))
+  have runInterval := pack record dest q price available
+    (fun same => transfer (fun k h => ⟨(same k h).1.symm,(same k h).2.symm⟩)) childRun
+  apply convert (p.w+1) W stagePositive x u S (price+rate*(1+(setup+swaps*swapVolumeRate p.w)*p.cells)) live pre post
+  intro loaded v D' word basisFrame
+  have frame k (ne : k ≠ src) := And.intro ((basisFrame k ne).1.trans (seedFrame k ne).1) ((basisFrame k ne).2.trans (seedFrame k ne).2)
+  suffices result : ∃ z F n, Exec table program (mk v D') n (mk z F) ∧ z.user = v.user ∧
+      CleanupBound D' F n (price+3*cleanupWeight (D'.L src) (D'.R src)+rate*(1+(setup+swaps*swapVolumeRate p.w)*p.cells)) ∧
+      ready record dest q (fun k => Shared50RecursiveNodeRows.transpose (one_dvd lane.rows)
+        (fun k => loaded (k.cast size)) (k.cast size.symm)) F ∧ clean F ∧ available (embStk share F) by
+    obtain ⟨z,F,n,run,user,bill,out,_⟩ := result
+    refine ⟨z,F,n,run,user,?_,fun h => ?_⟩
+    · rw [Nat.add_right_comm price] at bill
+      exact bill
+    · simpa only [List.map_ofFn] using out.src h
+  apply runInterval (fun k => loaded (k.cast size)) v D'
+  · apply stored.returnPayload (outBank := scheduledRecordPorts ports)
+      (fun k ne => frame _ ((scheduledRecordPorts ports).injective.ne ne))
+    intro h
+    simpa only [List.map_ofFn,Fin.cast_cast,Fin.cast_refl,id_eq] using (word h).symm
+  · intro k hk
+    have ne : ports k ≠ (scheduledRecordPorts ports) 24 := by
+      intro eq
+      have e := congrArg Fin.val eq
+      change k.val = 24 at e
+      omega
+    exact ⟨(frame _ ne).1.trans (free k hk).1,(frame _ ne).2.trans (free k hk).2⟩
+  · apply transfer _ privateReady
+    intro k ne
+    have off : share k ≠ (scheduledRecordPorts ports) 24 := by
+      rw [← show share (base rowSource) = (scheduledRecordPorts ports) 24 from Record.payloadBank_shared ..]
+      exact share.injective.ne ne
+    exact ⟨(frame _ off).1.symm,(frame _ off).2.symm⟩
+
+/-- Route the enabled MOVE interval on either side of COPY to its literal owner
+tapes. Only the child positions of the selected edges enter the price. -/
+theorem scheduledRowOwnerInterval {P U : Type} {T Q : ℕ} (host : P → Pr P T Q prime U)
+    (base : Fin rowT ↪ Fin T) (out : Fin (142081+2) ↪ Fin T) (apart : ∀ i j, base i ≠ out j)
+    (ports : Fin 8 ↪ Fin T) (baseOff : ∀ j, base j ∉ frameSlots ports)
+    (outOff : ∀ j, out j ∉ frameSlots ports) (entry framed : Pr P T Q prime U)
+    (chain : SuspendedBank host (entry.seq (clearWorkTapes (frameSlots ports))) (frameSlots ports) framed)
+    (capacity : let q := 7+(CyclicRowCycle.states 142080+5)+4; q+q ≤ Q) :
+    ∃ code : Fin nodeChildren5.length → Pr P T Q prime U, ∀ (p : CutoffNodeInput) (blocks : ℕ),
+    p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
+    p.root.beforeH = blocks*prime^(64*p.root.width) →
+    ∀ (stage : Fin 9) (phase : StageRun) (afterCopy : Bool),
+    let index := fun e => phaseChildPositions.choose (stage,phase,e)
+    let edges := List.ofFn (selectedPhaseIndex afterCopy)
+    64*p.cutoff < 49*(p.w+1) →
+    ∀ D R : ℝ, (∀ c : CutoffNodeInput, c.node.width < p.node.width →
+      c.root.Positive → 142080^(c.depth+1) ∣ c.root.rows →
+      c.root.beforeH = blocks*prime^(64*c.root.width) → c.cutoff < c.node.width →
+      MoveRowRun host entry base out c (cutoffTreeBudget D R c.cutoff (c.depth-c.path.length) c.node)) →
+    ∀ stock, 1192*p.cells+4 ≤ stock →
+    let ready := fun S : Stacks T prime =>
+      MoveControls p ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans rowRegisters)
+        rowDirectory (rowRegisters 38) rowCounters rowTemp rowBuffer (embStk base S) ∧
+      ∀ j, j ∉ Set.range (rowSmall.trans base) → S.L j = [] ∧ S.R j = []
+    let bank := fun j : Fin 142081 => Record.payloadBank j (base rowSource)
+    let table := fun l : Fin 142081 × P => embProg (bank l.1) (Prod.mk l.1) (host l.2)
+    let target := fun e : MoveIndex => ownerTape stage phase.1 phase.2 (paidRegister e.val)
+    let program := fun e => embProg (bank (target e)) (Prod.mk (target e)) (code (index e))
+    let price := fun e => cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1))
+      (scheduledChild prime p.node (index e))+(prime+9)*(600*p.cells)+2000000000*p.cells+3*stock+1100*p.cells+4*T+2
+    ∃ steps : List (PhaseBandMove p stage phase (fun _ => True)),
+      steps.map PhaseBandMove.edge = edges ∧ (steps.map (fun op => op.move.index)).Nodup ∧
+      ∀ (data : Fin 142081 → Fin p.cells → ZMod 2) u S,
+      (∀ j, RecordPayload (j.castAdd T) (fun _ => blank) 0 (data j) S) →
+      (∀ j : Fin 142081, cleanupWeight (S.L (j.castAdd T)) (S.R (j.castAdd T)) ≤ stock) →
+      ready (embStk (Fin.natAddEmb 142081) S) →
+      let result := steps.foldl (fun x op => Function.update x (target op.edge) (op.move.apply (x (target op.edge)))) data
+      ∃ z F n, Exec table (edges.foldr (fun e tail => (program e).seq tail) (.act .done)) (mk u S) n (mk z F) ∧
+        z.user = u.user ∧ CleanupBound S F n ((edges.map price).sum+1) ∧
+        (∀ j, RecordPayload (j.castAdd T) (fun _ => blank) 0 (result j) F) ∧
+        (∀ j : Fin 142081, cleanupWeight (F.L (j.castAdd T)) (F.R (j.castAdd T)) ≤ stock) ∧
+        ready (embStk (Fin.natAddEmb 142081) F) := by
+  choose code run using fun i => scheduledRowMove host base out apart ports baseOff outOff entry framed chain i capacity
+  refine ⟨code,?_⟩
+  intro p blocks pos rows label stage phase afterCopy index edges wide D R smaller stock fits ready bank table target program price
+  obtain ⟨steps,order,nd⟩ := selectedPhaseMoves p blocks pos rows label stage phase afterCopy (fun _ => True) (fun _ => wideChildActive p _ wide) (fun _ => trivial)
+  refine ⟨steps,order,nd,?_⟩
+  have transfer {S F : Stacks T prime} (same : ∀ j, j ≠ base rowSource → S.L j = F.L j ∧ S.R j = F.R j)
+      (h : ready S) : ready F := by
+    refine ⟨h.1.restore ?_,?_⟩
+    · intro j hj
+      have miss : j ≠ rowSource := fun eq =>
+        (show rowSource ∉ List.ofFn rowParentHeaders ++ rowScratch by decide) (eq ▸ hj)
+      have preserved := same _ (base.injective.ne miss)
+      exact ⟨preserved.1.symm,preserved.2.symm⟩
+    · intro j off
+      have preserved := same j (fun eq => off ⟨56,eq.symm⟩)
+      exact ⟨preserved.1.symm.trans (h.2 j off).1,preserved.2.symm.trans (h.2 j off).2⟩
+  change steps.map PhaseBandMove.edge = edges at order
+  rw [← order]
+  have charge (ls : List (PhaseBandMove p stage phase (fun _ => True))) :
+      (ls.map PhaseBandMove.edge).map price = ls.map (price ∘ PhaseBandMove.edge) := by
+    induction ls with
+    | nil => rfl
+    | cons op tail ih => exact congrArg (List.cons (price op.edge)) ih
+  simp only [List.foldr_map,charge]
+  apply moveOwnerSequence host (base rowSource) code stage phase PhaseBandMove.edge steps
+    (fun op => op.move.apply) (price ∘ PhaseBandMove.edge) stock ready transfer
+  intro op mem x u S data weight h
+  have atEdge : op.move.index = index op.edge := op.position
+  have call := scheduledChildCallOfSmaller pos rows label smaller op.move.index op.move.child
+    op.move.node op.move.root op.move.depth op.move.path op.move.cutoff op.move.active
+  rw [← op.position]
+  obtain ⟨z,F,n,exec,user,cost,result,ctrl,stockBound,clean⟩ := run op.move.index p op.move.child op.move.node
+    x u S data op.move.root op.move.cutoff stock fits ⟨h.1,weight,h.2⟩ _ call
+  have priced : CleanupBound S F n (price op.edge) := by
+    dsimp only [price]
+    rw [← atEdge]
+    exact cost
+  exact ⟨z,F,n,exec,user,priced,op.move.castOutput x _ _ result,stockBound,ctrl,clean⟩
+
 /-- Install the row dispatcher with disjoint concrete MOVE registers and split tapes. -/
 theorem concreteRecursiveRows {U K : Type} (blocks : ℕ) :
     ∃ states : ℕ, ∀ {Q : ℕ}, states ≤ Q →
@@ -807,6 +1154,7 @@ theorem concreteRecursiveRows {U K : Type} (blocks : ℕ) :
     (∀ i, rowMergeBank base out apart i ∉ frameSlots ports) ∧ (∀ i, base i ∉ frameSlots ports) ∧
     (∀ i, out i ∉ frameSlots ports) ∧
     ∃ (A : Type) (outer : A → Pr A Z Q prime U) (entry : A) (branch snapshot framed : Pr A Z Q prime U),
+      (∃ code, RowMoveSequence outer (.call entry) base out code) ∧
       RowHeaderSnapshot outer snapshot base ports ∧
       SuspendedBank outer (((.call entry) : Pr A Z Q prime U).seq (clearWorkTapes (frameSlots ports)))
         (frameSlots ports) framed ∧
@@ -842,9 +1190,10 @@ theorem concreteRecursiveRows {U K : Type} (blocks : ℕ) :
   obtain ⟨states,build⟩ := installedRecursiveRows (U := U) (K := K) blocks rowFan rowHeaders rowCompare
     rowRegisters rowDirectory rowCounters rowSplit rowSource rowTemp rowBuffer (mapped ▸ (show reset.Nodup by decide).map rowSmall.injective)
     (by rw [← mapped]; simpa [rowSource] using (show (56 : Fin 57) ∉ reset by decide))
-  refine ⟨states,?_⟩
+  let q := 7+(CyclicRowCycle.states 142080+5)+4
+  refine ⟨max states (q+q),?_⟩
   intro Q capacity
-  obtain ⟨N,P,build⟩ := build capacity
+  obtain ⟨N,P,build⟩ := build ((le_max_left ..).trans capacity)
   refine ⟨N,P,?_⟩
   intro caller Label Prog
   let regs := rowRegisters.trans caller
@@ -890,7 +1239,9 @@ theorem concreteRecursiveRows {U K : Type} (blocks : ℕ) :
     funext j
     fin_cases j <;> rfl
   obtain ⟨snapshot,save⟩ := rowHeaderSnapshotCode outer base ports baseOff
-  refine ⟨A,outer,entry,branch,snapshot,_,save,chain,?_⟩
+  have sequence := scheduledRowMoves outer base out apartBanks ports baseOff outOff (.call entry) _ chain
+    ((le_max_right ..).trans capacity)
+  refine ⟨A,outer,entry,branch,snapshot,_,sequence,save,chain,?_⟩
   constructor
   · intro p price actual
     unfold FramedMoveRowRun

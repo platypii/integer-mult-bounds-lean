@@ -69,7 +69,7 @@ def IdlePackOn {U K : Type} {T : ℕ} (blocks : ℕ)
           ready record dest q y F ∧ clean F ∧ valid (embStk share F) ∧
           parentIntervalRead stage k (p.w+1) W x y
 
-private theorem wideChildActive (p : CutoffNodeInput) (index : Fin nodeChildren5.length)
+theorem wideChildActive (p : CutoffNodeInput) (index : Fin nodeChildren5.length)
     (wide : 64*p.cutoff < 49*(p.w+1)) : p.cutoff < (scheduledChild prime p.node index).width := by
   change p.cutoff < nodeChildren5[index.val]*(p.node.width/64)
   rw [p.width,Nat.mul_div_cancel_left _ (by decide)]
