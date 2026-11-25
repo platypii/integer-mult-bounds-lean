@@ -60,18 +60,12 @@ def RecursiveRowClosure [M8.Machine.Net] (call wide : CutoffNodeInput → ℕ �
         (scheduledChild prime p.node i))) →
   ∀ p, valid p → call p (cutoffTreeBudget D R p.cutoff (p.depth-p.path.length) p.node)
 
-abbrev HeaderRowClosure {P U : Type} {T Q : ℕ} (host : P → Pr P T Q prime U) (entry : P)
-    (wide : Pr P T Q prime U) (src dst : Fin (142081+2) ↪ Fin T) (headers : Fin 12 → Fin T)
-    (cmp : Fin 10 ↪ Fin T) (privateTape : Fin T → Prop) (blocks : ℕ) (D R : ℝ) : Prop :=
-  let run := fun code => HeaderRowRun host code src dst headers cmp privateTape
-  RecursiveRowClosure (run (.call entry)) (run wide) blocks D R
-
 theorem headerRowDispatchAt {P U : Type} {T Q : ℕ} (host : P → Pr P T Q prime U) (entry : P)
-    (src dst : Fin (142081+2) ↪ Fin T) (headers : Fin 12 → Fin T) (cmp : Fin 10 ↪ Fin T) (privateTape : Fin T → Prop)
+    (src dst : Fin (142081+2) ↪ Fin T) (headers : Fin 12 → Fin T) (cmp : Fin 10 ↪ Fin T) (ready : CutoffNodeInput → Stacks T prime → Prop)
     (wide band : Pr P T Q prime U) (installed : host entry = recursiveBandDispatch cmp wide band)
     (D R : ℝ) (room : 1 ≤ D) :
     let price := fun c : CutoffNodeInput => cutoffTreeBudget D R c.cutoff (c.depth-c.path.length) c.node
-    let run := fun code => HeaderRowRun host code src dst headers cmp privateTape
+    let run := fun code c => HeaderRowRunFrom host code src dst headers cmp (ready c) c
     let work := fun p : CutoffNodeInput =>
       ⌊(D-1)*((volume prime p.node : ℝ)*(p.node.width : ℝ)^M8.Machine.BudgetBound.tau)⌋₊ +
       ∑ i : Fin nodeChildren5.length, cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1))
@@ -107,13 +101,13 @@ theorem headerRowDispatchAt {P U : Type} {T Q : ℕ} (host : P → Pr P T Q prim
   omega
 
 theorem headerRowDispatch {P U : Type} {T Q : ℕ} (host : P → Pr P T Q prime U) (entry : P)
-    (src dst : Fin (142081+2) ↪ Fin T) (headers : Fin 12 → Fin T) (cmp : Fin 10 ↪ Fin T) (privateTape : Fin T → Prop)
+    (src dst : Fin (142081+2) ↪ Fin T) (headers : Fin 12 → Fin T) (cmp : Fin 10 ↪ Fin T) (ready : CutoffNodeInput → Stacks T prime → Prop)
     (wide band : Pr P T Q prime U) (installed : host entry = recursiveBandDispatch cmp wide band)
     (D R : ℝ) (room : 1 ≤ D) (blocks : ℕ) :
     let price := fun c : CutoffNodeInput => cutoffTreeBudget D R c.cutoff (c.depth-c.path.length) c.node
     let valid := fun c : CutoffNodeInput => c.root.Positive ∧ 142080^(c.depth+1) ∣ c.root.rows ∧
       c.root.beforeH = blocks*prime^(64*c.root.width) ∧ c.cutoff < c.node.width
-    let run := fun code => HeaderRowRun host code src dst headers cmp privateTape
+    let run := fun code c => HeaderRowRunFrom host code src dst headers cmp (ready c) c
     let work := fun p : CutoffNodeInput =>
       ⌊(D-1)*((volume prime p.node : ℝ)*(p.node.width : ℝ)^M8.Machine.BudgetBound.tau)⌋₊ +
       ∑ i : Fin nodeChildren5.length, cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1))
@@ -128,7 +122,7 @@ theorem headerRowDispatch {P U : Type} {T Q : ℕ} (host : P → Pr P T Q prime 
   generalize eq : p.node.width = width
   induction width using Nat.strong_induction_on generalizing p with
   | h width ih =>
-    apply headerRowDispatchAt host entry src dst headers cmp privateTape wide band installed D R room p ok.2.2.2 (base p ok)
+    apply headerRowDispatchAt host entry src dst headers cmp ready wide band installed D R room p ok.2.2.2 (base p ok)
     intro above
     apply step p ok above
     intro i c child root depth path cut live

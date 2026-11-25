@@ -105,9 +105,9 @@ theorem installedMoveSequence {U K : Type} {T : ℕ} (blocks : ℕ)
     (let q := 7+(CyclicRowCycle.states 142080+5)+4; q+q ≤ Q) →
     ∀ (wide : Prog) (workers : K → Prog), ∃ (dst : Fin (142081+2) ↪ Fin (T+N)) (host : Label → Prog) (code : Fin nodeChildren5.length → Pr Label ((T+N)+10) Q prime U),
     (∀ k, host (some (.inr k)) = workers k) ∧
-    HeaderRowClosure host none wide (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
-      dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))
-      blocks D R ∧
+    RecursiveRowClosure
+      (ScheduledMoveEntry host split caller dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs))
+      (ScheduledMoveRun host wide split caller dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs)) blocks D R ∧
     ∀ (p : CutoffNodeInput),
       p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
       p.root.beforeH = blocks*prime^(64*p.root.width) →

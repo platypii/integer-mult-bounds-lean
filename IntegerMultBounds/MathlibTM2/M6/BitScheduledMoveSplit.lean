@@ -153,10 +153,33 @@ theorem scheduledMoveSplit {U : Type} {T Q : ℕ}
         ∀ j, keep j → (∀ k, returnedMergeBank saved (childReturnFan dst) disjoint k ≠ j) →
           F.L j = S.L j ∧ F.R j = S.R j
       ∀ price,
-      (HeaderRowRunFrom host childCode fan dst (moveSeedHeaders r fields cut) cmp
-        (fun F => (∀ j, privateTape j → F.L j = S.L j ∧ F.R j = S.R j) ∧
-          MoveControlBound fan (moveReturnPorts.trans bank) c.cells F) c price →
-        execute childCode price (fun _ => False)) ∧
+      (∀ keep : Fin T → Prop, (∀ j, keep j → privateTape j) →
+        (∀ (rows : Fin 142081 → Fin c.cells → ZMod 2) a D,
+          (∀ j, privateTape j → D.L j = S.L j ∧ D.R j = S.R j) →
+          MoveControlBound fan (moveReturnPorts.trans bank) c.cells D →
+          ParentStageWords (fun j => fan (j.castAdd 2)) fan c.cells rows D →
+          (∀ j, D.R (moveSeedHeaders r fields cut j) = nodeSeedWords c j) →
+          (D.R (cmp 0)).length = c.w → D.R (cmp 1) = binSyms c.root.width.size c.cutoff →
+          (∀ j : Fin 10, 2 ≤ j.val → D.R (cmp j) = []) →
+          ∃ b G n, Exec host childCode (mk a D) n (mk b G) ∧ b.user = a.user ∧
+            CleanupBound D G n price ∧
+            (∃ out, ParentStageWords (fun j => dst (j.castAdd 2)) dst c.cells out G ∧
+              packedChildOutput (c.w+1) c.cells rows out) ∧
+            ∀ j, keep j → G.L j = D.L j ∧ G.R j = D.R j) →
+        execute childCode price keep) ∧
+      (∀ {k : ℕ} (frame : Fin k ↪ Fin T),
+        let slots := frameSlots frame
+        let cleared := childCode.seq (clearWorkTapes slots)
+        ∀ entry, SuspendedBank host cleared slots entry →
+        (∀ j ∈ slots, privateTape j) → (∀ j, dst j ∉ slots) →
+        (∀ j, moveSeedHeaders r fields cut j ∉ slots) →
+        (∀ j, privateTape j → j ∉ slots → S.L j = [] ∧ S.R j = []) →
+        HeaderRowRunFrom host childCode fan dst (moveSeedHeaders r fields cut) cmp
+          (fun F => (∀ j, privateTape j → F.L j = [] ∧ F.R j = []) ∧
+            MoveControlBound fan (moveReturnPorts.trans bank) c.cells F) c price →
+        execute entry
+          (price+4*slots.length+1+(prime+8)*(slots.map
+            (fun j => (S.L j).length+(S.R j).length+2)).sum) (fun j => j ∈ slots)) ∧
       (∀ {V H : ℕ} (parentFan : Fin (142081+2) ↪ Fin H) (ret : Fin 3 ↪ Fin H)
         (apart : ∀ a b, ret a ≠ parentFan b) (place : Fin H ↪ Fin T) (y : Fin 142081 → Fin V → ZMod 2),
         ParentStageWords (fun j => place (parentFan (j.castAdd 2))) (parentFan.trans place) V y S →
@@ -237,56 +260,69 @@ theorem scheduledMoveSplit {U : Type} {T Q : ℕ}
       Exec host code (mk z F) m (mk last G) → last.user = z.user → CleanupBound F G m budget →
       (∃ out, ParentStageWords (fun j => dst (j.castAdd 2)) dst c.cells out G ∧ packedChildOutput (c.w+1) c.cells (Fin.lastCases (fun _ => 0) (fun row j => y (finProdFinEquiv (j,row)))) out) →
       (∀ j, keep j → G.L j = S.L j ∧ G.R j = S.R j) → execute code budget keep by
-    constructor
-    · intro branch
-      obtain ⟨last,G,m,call,same,bill,out⟩ := branch _ z F ⟨unchangedFrame,splitControlBound bank F unused space⟩ rows allHeaders clockAt cutWord emptyAt
-      exact finishCall _ _ _ last G m call same bill out (fun _ h => h.elim)
-    · intro V H parentFan ret apart place data parentWords controlStock slots cleared label procedures owned outputOff headersAway vacant worker
-      have distinctSlots : slots.Nodup := by
-        simpa [slots,frameSlots] using (List.nodup_finRange _).map (moveFramePorts parentFan ret apart place).injective
-      have installed : SuspendedBank host cleared slots (frameEntry label cleared _ le_rfl) := by
-        simpa only [slots,frameSlots,List.map_reverse,List.map_map,Function.comp_def] using
-          frameProcedure_installed (moveFramePorts parentFan ret apart place) label cleared host procedures _ le_rfl
-      have inputOff k : fan k ∉ slots := fun mem => (outside _ (owned _ mem)).1 _ rfl
-      have cmpOff k : cmp k ∉ slots := fun mem => (outside _ (owned _ mem)).2.2 _ rfl
-      have bankOffFrame j : bank j ∉ slots := fun mem => (outside _ (owned _ mem)).1 j rfl
-      obtain ⟨last,G,m,call,same,bill,out,restored⟩ := worker.suspend distinctSlots installed inputOff outputOff
-        headersAway cmpOff _ z F (by
-          constructor
-          · intro j hj
-            by_cases mem : j ∈ slots
-            · simp [clearSlots,replaceBank,mem]
-            · simpa [clearSlots,replaceBank,mem] using
-                And.intro ((unchangedFrame j hj).1.trans (vacant j hj mem).1)
-                  ((unchangedFrame j hj).2.trans (vacant j hj mem).2)
-          · apply splitControlBound bank
-            · intro j off
-              simpa [clearSlots,replaceBank,bankOffFrame] using unused j off
-            · intro j
-              simpa [clearSlots,replaceBank,bankOffFrame] using space j) rows allHeaders clockAt cutWord emptyAt
-      let frameSize := fun j => (S.L j).length+(S.R j).length+2
-      have mass := List.map_congr_left (l := slots) (f := fun j => (F.L j).length+(F.R j).length+2)
-        (g := frameSize) (fun j hj => by
-          rw [(unchangedFrame j (owned j hj)).1,(unchangedFrame j (owned j hj)).2])
-      have count : slots.length = 3+(142081+2) := by simp [slots,frameSlots]
-      have total := parentMoveFrameCost parentFan ret apart place S data parentWords
-      change (slots.map frameSize).sum = _ at total
-      rw [mass,count,total] at bill
-      have controlBound : (∑ j, frameSize (place (ret j))) +
-          (∑ j : Fin 2, frameSize (place (parentFan (j.natAdd 142081)))) ≤ tapeCharge cleanupWeight (moveControlPorts (parentFan.trans place) (ret.trans place)) S := by
-        have small j : frameSize j ≤ cleanupWeight (S.L j) (S.R j) := by dsimp [frameSize,cleanupWeight]; omega
-        simp only [moveControlPorts,tapeCharge,List.map_append,List.sum_append,List.map_ofFn,List.sum_ofFn,Function.comp_apply]
-        exact Nat.add_le_add (Finset.sum_le_sum (fun j _ => small _)) (Finset.sum_le_sum (fun j _ => small _))
-      apply finishCall _ _ _ last G m call same _ out (fun j hj =>
-        ⟨(restored j hj).1.trans (unchangedFrame j (owned j hj)).1,
-         (restored j hj).2.trans (unchangedFrame j (owned j hj)).2⟩)
-      intro js nd
-      apply (bill js nd).trans
-      apply Nat.add_le_add_left
-      apply Nat.add_le_add_left
-      apply Nat.mul_le_mul_left
-      rw [Nat.add_left_comm]
-      exact Nat.add_le_add_left (controlBound.trans controlStock) _
+    refine ⟨?_,?_⟩
+    · intro keep subset branch
+      obtain ⟨last,G,m,call,same,bill,out,frame⟩ := branch _ z F unchangedFrame
+        (splitControlBound bank F unused space) rows allHeaders clockAt cutWord emptyAt
+      apply finishCall _ _ _ last G m call same bill out
+      intro j hj
+      have before := unchangedFrame j (subset j hj)
+      exact ⟨(frame j hj).1.trans before.1,(frame j hj).2.trans before.2⟩
+    · refine (fun h (f : _ → _) => And.intro h (f h)) ?_ ?_
+      · intro k ports slots cleared entry installed owned outputOff headersAway vacant worker
+        have distinctSlots : slots.Nodup := by
+          simpa [slots,frameSlots] using (List.nodup_finRange _).map ports.injective
+        have inputOff k : fan k ∉ slots := fun mem => (outside _ (owned _ mem)).1 _ rfl
+        have cmpOff k : cmp k ∉ slots := fun mem => (outside _ (owned _ mem)).2.2 _ rfl
+        have bankOffFrame j : bank j ∉ slots := fun mem => (outside _ (owned _ mem)).1 j rfl
+        obtain ⟨last,G,m,call,same,bill,out,restored⟩ := worker.suspend distinctSlots installed inputOff outputOff
+          headersAway cmpOff _ z F (by
+            constructor
+            · intro j hj
+              by_cases mem : j ∈ slots
+              · simp [clearSlots,replaceBank,mem]
+              · simpa [clearSlots,replaceBank,mem] using
+                  And.intro ((unchangedFrame j hj).1.trans (vacant j hj mem).1)
+                    ((unchangedFrame j hj).2.trans (vacant j hj mem).2)
+            · apply splitControlBound bank
+              · intro j off
+                simpa [clearSlots,replaceBank,bankOffFrame] using unused j off
+              · intro j
+                simpa [clearSlots,replaceBank,bankOffFrame] using space j) rows allHeaders clockAt cutWord emptyAt
+        have sizes := List.map_congr_left (l := slots)
+          (f := fun j => (F.L j).length+(F.R j).length+2)
+          (g := fun j => (S.L j).length+(S.R j).length+2) (fun j hj => by
+            rw [(unchangedFrame j (owned j hj)).1,(unchangedFrame j (owned j hj)).2])
+        rw [sizes] at bill
+        exact finishCall _ _ _ last G m call same bill out (fun j hj =>
+          ⟨(restored j hj).1.trans (unchangedFrame j (owned j hj)).1,
+           (restored j hj).2.trans (unchangedFrame j (owned j hj)).2⟩)
+      · intro suspend V H parentFan ret apart place data parentWords controlStock slots cleared label procedures owned outputOff headersAway vacant worker
+        have installed : SuspendedBank host cleared slots (frameEntry label cleared _ le_rfl) := by
+          simpa only [slots,frameSlots,List.map_reverse,List.map_map,Function.comp_def] using
+            frameProcedure_installed (moveFramePorts parentFan ret apart place) label cleared host procedures _ le_rfl
+        obtain ⟨last,G,n,call,same,bill,out,size,restored⟩ := suspend
+          (moveFramePorts parentFan ret apart place) _ installed owned outputOff headersAway vacant worker
+        let frameSize := fun j => (S.L j).length+(S.R j).length+2
+        have count : slots.length = 3+(142081+2) := by simp [slots,frameSlots]
+        have total := parentMoveFrameCost parentFan ret apart place S data parentWords
+        change (slots.map frameSize).sum = _ at total
+        change CleanupBound S G n (price+4*slots.length+1+(prime+8)*(slots.map frameSize).sum+2000000000*p.cells+3*bound) at bill
+        rw [count,total] at bill
+        have controlBound : (∑ j, frameSize (place (ret j))) +
+            (∑ j : Fin 2, frameSize (place (parentFan (j.natAdd 142081)))) ≤ tapeCharge cleanupWeight (moveControlPorts (parentFan.trans place) (ret.trans place)) S := by
+          have small j : frameSize j ≤ cleanupWeight (S.L j) (S.R j) := by dsimp [frameSize,cleanupWeight]; omega
+          simp only [moveControlPorts,tapeCharge,List.map_append,List.sum_append,List.map_ofFn,List.sum_ofFn,Function.comp_apply]
+          exact Nat.add_le_add (Finset.sum_le_sum (fun j _ => small _)) (Finset.sum_le_sum (fun j _ => small _))
+        refine ⟨last,G,n,call,same,?_,out,size,restored⟩
+        intro js nd
+        apply (bill js nd).trans
+        repeat apply Nat.add_le_add_left
+        repeat apply Nat.add_le_add_right
+        apply Nat.add_le_add_left
+        apply Nat.mul_le_mul_left
+        rw [Nat.add_left_comm]
+        exact Nat.add_le_add_left (controlBound.trans controlStock) _
   intro code budget keepTape last G m call same callCost out restored
   obtain ⟨y,returned,action⟩ := out
   have rowsOut := ParentStageWords.returnFan (bank := Function.Embedding.refl (Fin T)) returned

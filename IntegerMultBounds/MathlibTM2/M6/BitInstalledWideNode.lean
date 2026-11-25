@@ -58,9 +58,9 @@ theorem installedWideNode {U K : Type} {T : ℕ} (blocks : ℕ)
       ∃ (branch : Proc) (procedures : Option F → Proc), ∀ outer : L → Proc,
         (∀ f, outer (label f) = procedures f) →
         ∀ D R : ℝ, max minLocal minWide ≤ D → minLeaf ≤ R →
-    HeaderRowClosure host none wide (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
-      dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))
-      blocks D R ∧
+    RecursiveRowClosure
+      (ScheduledMoveEntry host split caller dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs))
+      (ScheduledMoveRun host wide split caller dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs)) blocks D R ∧
       ∀ (p : CutoffNodeInput), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
         p.root.beforeH = blocks*prime^(64*p.root.width) →
         (∀ k j, bank k ≠ moveSeedHeaders r fields cut j) → 64*p.cutoff < 49*(p.w+1) →
@@ -181,8 +181,14 @@ private theorem outsidePrefix {b t : ℕ} (base : Fin b ↪ Fin t) (index : ∀ 
   · rintro ge ⟨i,rfl⟩
     exact Nat.not_le_of_gt i.isLt ((index i) ▸ ge)
 
+/-- The wide branch pays for its node and all scheduled calls before dispatch overhead. -/
+noncomputable def wideRowBudget (D R : ℝ) (p : CutoffNodeInput) : ℕ :=
+  ⌊(D-1)*((volume prime p.node : ℝ)*(p.node.width : ℝ)^M8.Machine.BudgetBound.tau)⌋₊ +
+    ∑ i : Fin nodeChildren5.length, cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1))
+      (scheduledChild prime p.node i)
+
 /-- Both branches of this dispatcher return the same packed rows at one tree rate.
-The remaining transport obligation concerns only scheduled recursive calls. -/
+Width induction reduces the remaining installation obligation to the wide branch. -/
 theorem installedRecursiveRows {U K : Type} {T B : ℕ} (blocks : ℕ)
     (inputFan : Fin (142081+2) ↪ Fin B) (inputFields : Fin 12 → Fin B) (compare : Fin 10 ↪ Fin B)
     (registers : Fin 39 ↪ Fin T) (directory : Fin 6 → Fin T) (counters : Fin 9 ↪ Fin T)
@@ -213,17 +219,20 @@ theorem installedRecursiveRows {U K : Type} {T B : ℕ} (blocks : ℕ)
     ∀ (host : Label → Prog) (wide : Prog),
     host none = recursiveBandDispatch (moveComparePorts.trans regs) wide stopCode →
     (∀ f, host (some (.inl f)) = stopProcedures f) →
-    ∃ (Z : ℕ) (W J : Type) (base : Fin B ↪ Fin Z) (out : Fin (142081+2) ↪ Fin Z) (D R : ℝ),
+    ∃ (Z : ℕ) (W J : Type) (base : Fin B ↪ Fin Z) (out : Fin (142081+2) ↪ Fin Z) (D R : ℝ)
+      (archive : Fin 8 ↪ Fin Z), (∀ i j, base i ≠ out j) ∧ (∀ i, base i ∉ frameSlots archive) ∧
+      (∀ i, out i ∉ frameSlots archive) ∧
       ∀ {A : Type} (wideLabel : W → A) (bandLabel : J → A),
       let Proc := Pr A Z Q prime U
-      ∃ (dispatch : Proc) (wideBody : W → Proc) (bandBody : J → Proc),
-      ∀ (outer : A → Proc) (entry : A), outer entry = dispatch →
+      ∃ (branch stop : Proc) (wideBody : W → Proc) (bandBody : J → Proc),
+      ∀ (outer : A → Proc) (entry : A), outer entry = recursiveBandDispatch (compare.trans base) branch stop →
       (∀ f, outer (wideLabel f) = wideBody f) → (∀ j, outer (bandLabel j) = bandBody j) →
       let valid := fun p : CutoffNodeInput => p.root.Positive ∧ 142080^(p.depth+1) ∣ p.root.rows ∧
         p.root.beforeH = blocks*prime^(64*p.root.width) ∧ p.cutoff < p.node.width
-      let actual := HeaderRowRun outer (.call entry) (inputFan.trans base) out (base ∘ inputFields)
+      let rows := fun code => HeaderRowRun outer code (inputFan.trans base) out (base ∘ inputFields)
         (compare.trans base) (fun j => j ∉ Set.range base)
-      let child := ScheduledMoveEntry host split caller dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs)
+      let actual := rows (.call entry)
+      let inner := fun code => ScheduledMoveRun host code split caller dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs)
       (∀ k j, bank k ≠ moveSeedHeaders r fields cut j) →
       let price := fun p : CutoffNodeInput => cutoffTreeBudget D R p.cutoff (p.depth-p.path.length) p.node
       (∀ p, valid p → ∀ lam : ℝ, M8.Machine.BudgetBound.tau ≤ lam → 1-Layer.SelectedMoments.bitSaving < lam →
@@ -232,9 +241,9 @@ theorem installedRecursiveRows {U K : Type} {T B : ℕ} (blocks : ℕ)
             R*(p.node.width : ℝ)^(1-Layer.SelectedMoments.bitSaving)*
               (p.cutoff : ℝ)^(1-(1-Layer.SelectedMoments.bitSaving)))*volume prime p.node) ∧
       (∀ p, valid p → 49*(42*(p.w+1)) ≤ 4096*p.cutoff → actual p (price p)) ∧
-      ((∀ p, valid p → 64*p.cutoff < 49*(p.w+1) → ∀ i : Fin nodeChildren5.length, 4096*p.cutoff < 49*(nodeChildren5[i.val]*(p.w+1)) →
-        ScheduledChildCall actual D R p i → ScheduledChildCall child D R p i) →
-        ∀ p, valid p → actual p (price p)) := by
+      ((∀ p, valid p → 64*p.cutoff < 49*(p.w+1) →
+        rows branch p (wideRowBudget D R p) → inner wide p (wideRowBudget D R p)) →
+        ∀ p, valid p → actual p (price p) ∧ inner (.call none) p (price p)) := by
   obtain ⟨q,build⟩ := installedWideNode (U := U) (K := K) blocks registers directory counters split source temp buffer unique sourceOff
   obtain ⟨s,first⟩ := firstBandCommonRows (U := U) (T := B) blocks
   refine ⟨max q s,?_⟩
@@ -257,16 +266,33 @@ theorem installedRecursiveRows {U K : Type} {T B : ℕ} (blocks : ℕ)
   obtain ⟨body,compile⟩ := band inputFan inputFields (compare.trans front) size
   let D := max (max minLocal minWide) (max 1 bandLocal)
   let R := max (max minLeaf bandLeaf) 0
-  refine ⟨_,Option F,J,base,out,D,R,?_⟩
+  let archive := (((Fin.castLEEmb (by decide : 8 ≤ 12+(80+273))).trans
+    (Fin.natAddEmb H)).trans (Fin.natAddEmb (B+M))).trans ext
+  refine ⟨_,Option F,J,base,out,D,R,archive,?_,?_,?_,?_⟩
+  · intro i j eq
+    have h := congrArg Fin.val eq
+    change i.val = (B+M+size)+j.val at h
+    omega
+  · intro i mem
+    obtain ⟨j,eq⟩ := (mem_frameSlots ..).mp mem
+    have h := congrArg Fin.val eq
+    change B+M+(H+j.val) = i.val at h
+    omega
+  · intro i mem
+    obtain ⟨j,eq⟩ := (mem_frameSlots ..).mp mem
+    have h := congrArg Fin.val eq
+    change B+M+(H+j.val) = (B+M+size)+i.val at h
+    dsimp [size] at h
+    omega
   intro A wideLabel bandLabel Proc
   obtain ⟨stop,stopping⟩ := compile bandLabel
   obtain ⟨branch,procedures,run⟩ := make wideLabel ((compare.trans front).trans work)
-  refine ⟨recursiveBandDispatch (compare.trans base) branch stop,procedures,
+  refine ⟨branch,stop,procedures,
     fun f => embProg ext bandLabel (body f),?_⟩
   intro outer entry dispatch wideInstalled bandInstalled
-  obtain ⟨_,step⟩ := run outer wideInstalled D R (le_max_left ..) ((le_max_left ..).trans (le_max_left ..))
-  intro valid actual child off price
-  dsimp only [actual]
+  obtain ⟨closeInner,step⟩ := run outer wideInstalled D R (le_max_left ..) ((le_max_left ..).trans (le_max_left ..))
+  intro valid rows actual inner off price
+  dsimp only [actual,rows]
   rw [outsidePrefix base (fun _ => rfl)]
   let runs := fun code => HeaderRowRun outer code (inputFan.trans base) out (base ∘ inputFields)
     (compare.trans base) (fun j => B ≤ j.val)
@@ -280,27 +306,39 @@ theorem installedRecursiveRows {U K : Type} {T B : ℕ} (blocks : ℕ)
     exact (paid js nd).trans (Nat.add_le_add_left ((treeLocal_mono (sub_le_sub_right hd 1) bandLeaf _ _ _).trans
       (cutoffTreeBudget_leaf_mono _ (show bandLeaf ≤ R from (le_max_right ..).trans (le_max_left ..)) _ _ _)) _)
   have wideRun (p : CutoffNodeInput) (ok : valid p) (large : 64*p.cutoff < 49*(p.w+1))
-      (children : ∀ i : Fin nodeChildren5.length, 4096*p.cutoff < 49*(nodeChildren5[i.val]*(p.w+1)) → ScheduledChildCall child D R p i) :
+      (children : ∀ i : Fin nodeChildren5.length, 4096*p.cutoff < 49*(nodeChildren5[i.val]*(p.w+1)) → ScheduledChildCall (inner (.call none)) D R p i) :
       runs branch p (⌊(D-1)*((volume prime p.node : ℝ)*(p.node.width : ℝ)^M8.Machine.BudgetBound.tau)⌋₊+
         ∑ i : Fin nodeChildren5.length, cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node i)) := by
     intro x u S empty rows words clock cutoff clear
     apply step p ok.1 ok.2.1 ok.2.2.1 off large children x u S
       (fun j hj => empty j (by change B+M ≤ j.val at hj; omega)) rows words clock cutoff clear
   have roomD : 1 ≤ D := (le_max_left ..).trans (le_max_right ..)
+  have dispatchAt (p : CutoffNodeInput) (ok : valid p) := headerRowDispatchAt outer entry (inputFan.trans base)
+    out (base ∘ inputFields) (compare.trans base) (fun _ S => ∀ j : Fin (((B+M)+size)+((142081+2)+2)), B ≤ j.val → S.L j = [] ∧ S.R j = [])
+    branch stop dispatch D R roomD p ok.2.2.2 (baseRun p ok)
   refine ⟨fun p ok lam exponent gap => cutoffNodeBudget_closed p ok.2.2.2 ok.2.1 D R lam
     (zero_le_one.trans roomD) (le_max_right ..) exponent gap,?_⟩
   constructor
   · intro p ok fits
-    apply headerRowDispatchAt outer entry _ _ _ _ _ branch stop dispatch D R roomD p ok.2.2.2 (baseRun p ok)
+    apply dispatchAt p ok
     intro large
     apply wideRun p ok large
     intro i above
     have limit := Nat.mul_le_mul_right (p.w+1) (nodeChildren5_le i)
     omega
-  · intro transport
-    apply headerRowDispatch outer entry _ _ _ _ _ branch stop dispatch D R roomD blocks baseRun
-    intro p ok large children
-    exact wideRun p ok large (fun i above => transport p ok large i above (children i))
+  · intro link
+    have innerCalls : ∀ p, valid p → inner (.call none) p (price p) := by
+      apply closeInner
+      intro p ok large children
+      exact link p ok large (wideRun p ok large (fun i _ => children i))
+    intro p ok
+    refine ⟨?_,innerCalls p ok⟩
+    apply dispatchAt p ok
+    intro large
+    apply wideRun p ok large
+    intro i _ c node root depth path cut active
+    have validChild : valid c := ⟨root ▸ ok.1,by simpa only [root,depth] using ok.2.1,root ▸ ok.2.2.1,active⟩
+    simpa only [price,cut,depth,path,List.length_append,List.length_singleton,node] using innerCalls c validChild
 
 abbrev rowT := 57+(intervalSplitTapes+1)
 abbrev rowSmall := Fin.castAddEmb (intervalSplitTapes+1) (n := 57)
@@ -317,11 +355,441 @@ abbrev rowHeaders := moveSeedHeaders ((Fin.castLEEmb (by decide : 38 ≤ 39)).tr
   rowDirectory (rowRegisters 38)
 abbrev rowCompare := moveComparePorts.trans rowRegisters
 
+abbrev rowParentHeaders := parentMoveHeaders ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans rowRegisters)
+  rowDirectory (rowRegisters 38)
+
+/-- Snapshot the eight parent words before the splitter overwrites the row registers. -/
+def RowHeaderSnapshot {P U : Type} {T Q : ℕ} (host : P → Pr P T Q prime U)
+    (code : Pr P T Q prime U) (base : Fin rowT ↪ Fin T) (ports : Fin 8 ↪ Fin T) : Prop :=
+  ∀ u S, (∀ i, S.R (ports i) = []) → S.R (base rowTemp) = [] → S.R (base rowBuffer) = [] →
+    ∃ v R n, Exec host code (mk u S) n (mk v {S with R := R}) ∧ v.user = u.user ∧
+      CleanupBound S {S with R := R} n (seedLoadBill (fun i => S.R (base (rowParentHeaders i)))) ∧
+      (∀ i, R (ports i) = S.R (base (rowParentHeaders i))) ∧
+      ∀ j, j ∉ frameSlots ports → R j = S.R j
+
+private theorem rowHeaderSnapshotCode {P U : Type} {T Q : ℕ} (host : P → Pr P T Q prime U)
+    (base : Fin rowT ↪ Fin T) (ports : Fin 8 ↪ Fin T)
+    (outside : ∀ i, base i ∉ frameSlots ports) :
+    ∃ code, RowHeaderSnapshot host code base ports := by
+  have apart i j : ports i ≠ base j := fun eq => outside j ((mem_frameSlots ..).2 ⟨i,eq⟩)
+  have scratch : ∀ i, rowParentHeaders i ≠ rowTemp ∧ rowParentHeaders i ≠ rowBuffer := by decide
+  have regs i : [base (rowParentHeaders i),ports i,base rowTemp,base rowBuffer].Nodup := by
+    simp [apart,(apart i _).symm,base.injective.ne (scratch i).1,base.injective.ne (scratch i).2,
+      base.injective.ne (show rowTemp ≠ rowBuffer by decide)]
+  obtain ⟨code,run⟩ := installChildSeed host ports (Function.Embedding.refl _) (base ∘ rowParentHeaders)
+    (base rowTemp) (base rowBuffer) (fun i j => apart i _) regs
+  refine ⟨code,?_⟩
+  intro u S vacant ht hb
+  let seed : Stacks 8 prime := ⟨[],[],fun _ => [],fun i => S.R (base (rowParentHeaders i))⟩
+  obtain ⟨v,R,n,exec,user,cost,words,off⟩ := run seed u S (fun _ => rfl) vacant ht hb
+  exact ⟨v,R,n,exec,user,cost,fun i => words i (fun h => False.elim (h i rfl)),
+    fun j hj => off j (fun i eq => hj ((mem_frameSlots ..).2 ⟨i,eq⟩))⟩
+
+/-- The merge writes the transposed word to the caller's payload tape and
+uses the splitter's two inner counters alongside the child's returned rows. -/
+def rowMergeSaved : Fin 3 ↪ Fin rowT :=
+  ⟨![rowSource,rowSplit (moveReturnPorts 1),rowSplit (moveReturnPorts 2)],by decide⟩
+
+def rowMergeBank {T : ℕ} (base : Fin rowT ↪ Fin T) (out : Fin (142081+2) ↪ Fin T)
+    (apart : ∀ i j, base i ≠ out j) :=
+  returnedMergeBank (rowMergeSaved.trans base) (childReturnFan out) (fun i j => apart _ _)
+
+theorem rowMergeBank_off_archive {T : ℕ} (base : Fin rowT ↪ Fin T)
+    (out : Fin (142081+2) ↪ Fin T) (apart : ∀ i j, base i ≠ out j) (archive : Fin 8 ↪ Fin T)
+    (baseOff : ∀ i, base i ∉ frameSlots archive) (outOff : ∀ j, out j ∉ frameSlots archive) :
+    ∀ j, rowMergeBank base out apart j ∉ frameSlots archive := by
+  apply Fin.addCases
+  · apply Fin.addCases
+    · apply Fin.addCases
+      · intro i
+        simpa [rowMergeBank,returnedMergeBank] using baseOff (rowMergeSaved 0)
+      · intro i
+        simpa only [rowMergeBank,returnedMergeBank,Function.Embedding.coeFn_mk,
+          Fin.addCases_left,Fin.addCases_right,childReturnFan_owner] using outOff (i.castSucc.castAdd 2)
+    · intro i
+      simpa [rowMergeBank,returnedMergeBank] using baseOff (rowMergeSaved i.succ)
+  · intro i
+    simpa only [rowMergeBank,returnedMergeBank,Function.Embedding.coeFn_mk,
+      Fin.addCases_right,childReturnFan_control] using outOff (i.natAdd 142081)
+
 /-- The same caller-visible tapes and blank workspace at each recursive entry. -/
-abbrev MoveRowCall {P U : Type} {T Q : ℕ} (host : P → Pr P T Q prime U) (entry : P)
+abbrev MoveRowRun {P U : Type} {T Q : ℕ} (host : P → Pr P T Q prime U) (code : Pr P T Q prime U)
     (base : Fin rowT ↪ Fin T) (out : Fin (142081+2) ↪ Fin T) :=
-  HeaderRowRun host (.call entry) (rowFan.trans base) out (base ∘ rowHeaders)
+  HeaderRowRun host code (rowFan.trans base) out (base ∘ rowHeaders)
     (rowCompare.trans base) (fun j => j ∉ Set.range base)
+
+/-- Split a parent word, enter the framed row dispatcher and merge its rows on
+the same physical machine. The archived words survive all three phases. -/
+private theorem scheduledRowMoveFromArchive {U P : Type} {T Q : ℕ} (host : P → Pr P T Q prime U)
+    (base : Fin rowT ↪ Fin T) (out : Fin (142081+2) ↪ Fin T) (apart : ∀ i j, base i ≠ out j)
+    (ports : Fin 8 ↪ Fin T) (baseOff : ∀ j, base j ∉ frameSlots ports)
+    (outOff : ∀ j, out j ∉ frameSlots ports) (entry framed : Pr P T Q prime U)
+    (chain : SuspendedBank host (entry.seq (clearWorkTapes (frameSlots ports))) (frameSlots ports) framed)
+    (i : Fin nodeChildren5.length)
+    (capacity : let q := 7+(CyclicRowCycle.states 142080+5)+4; q+q ≤ Q) :
+    let regs := rowRegisters.trans base
+    let fields := base ∘ rowDirectory
+    let count := rowCounters.trans base
+    let bank := rowSplit.trans base
+    let payload := base rowSource
+    let tmp := base rowTemp
+    let buf := base rowBuffer
+    let r := (Fin.castLEEmb (by decide : 38 ≤ 39)).trans regs
+    let cut := regs 38
+    ∃ code : Pr P T Q prime U,
+      ∀ (p c : CutoffNodeInput) (child : c.node = scheduledChild prime p.node i),
+      ∀ x : Fin p.cells → ZMod 2, ∀ u (S : Stacks T prime),
+      RecordPayload payload (fun _ => blank) 0 x S →
+      (∀ j, S.L (bank j) = []) → (∀ j, S.R (bank j) = []) →
+      S.L tmp = [] → S.R tmp = [] → S.R buf = [] →
+      (∀ j, S.R (count j) = []) → (S.R (r 0)).length = p.w →
+      S.R (r 1) = binSyms (prime^(p.w+1)).size (prime^(p.w+1)) →
+      S.R (r 2) = (Routines.hdr p.node 4).map bitSymbol →
+      (∀ j : Fin 38, 3 ≤ j.val → S.R (r j) = []) →
+      (∀ j, j ≠ 3 → j ≠ 4 → S.R (fields j) = (Routines.hdr (role p.node 142080) j).map bitSymbol) →
+      S.R cut = binSyms c.root.width.size c.cutoff →
+      let record := packedDescriptor c.node.width (CopyChildLayout.spectators c.node)
+      let mass : volume prime record = p.cells := by
+        rw [← scheduledChildVolume p i, ← child]
+        simp only [record,volume,packedDescriptor,CopyChildLayout.spectators]
+        ring
+      (∀ j, j ∉ Set.range base → j ∉ frameSlots ports → S.L j = [] ∧ S.R j = []) →
+      ∀ price, MoveRowRun host entry base out c price →
+      ∃ z F n, Exec host code (mk u S) n (mk z F) ∧ z.user = u.user ∧
+        CleanupBound S F n (price+4*(frameSlots ports).length+1+(prime+8)*
+          ((frameSlots ports).map (fun j => (S.L j).length+(S.R j).length+2)).sum+
+          2000000000*p.cells+3*cleanupWeight (S.L payload) (S.R payload)) ∧
+        RecordPayload payload (fun _ => blank) 0
+          (Shared50RecursiveNodeRows.transpose (one_dvd record.rows) (fun j => x (j.cast mass))) F ∧
+        (F.L payload).length+(F.R payload).length ≤ 298*p.cells ∧
+        ∀ j ∈ frameSlots ports, F.L j = S.L j ∧ F.R j = S.R j := by
+  intro regs fields count bank payload tmp buf r cut
+  let r₀ := Fin.castLEEmb (by decide : 38 ≤ 57)
+  let f₀ := (Fin.natAddEmb 39 (m := 6)).trans (Fin.castLEEmb (by decide : 45 ≤ 57))
+  let c₀ := (Fin.natAddEmb 45 (m := 9)).trans (Fin.castLEEmb (by decide : 54 ≤ 57))
+  let embed := rowSmall.trans base
+  have away (i j) : bank i ≠ embed j := by
+    apply base.injective.ne
+    intro eq
+    have h := congrArg Fin.val eq
+    change 57+i.val = j.val at h
+    omega
+  obtain ⟨prep,merge,run⟩ := scheduledMoveSplit (U := U) regs fields count bank payload tmp buf
+    out (rowMergeSaved.trans base) (fun _ _ => apart _ _) i
+    (fun j k => embed.injective.ne ((show ∀ j k, f₀ j ≠ r₀ k by decide) j k))
+    (fun k => embed.injective.ne ((show ∀ k : Fin 39, c₀ 2 ≠ k.castLE (by decide : 39 ≤ 57) by decide) k))
+    (fun j => embed.injective.ne ((show ∀ j, f₀ j ≠ c₀ 2 by decide) j))
+    (fun j k => away j _) (fun j => away j _) (fun j => away j _) (fun j => away j _)
+    (embed.injective.ne (by decide : (54 : Fin 57) ≠ 55))
+    (fun k => ⟨embed.injective.ne ((show ∀ k : Fin 39, (54 : Fin 57) ≠ k.castLE (by decide) by decide) k),
+      embed.injective.ne ((show ∀ k : Fin 39, (55 : Fin 57) ≠ k.castLE (by decide) by decide) k)⟩)
+    (embed.injective.ne (by decide : (54 : Fin 57) ≠ c₀ 2)) (embed.injective.ne (by decide : (55 : Fin 57) ≠ c₀ 2))
+    (embed.injective.ne (by decide : (56 : Fin 57) ≠ c₀ 2))
+    (fun k => embed.injective.ne ((show ∀ k : Fin 39, (56 : Fin 57) ≠ k.castLE (by decide) by decide) k))
+    ((show ([56,54,c₀ 0] : List (Fin 57)).Nodup by decide).map embed.injective)
+    ((show ([rowSource,rowTemp,rowSplit (Fin.succ 0)] : List (Fin rowT)).Nodup by decide).map base.injective)
+    capacity
+  refine ⟨((stateMapProg id id Empty.elim prep).seq framed).seq (stateMapProg id id Empty.elim merge),?_⟩
+  intro p c child x u S data left free tl tr br empty clock radix middle fresh inherited cutoff record mass vacant price worker
+  have headers : moveSeedHeaders r fields cut = base ∘ rowHeaders := by funext j; fin_cases j <;> rfl
+  have headerOff k j : bank k ≠ moveSeedHeaders r fields cut j := by
+    rw [headers]
+    change bank k ≠ base (rowHeaders j)
+    fin_cases j <;> apply away
+  have stock j : cleanupWeight (S.L ((rowMergeSaved.trans base) j)) (S.R ((rowMergeSaved.trans base) j))
+      ≤ cleanupWeight (S.L payload) (S.R payload) := by
+    have small k : cleanupWeight (S.L (bank k)) (S.R (bank k)) ≤ cleanupWeight (S.L payload) (S.R payload) := by
+      simp [cleanupWeight,left,free]
+    fin_cases j <;> first | exact le_rfl | exact small _
+  have split := (run host entry p c child x u S data left free tl tr br empty clock radix middle fresh
+    inherited cutoff headerOff (fun j => j ∉ Set.range base)
+    (fun j hj => ⟨fun k eq => hj ⟨_,eq⟩,fun eq => hj ⟨_,eq.symm⟩,fun k eq => hj ⟨_,eq.symm⟩⟩)
+    _ stock price).2.1 ports framed chain
+  obtain ⟨z,F,n,exec,user,cost,result,size,restored⟩ := split
+    (fun j mem ⟨k,eq⟩ => baseOff k (eq ▸ mem)) outOff
+    (fun j => headers ▸ baseOff _) vacant (by
+      rw [headers]
+      intro rows a D ready
+      exact worker rows a D ready.1)
+  exact ⟨z,F,n,exec,user,cost,result,size,fun j mem => restored j mem
+    (fun k eq => rowMergeBank_off_archive base out apart ports baseOff outOff k (eq ▸ mem))⟩
+
+/-- Entry with occupied private tapes. The dispatcher suspends exactly those
+tapes and restores both stacks after returning its output rows. -/
+def FramedMoveRowRun {P U : Type} {T Q k : ℕ} (host : P → Pr P T Q prime U)
+    (code : Pr P T Q prime U) (base : Fin rowT ↪ Fin T) (out : Fin (142081+2) ↪ Fin T)
+    (ports : Fin k ↪ Fin T) (p : CutoffNodeInput) (price : ℕ) : Prop :=
+  let slots := frameSlots ports
+  ∀ (x : Fin 142081 → Fin p.cells → ZMod 2) u S,
+    (∀ j, j ∉ Set.range base → j ∉ slots → S.L j = [] ∧ S.R j = []) →
+    ParentStageWords (fun i => base (rowFan (i.castAdd 2))) (rowFan.trans base) p.cells x S →
+    (∀ j, S.R (base (rowHeaders j)) = nodeSeedWords p j) →
+    (S.R (base (rowCompare 0))).length = p.w →
+    S.R (base (rowCompare 1)) = binSyms p.root.width.size p.cutoff →
+    (∀ j : Fin 10, 2 ≤ j.val → S.R (base (rowCompare j)) = []) →
+    ∃ z F n, Exec host code (mk u S) n (mk z F) ∧ z.user = u.user ∧
+      CleanupBound S F n (price+4*slots.length+1+
+        (prime+8)*(slots.map (fun j => (S.L j).length+(S.R j).length+2)).sum) ∧
+      (∃ y, ParentStageWords (fun i => out (i.castAdd 2)) out p.cells y F ∧
+        packedChildOutput (p.w+1) p.cells x y) ∧
+      ∀ j ∈ slots, F.L j = S.L j ∧ F.R j = S.R j
+
+/-- Suspending the eight archived parent words fits the same linear header budget
+up to the fixed stack-alphabet factor. -/
+theorem archivedHeaderFrameCost {T H : ℕ} (ports : Fin 8 ↪ Fin H)
+    (S : Stacks H prime) (parent : Stacks T prime) (headers : Fin 8 → Fin T)
+    (cells : ℕ) (left : ∀ i, S.L (ports i) = [])
+    (words : ∀ i, S.R (ports i) = parent.R (headers i))
+    (bill : 2*seedLoadBill (fun i => parent.R (headers i))+4*8+1 ≤ 600*cells) :
+    4*(frameSlots ports).length+1+(prime+8)*((frameSlots ports).map
+      (fun j => (S.L j).length+(S.R j).length+2)).sum ≤ (prime+8)*(600*cells) := by
+  let size := fun i => (parent.R (headers i)).length
+  have stock : (∑ i, (size i+2)) ≤ seedLoadBill (fun i => parent.R (headers i)) := by
+    unfold seedLoadBill
+    apply Nat.le_trans _ (Nat.le_add_right _ 1)
+    apply Finset.sum_le_sum
+    intro i _
+    dsimp [size]
+    omega
+  have slots : ((frameSlots ports).map (fun j => (S.L j).length+(S.R j).length+2)).sum =
+      ∑ i, (size i+2) := by
+    rw [show ((frameSlots ports).map (fun j => (S.L j).length+(S.R j).length+2)).sum =
+        ∑ i, ((S.L (ports i)).length+(S.R (ports i)).length+2) by
+      simp only [frameSlots,List.map_reverse,List.sum_reverse,List.finRange,
+        List.map_ofFn,List.sum_ofFn,Function.comp_apply]]
+    simp only [left,words,List.length_nil,Nat.zero_add,size]
+  rw [slots,show (frameSlots ports).length = 8 by simp [frameSlots]]
+  have room : 33+(∑ i, (size i+2)) ≤ 600*cells := by omega
+  have overhead : 33 ≤ (prime+8)*33 := by omega
+  exact (Nat.add_le_add_right overhead _).trans
+    ((Nat.mul_add ..).symm.le.trans (Nat.mul_le_mul_left _ room))
+
+
+/-- Clear the old working headers and copy temporaries before reloading the
+archived parent words. The payload lies outside this bank. -/
+abbrev rowScratch := parentMoveScratch ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans rowRegisters)
+  rowCounters rowTemp rowBuffer
+
+def rowReloadSlots {T : ℕ} (base : Fin rowT ↪ Fin T) :=
+  (List.ofFn rowParentHeaders ++ rowScratch).map base
+
+private theorem rowReloadCode {P U : Type} {T Q : ℕ} (host : P → Pr P T Q prime U)
+    (base : Fin rowT ↪ Fin T) (ports : Fin 8 ↪ Fin T) (baseOff : ∀ j, base j ∉ frameSlots ports) :
+    ∃ code : Pr P T Q prime U, ∀ u (F S : Stacks T prime) n price,
+      CleanupBound S F n price →
+      (∀ j, F.R (ports j) = S.R (base (rowParentHeaders j))) →
+      ∃ z G m, Exec host code (mk u F) m (mk z G) ∧ z.user = u.user ∧
+        CleanupBound S G (n+m) (price+tapeCharge cleanupWeight (rowReloadSlots base) S+1+
+          seedLoadBill (fun i => S.R (base (rowParentHeaders i)))) ∧
+        (∀ i, G.L (base (rowParentHeaders i)) = [] ∧ G.R (base (rowParentHeaders i)) = S.R (base (rowParentHeaders i))) ∧
+        (∀ j ∈ rowScratch, G.L (base j) = [] ∧ G.R (base j) = []) ∧
+        G.L (base rowSource) = F.L (base rowSource) ∧ G.R (base rowSource) = F.R (base rowSource) := by
+  let slots := rowReloadSlots base
+  have nd : slots.Nodup := (show (List.ofFn rowParentHeaders ++ rowScratch).Nodup by decide).map base.injective
+  let headers : Fin 8 ↪ Fin T := (⟨rowParentHeaders,by decide⟩ : Fin 8 ↪ Fin rowT).trans base
+  have apart i j : base i ≠ ports j := fun eq => baseOff i ((mem_frameSlots ..).2 ⟨j,eq.symm⟩)
+  have scratch : ∀ i, rowParentHeaders i ≠ rowTemp ∧ rowParentHeaders i ≠ rowBuffer := by decide
+  have regs i : [ports i,headers i,base rowTemp,base rowBuffer].Nodup := by
+    change [ports i,base (rowParentHeaders i),base rowTemp,base rowBuffer].Nodup
+    simp [fun j => (apart j i).symm,base.injective.ne (scratch i).1,base.injective.ne (scratch i).2,
+      base.injective.ne (show rowTemp ≠ rowBuffer by decide)]
+  obtain ⟨load,copy⟩ := installChildSeed host headers (Function.Embedding.refl _) ports
+    (base rowTemp) (base rowBuffer) (fun i j => apart _ _) regs
+  refine ⟨(clearWorkTapes slots).seq load,?_⟩
+  intro u F S n price cost words
+  obtain ⟨v,same,erase⟩ := clearWorkTapes_exec host slots nd u F
+  let D := {F with L := fun j => if j ∈ slots then [] else F.L j,
+                   R := fun j => if j ∈ slots then [] else F.R j}
+  have clean j (h : j ∈ slots) : D.L j = [] ∧ D.R j = [] := by simp [D,h]
+  have paid := cleanupBound_clearBank slots nd cost (Nat.le_refl (tapeCharge cleanupWeight slots F+1))
+    (F := D) clean (fun j => by by_cases h : j ∈ slots <;> simp [D,h])
+  have mem i : headers i ∈ slots := List.mem_map_of_mem (List.mem_append_left _ (List.mem_ofFn.mpr ⟨i,rfl⟩))
+  have tmp : base rowTemp ∈ slots := List.mem_map_of_mem (List.mem_append_right _ (by simp [rowScratch,parentMoveScratch]))
+  have buf : base rowBuffer ∈ slots := List.mem_map_of_mem (List.mem_append_right _ (by simp [rowScratch,parentMoveScratch]))
+  have off i : ports i ∉ slots := by
+    intro h
+    obtain ⟨j,_,eq⟩ := List.mem_map.mp h
+    exact apart j i eq
+  have payload : base rowSource ∉ slots := by
+    intro h
+    obtain ⟨j,hj,eq⟩ := List.mem_map.mp h
+    exact (show rowSource ∉ List.ofFn rowParentHeaders ++ rowScratch by decide) (base.injective eq ▸ hj)
+  let seed : Stacks 8 prime := ⟨[],[],fun _ => [],fun i => S.R (base (rowParentHeaders i))⟩
+  obtain ⟨z,R,m,exec,user,bill,loaded,other⟩ := copy seed v D (fun i => by simpa [D,off,seed] using words i)
+    (fun i => (clean _ (mem i)).2) (clean _ tmp).2 (clean _ buf).2
+  refine ⟨z,_,_,erase.seq exec,user.trans same,?_,fun i => ⟨(clean _ (mem i)).1,
+    loaded i (fun h => False.elim (h i rfl))⟩,?_,by simp [D,payload],?_⟩
+  · rw [← Nat.add_assoc n]
+    exact paid.seq bill
+  · intro j hj
+    have empty := clean _ (List.mem_map_of_mem (f := base) (List.mem_append_right (List.ofFn rowParentHeaders) hj))
+    refine ⟨empty.1,(other (base j) (fun i eq => ?_)).trans empty.2⟩
+    have disjoint := (List.nodup_append.mp (show (List.ofFn rowParentHeaders ++ rowScratch).Nodup by decide)).2.2
+    exact disjoint (rowParentHeaders i) (List.mem_ofFn.mpr ⟨i,rfl⟩) j hj (base.injective eq)
+  · exact (other (base rowSource) (fun i eq => payload (eq ▸ mem i))).trans (by simp [D,payload])
+
+/-- The parent state shared by consecutive scheduled MOVEs. -/
+def RowMoveReady {T : ℕ} (base : Fin rowT ↪ Fin T) (p : CutoffNodeInput)
+    (stock : ℕ) (S : Stacks T prime) : Prop :=
+  MoveControls p ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans rowRegisters)
+    rowDirectory (rowRegisters 38) rowCounters rowTemp rowBuffer (embStk base S) ∧
+  cleanupWeight (S.L (base rowSource)) (S.R (base rowSource)) ≤ stock ∧
+  ∀ j, j ∉ Set.range (rowSmall.trans base) → S.L j = [] ∧ S.R j = []
+
+/-- Save the parent headers before running the charged split, framed child, and merge. -/
+theorem scheduledRowMove {U P : Type} {T Q : ℕ} (host : P → Pr P T Q prime U)
+    (base : Fin rowT ↪ Fin T) (out : Fin (142081+2) ↪ Fin T) (apart : ∀ i j, base i ≠ out j)
+    (ports : Fin 8 ↪ Fin T) (baseOff : ∀ j, base j ∉ frameSlots ports)
+    (outOff : ∀ j, out j ∉ frameSlots ports) (entry framed : Pr P T Q prime U)
+    (chain : SuspendedBank host (entry.seq (clearWorkTapes (frameSlots ports))) (frameSlots ports) framed)
+    (i : Fin nodeChildren5.length)
+    (capacity : let q := 7+(CyclicRowCycle.states 142080+5)+4; q+q ≤ Q) :
+    let regs := rowRegisters.trans base
+    let fields := base ∘ rowDirectory
+    let count := rowCounters.trans base
+    let bank := rowSplit.trans base
+    let payload := base rowSource
+    let tmp := base rowTemp
+    let buf := base rowBuffer
+    let r := (Fin.castLEEmb (by decide : 38 ≤ 39)).trans regs
+    let cut := regs 38
+    ∃ code : Pr P T Q prime U,
+      ∀ (p c : CutoffNodeInput) (child : c.node = scheduledChild prime p.node i),
+      ∀ x : Fin p.cells → ZMod 2, ∀ u (S : Stacks T prime),
+      RecordPayload payload (fun _ => blank) 0 x S →
+      let record := packedDescriptor c.node.width (CopyChildLayout.spectators c.node)
+      let mass : volume prime record = p.cells := by
+        rw [← scheduledChildVolume p i, ← child]
+        simp only [record,volume,packedDescriptor,CopyChildLayout.spectators]
+        ring
+      c.root = p.root → c.cutoff = p.cutoff →
+      ∀ stock, 1192*p.cells+4 ≤ stock → RowMoveReady base p stock S →
+      ∀ price, MoveRowRun host entry base out c price →
+      ∃ z F n, Exec host code (mk u S) n (mk z F) ∧ z.user = u.user ∧
+        CleanupBound S F n (price+(prime+9)*(600*p.cells)+
+          2000000000*p.cells+3*stock+
+          1100*p.cells+4*T+2) ∧
+        RecordPayload payload (fun _ => blank) 0
+          (Shared50RecursiveNodeRows.transpose (one_dvd record.rows) (fun j => x (j.cast mass))) F ∧
+        RowMoveReady base p stock F := by
+  intro regs fields count bank payload tmp buf r cut
+  obtain ⟨save,snapshot⟩ := rowHeaderSnapshotCode host base ports baseOff
+  obtain ⟨move,run⟩ := scheduledRowMoveFromArchive host base out apart ports baseOff outOff
+    entry framed chain i capacity
+  obtain ⟨reload,restore⟩ := rowReloadCode host base ports baseOff
+  let work := (List.finRange T).filter (fun j => !((List.finRange 57).map (rowSmall.trans base)).contains j)
+  have nd : work.Nodup := (List.nodup_finRange _).filter _
+  have mem j : j ∈ work ↔ j ∉ Set.range (rowSmall.trans base) := by
+    simp [work,Set.mem_range]
+  have keep j : base (rowSmall j) ∉ work := fun h => (mem _).1 h ⟨j,rfl⟩
+  refine ⟨((save.seq move).seq reload).seq (clearWorkTapes work),?_⟩
+  intro p c child x u S data record mass root cutEq limit large ready price worker
+  obtain ⟨ctrl,inputStock,workspace⟩ := ready
+  have headerLeft := ctrl.left
+  have scratch := ctrl.scratch
+  have clock := ctrl.clock
+  have radix := ctrl.radix
+  have middle := ctrl.middle
+  have inherited := ctrl.inherited
+  have cutoff : S.R cut = binSyms c.root.width.size c.cutoff := by rw [root,cutEq]; exact ctrl.stop
+  have bankBlank j : S.L (bank j) = [] ∧ S.R (bank j) = [] := by
+    apply workspace
+    rintro ⟨k,eq⟩
+    have h := congrArg Fin.val (base.injective eq)
+    change k.val = 57+j.val at h
+    omega
+  have left j := (bankBlank j).1
+  have free j := (bankBlank j).2
+  have vacant j (hj : j ∉ Set.range base) := workspace j (fun ⟨k,eq⟩ => hj ⟨rowSmall k,eq⟩)
+  have ht := scratch rowTemp (by simp [rowScratch,parentMoveScratch])
+  have hb := scratch rowBuffer (by simp [rowScratch,parentMoveScratch])
+  obtain ⟨tl,tr⟩ := ht
+  have br := hb.2
+  have empty j := (scratch (rowCounters j) (List.mem_append_left _ (List.mem_append_right _ (List.mem_ofFn.mpr ⟨j,rfl⟩)))).2
+  have fresh (j : Fin 38) (hj : 3 ≤ j.val) : S.R (r j) = [] := by
+    let k : Fin 35 := ⟨j.val-3,by omega⟩
+    have eq : k.natAdd 3 = j := Fin.ext (by change 3+(j.val-3) = j.val; omega)
+    apply (scratch _ (List.mem_append_right _ (List.mem_ofFn.mpr ⟨k,congrArg _ eq⟩))).2
+  have outside j : ports j ∉ Set.range base := by
+    rintro ⟨k,eq⟩
+    exact baseOff k ((mem_frameSlots ..).2 ⟨j,eq.symm⟩)
+  obtain ⟨v,R,m,copy,user,copyCost,words,off⟩ := snapshot u S (fun j => (vacant _ (outside j)).2) tr br
+  let D := {S with R := R}
+  have same j : R (base j) = S.R (base j) := off _ (baseOff j)
+  have input : RecordPayload payload (fun _ => blank) 0 x D := by
+    simpa only [RecordPayload,D,payload,same] using data
+  have runMove := run p c child x v D input left
+  simp only [D,Function.Embedding.trans_apply,Function.comp_apply,same] at runMove
+  obtain ⟨z,F,n,exec,zu,cost,result,size,kept⟩ := runMove free tl tr br empty clock radix middle
+    fresh inherited cutoff (fun j hj away => ⟨(vacant j hj).1,(off j away).trans (vacant j hj).2⟩) price worker
+  have bill := parentMoveHeaderBill p S r fields cut clock radix middle (root ▸ cutEq ▸ cutoff) inherited
+  change 2*seedLoadBill (fun i => S.R (base (rowParentHeaders i)))+4*8+1 ≤ 600*p.cells at bill
+  have archive := archivedHeaderFrameCost ports D S (base ∘ rowParentHeaders) p.cells
+    (fun j => (vacant _ (outside j)).1) words bill
+  have both : CleanupBound S F (m+n) (price+(prime+9)*(600*p.cells)+2000000000*p.cells+
+      3*cleanupWeight (S.L payload) (S.R payload)) := by
+    intro js nd
+    have h := cost js nd
+    have g := copyCost js nd
+    change m + tapeCharge cleanupWeight js D ≤ tapeCharge cleanupWeight js S + seedLoadBill (fun i => S.R (base (rowParentHeaders i))) at g
+    change n + tapeCharge cleanupWeight js F ≤ tapeCharge cleanupWeight js D + _ at h
+    change _ + tapeCharge cleanupWeight js F ≤ tapeCharge cleanupWeight js S + _
+    change 4*_+1+(prime+8)*((frameSlots ports).map (fun j => (S.L j).length+(R j).length+2)).sum ≤ _ at archive
+    rw [show prime+9 = (prime+8)+1 by omega,Nat.add_mul,Nat.one_mul]
+    dsimp only [payload]
+    omega
+  obtain ⟨last,G,l,ret,sameUser,total,headers,cleanScratch,pl,pr⟩ := restore z F S _ _ both
+    (fun j => (kept _ ((mem_frameSlots ..).2 ⟨j,rfl⟩)).2.trans (words j))
+  obtain ⟨endState,endUser,erase⟩ := clearWorkTapes_exec host work nd last G
+  let E := {G with L := fun j => if j ∈ work then [] else G.L j,
+                   R := fun j => if j ∈ work then [] else G.R j}
+  have clean j (h : j ∈ work) : E.L j = [] ∧ E.R j = [] := by simp [E,h]
+  have paid := cleanupBound_clearBank work nd total (Nat.le_refl (tapeCharge cleanupWeight work G+1))
+    (F := E) clean (fun j => by by_cases h : j ∈ work <;> simp [E,h])
+  have blank j (hj : j ∈ work) : S.L j = [] ∧ S.R j = [] := by
+    by_cases inside : j ∈ Set.range base
+    · obtain ⟨k,rfl⟩ := inside
+      induction k using Fin.addCases with
+      | left k => exact False.elim (keep k hj)
+      | right k => exact ⟨left k,free k⟩
+    · exact vacant j inside
+  have stock : tapeCharge cleanupWeight work S ≤ 4*T := by
+    unfold tapeCharge
+    rw [List.map_congr_left (g := fun _ => 4) (fun j h => by simp [cleanupWeight,(blank j h).1,(blank j h).2]),
+      List.map_const',List.sum_replicate_nat]
+    simpa [Nat.mul_comm] using Nat.mul_le_mul_left 4 (show work.length ≤ T by simpa using nd.length_le_card)
+  refine ⟨endState,E,_,((copy.seq exec).seq ret).seq erase,endUser.trans (sameUser.trans (zu.trans user)),?_,?_,?_⟩
+  · intro js unique
+    have reset := parentMoveResetBill p (embStk base S) ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans rowRegisters)
+      rowDirectory (rowRegisters 38) rowCounters rowTemp rowBuffer clock radix middle
+      (root ▸ cutEq ▸ cutoff) inherited headerLeft scratch
+    have reload : tapeCharge cleanupWeight (rowReloadSlots base) S + 600*p.cells ≤ 1100*p.cells := by
+      simpa only [rowReloadSlots,tapeCharge,List.map_map,Function.comp_def,parentMoveReset,rowParentHeaders,rowScratch,embStk] using reset
+    change cleanupWeight (S.L payload) (S.R payload) ≤ limit at inputStock
+    apply (paid js unique).trans
+    apply Nat.add_le_add_left
+    omega
+  · simpa only [E,RecordPayload,payload,rowSource,ite_eq_right (keep _),pl,pr] using result
+  · refine ⟨ctrl.restore ?_,?_,fun j h => clean j ((mem j).2 h)⟩
+    · intro j hj
+      rcases List.mem_append.mp hj with head | scratchMem
+      · obtain ⟨k,rfl⟩ := List.mem_ofFn.mp head
+        have safe : base (rowParentHeaders k) ∉ work := by fin_cases k <;> apply keep
+        have h := headers k
+        exact ⟨(if_neg safe).trans (h.1.trans (headerLeft k).symm),(if_neg safe).trans h.2⟩
+      · have hj : j ∈ rowScratch := scratchMem
+        have inside : ∀ j ∈ rowScratch, ∃ k, rowSmall k = j := by
+          intro j hj
+          have h : (rowScratch.all (fun i => decide (i.val < 57))) = true := by decide
+          exact ⟨⟨j.val,of_decide_eq_true (List.all_eq_true.mp h _ hj)⟩,rfl⟩
+        obtain ⟨k,rfl⟩ := inside j hj
+        have h := cleanScratch _ hj
+        have before := scratch _ hj
+        exact ⟨(if_neg (keep k)).trans (h.1.trans before.1.symm),(if_neg (keep k)).trans (h.2.trans before.2.symm)⟩
+    · change cleanupWeight (E.L payload) (E.R payload) ≤ limit
+      simp only [E,payload,rowSource,ite_eq_right (keep _),pl,pr,cleanupWeight]
+      dsimp only [payload,rowSource] at size
+      omega
 
 /-- Install the row dispatcher with disjoint concrete MOVE registers and split tapes. -/
 theorem concreteRecursiveRows {U K : Type} (blocks : ℕ) :
@@ -334,22 +802,30 @@ theorem concreteRecursiveRows {U K : Type} (blocks : ℕ) :
     ∀ (host : Label → Prog) (wide : Prog),
     host none = recursiveBandDispatch (rowCompare.trans caller) wide stopCode →
     (∀ f, host (some (.inl f)) = stopProcedures f) →
-    ∃ (Z : ℕ) (A : Type) (outer : A → Pr A Z Q prime U) (entry : A)
-      (base : Fin rowT ↪ Fin Z) (out : Fin (142081+2) ↪ Fin Z) (D R : ℝ),
+    ∃ (Z : ℕ) (base : Fin rowT ↪ Fin Z) (out : Fin (142081+2) ↪ Fin Z) (D R : ℝ),
+    ∃ ports : Fin 8 ↪ Fin Z, ∃ apart : ∀ i j, base i ≠ out j,
+    (∀ i, rowMergeBank base out apart i ∉ frameSlots ports) ∧ (∀ i, base i ∉ frameSlots ports) ∧
+    (∀ i, out i ∉ frameSlots ports) ∧
+    ∃ (A : Type) (outer : A → Pr A Z Q prime U) (entry : A) (branch snapshot framed : Pr A Z Q prime U),
+      RowHeaderSnapshot outer snapshot base ports ∧
+      SuspendedBank outer (((.call entry) : Pr A Z Q prime U).seq (clearWorkTapes (frameSlots ports)))
+        (frameSlots ports) framed ∧
       let valid := fun p : CutoffNodeInput => p.root.Positive ∧ 142080^(p.depth+1) ∣ p.root.rows ∧
         p.root.beforeH = blocks*prime^(64*p.root.width) ∧ p.cutoff < p.node.width
-      let actual := MoveRowCall outer entry base out
-      let child := ScheduledMoveEntry host rowSplit caller dst (caller ∘ rowHeaders) (rowCompare.trans caller)
+      let rows := fun code => MoveRowRun outer code base out
+      let actual := rows (.call entry)
+      let inner := fun code => ScheduledMoveRun host code rowSplit caller dst (caller ∘ rowHeaders) (rowCompare.trans caller)
       let price := fun p : CutoffNodeInput => cutoffTreeBudget D R p.cutoff (p.depth-p.path.length) p.node
+      (∀ p price, actual p price → FramedMoveRowRun outer framed base out ports p price) ∧
       (∀ p, valid p → ∀ lam : ℝ, M8.Machine.BudgetBound.tau ≤ lam → 1-Layer.SelectedMoments.bitSaving < lam →
         (price p : ℝ) ≤
           (2*D/(1-((42 : ℝ)/64)^(lam-(1-Layer.SelectedMoments.bitSaving)))*(p.node.width : ℝ)^lam+
             R*(p.node.width : ℝ)^(1-Layer.SelectedMoments.bitSaving)*
               (p.cutoff : ℝ)^(1-(1-Layer.SelectedMoments.bitSaving)))*volume prime p.node) ∧
       (∀ p, valid p → 49*(42*(p.w+1)) ≤ 4096*p.cutoff → actual p (price p)) ∧
-      ((∀ p, valid p → 64*p.cutoff < 49*(p.w+1) → ∀ i : Fin nodeChildren5.length, 4096*p.cutoff < 49*(nodeChildren5[i.val]*(p.w+1)) →
-        ScheduledChildCall actual D R p i → ScheduledChildCall child D R p i) →
-        ∀ p, valid p → actual p (price p)) := by
+      ((∀ p, valid p → 64*p.cutoff < 49*(p.w+1) →
+        rows branch p (wideRowBudget D R p) → inner wide p (wideRowBudget D R p)) →
+        ∀ p, valid p → actual p (price p) ∧ inner (.call none) p (price p)) := by
   let r₀ := Fin.castLEEmb (by decide : 38 ≤ 57)
   let f₀ := (Fin.natAddEmb 39 (m := 6)).trans (Fin.castLEEmb (by decide : 45 ≤ 57))
   let c₀ := (Fin.natAddEmb 45 (m := 9)).trans (Fin.castLEEmb (by decide : 54 ≤ 57))
@@ -393,21 +869,40 @@ theorem concreteRecursiveRows {U K : Type} (blocks : ℕ) :
     ((show ([rowSource,rowTemp,rowSplit (Fin.succ 0)] : List (Fin rowT)).Nodup by decide).map caller.injective)
   refine ⟨dst,stopCode,stopProcedures,?_⟩
   intro host wide entryInstalled stopsInstalled
-  obtain ⟨Z,W,J,base,out,D,R,link⟩ := table host wide entryInstalled stopsInstalled
-  let A := Option (W ⊕ J)
-  let label (f : W) : A := some (.inl f)
-  let bandLabel (j : J) : A := some (.inr j)
-  obtain ⟨dispatch,wideBody,bandBody,linked⟩ := link label bandLabel
+  obtain ⟨Z,W,J,base,out,D,R,ports,apartBanks,baseOff,outOff,link⟩ := table host wide entryInstalled stopsInstalled
+  refine ⟨Z,base,out,D,R,ports,apartBanks,rowMergeBank_off_archive base out apartBanks ports baseOff outOff,baseOff,outOff,?_⟩
+  let A := Option (W ⊕ J) ⊕ (Fin 8 × Bool)
+  let label (f : W) : A := .inl (some (.inl f))
+  let bandLabel (j : J) : A := .inl (some (.inr j))
+  obtain ⟨branch,stop,wideBody,bandBody,linked⟩ := link label bandLabel
+  let entry : A := .inl none
+  let cleared : Pr A Z Q prime U := ((.call entry) : Pr A Z Q prime U).seq (clearWorkTapes (frameSlots ports))
   let outer : A → Pr A Z Q prime U
-    | none => dispatch
-    | some (.inl f) => wideBody f
-    | some (.inr j) => bandBody j
-  have run := linked outer none rfl (fun _ => rfl) (fun _ => rfl)
+    | .inl none => recursiveBandDispatch (rowCompare.trans base) branch stop
+    | .inl (some (.inl f)) => wideBody f
+    | .inl (some (.inr j)) => bandBody j
+    | .inr f => frameProcedure ports Sum.inr cleared f
+  have chain : SuspendedBank outer cleared (frameSlots ports) (frameEntry Sum.inr cleared 8 le_rfl) := by
+    simpa only [frameSlots,List.map_reverse,List.map_map,Function.comp_def] using
+      frameProcedure_installed ports Sum.inr cleared outer (fun _ => rfl) 8 le_rfl
+  have run := linked outer entry rfl (fun _ => rfl) (fun _ => rfl)
   have headers : moveSeedHeaders r fields cut = caller ∘ rowHeaders := by
     funext j
     fin_cases j <;> rfl
-  refine ⟨Z,A,outer,none,base,out,D,R,?_⟩
-  dsimp only [MoveRowCall]
+  obtain ⟨snapshot,save⟩ := rowHeaderSnapshotCode outer base ports baseOff
+  refine ⟨A,outer,entry,branch,snapshot,_,save,chain,?_⟩
+  constructor
+  · intro p price actual
+    unfold FramedMoveRowRun
+    intro slots x u S vacant rows words clock cut clear
+    have distinct : slots.Nodup := frameSlots_nodup ports
+    apply HeaderRowRunFrom.suspend distinct chain actual (fun i => baseOff _) outOff
+      (fun j => baseOff _) (fun j => baseOff _) x u S _ rows words clock cut clear
+    intro j privateTape
+    by_cases mem : j ∈ slots
+    · simp [clearSlots,replaceBank,mem]
+    · simpa [clearSlots,replaceBank,mem] using vacant j privateTape mem
+  dsimp only [MoveRowRun]
   rw [← headers]
   apply run
   intro k j

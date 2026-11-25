@@ -73,10 +73,12 @@ theorem installedHeaderRowDispatch {U K : Type} {T : ℕ} (blocks : ℕ) :
     host none = recursiveBandDispatch cmp wide band →
     (∀ f, host (some (.inl f)) = procedures f) →
     ∀ D R : ℝ, minLocal ≤ D → minLeaf ≤ R →
+    ∀ (ready : CutoffNodeInput → Stacks (T+N) prime → Prop),
+    (∀ c S, ready c S → ∀ j ∈ Set.range (Fin.natAddEmb T (m := N)), S.L j = [] ∧ S.R j = []) →
     let valid := fun p : CutoffNodeInput => p.root.Positive ∧ 142080^(p.depth+1) ∣ p.root.rows ∧
       p.root.beforeH = blocks*prime^(64*p.root.width) ∧ p.cutoff < p.node.width
-    let run := fun code => HeaderRowRun host code (fan.trans (Fin.castAddEmb N)) dst
-      (fun j => (fields j).castAdd N) cmp (Set.range (Fin.natAddEmb T (m := N)))
+    let run := fun code c => HeaderRowRunFrom host code (fan.trans (Fin.castAddEmb N)) dst
+      (fun j => (fields j).castAdd N) cmp (ready c) c
     let budget := fun p : CutoffNodeInput => cutoffTreeBudget D R p.cutoff (p.depth-p.path.length) p.node
     (∀ c : CutoffNodeInput, valid c → 49*(c.w+1) ≤ 64*c.cutoff → run (.call none) c (budget c)) ∧
     RecursiveRowClosure (run (.call none)) (run wide) blocks D R := by
@@ -104,14 +106,14 @@ theorem installedHeaderRowDispatch {U K : Type} {T : ℕ} (blocks : ℕ) :
   refine ⟨band,fun f => stateMapProg id id label (embProg place id (body f)),?_⟩
   intro host wide dispatch installed
   have ports : src.trans place = fan.trans (Fin.castAddEmb N) := by apply DFunLike.ext; intro i; exact shared i
-  intro D R localRoom leafRoom valid run budget
+  intro D R localRoom leafRoom ready vacant valid run budget
   have bandRun (c : CutoffNodeInput) (ok : valid c) (fits : 49*(c.w+1) ≤ 64*c.cutoff) :
       run band c (cutoffTreeBudget (D-1) R c.cutoff (c.depth-c.path.length) c.node) := by
     dsimp only [run]
     rw [← ports]
     intro data u S free rows words clock cut empty
     obtain ⟨z,F,n,h,user,paid,out⟩ := base host installed cmp
-      ⟨c,ok.1,ok.2.1,ok.2.2.1,ok.2.2.2,fits⟩ data u S free rows words clock cut empty
+      ⟨c,ok.1,ok.2.1,ok.2.2.1,ok.2.2.2,fits⟩ data u S (vacant c S free) rows words clock cut empty
     refine ⟨z,F,n,h,user,?_,out⟩
     intro js nd
     apply (paid js nd).trans

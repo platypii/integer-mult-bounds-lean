@@ -48,9 +48,9 @@ theorem installedStageBlocks {U K : Type} {T : ℕ} (blocks : ℕ)
     host none = recursiveBandDispatch (moveComparePorts.trans regs) wide band →
     (∀ f, host (some (.inl f)) = procedures f) →
     ∀ D R : ℝ, minLocal ≤ D → minLeaf ≤ R →
-    HeaderRowClosure host none wide (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
-      dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))
-      blocks D R ∧
+    RecursiveRowClosure
+      (ScheduledMoveEntry host split caller dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs))
+      (ScheduledMoveRun host wide split caller dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs)) blocks D R ∧
     RestoredChildPrograms blocks registers directory counters split source temp buffer D R dst host code ∧
     CopyFanoutsOn blocks registers directory counters split source temp buffer D R dst host ∧
     ∀ stage phase afterCopy, ScalarMoveBlocksOn blocks stage phase afterCopy registers directory counters split source temp buffer D R dst host := by

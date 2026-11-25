@@ -160,9 +160,9 @@ theorem installedBasisInterval {U K : Type} {T : ℕ} (blocks : ℕ)
     (∀ f, host (some (.inl f)) = procedures f) →
     BasisIntervalsOn blocks registers directory counters split source temp buffer minLocal minLeaf dst host ∧
     ∀ D R : ℝ, minLocal ≤ D → minLeaf ≤ R →
-    HeaderRowClosure host none wide (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
-      dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))
-      blocks D R ∧
+    RecursiveRowClosure
+      (ScheduledMoveEntry host split caller dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs))
+      (ScheduledMoveRun host wide split caller dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs)) blocks D R ∧
     RestoredChildPrograms blocks registers directory counters split source temp buffer D R dst host code := by
   obtain ⟨q,build⟩ := installedRestoredMove (U := U) (K := K) blocks registers directory counters split source temp buffer unique sourceOff
   classical

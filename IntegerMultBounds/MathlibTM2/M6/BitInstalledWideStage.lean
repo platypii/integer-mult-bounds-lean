@@ -290,9 +290,9 @@ theorem installedWideStages {U K : Type} {T : ℕ} (blocks : ℕ)
     host none = recursiveBandDispatch (moveComparePorts.trans regs) wide band →
     (∀ f, host (some (.inl f)) = procedures f) →
     ∀ D R : ℝ, minLocal ≤ D → minLeaf ≤ R →
-    HeaderRowClosure host none wide (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
-      dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))
-      blocks D R ∧
+    RecursiveRowClosure
+      (ScheduledMoveEntry host split caller dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs))
+      (ScheduledMoveRun host wide split caller dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs)) blocks D R ∧
     (∀ stage (j : Fin idleCopies.length), IdlePackOn blocks registers directory counters split source temp buffer D R dst host stage idleCopies[j.val].2 (idleDirectoryIndex (stage,j))) ∧
     ∀ stage, WideStageOn blocks stage registers directory counters split temp buffer D R dst host := by
   obtain ⟨states,build⟩ := installedStageBlocks (U := U) (K := K) blocks registers directory counters split source temp buffer unique sourceOff
