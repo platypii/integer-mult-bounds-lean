@@ -41,6 +41,32 @@ theorem wideCopyCells (c : CutoffNodeInput) : c.wideCopy.cells = c.cells*142080 
   simp only [Nat.mul_assoc]
   rfl
 
+/-- The widened child occupies a whole original parent. This is the volume
+that must be accounted for when installing the widened sweep in the recurrence. -/
+theorem wideCopyChildVolume (c : CutoffNodeInput) (i : Fin nodeChildren5.length) :
+    volume prime (scheduledChild prime c.wideCopy.node i) = volume prime c.node := by
+  let p := c.wideCopy
+  have size := (scheduledChild_measures prime p.node ⟨_,p.width⟩ ⟨_,p.rows⟩ i).2
+  rw [← p.cells_share] at size
+  have cells : volume prime (scheduledChild prime p.node i) = p.cells := by omega
+  exact cells.trans ((wideCopyCells c).trans c.cells_share)
+
+/-- Above the cutoff band all nine COPY children are live. Their equal widths
+also let the dispatcher test the recursive-call threshold once per sweep. -/
+theorem wideCopyDispatch (c : CutoffNodeInput) (stage : Fin 9) (run : StageRun)
+    (above : 64*c.cutoff < 49*(c.w+1)) :
+    let child := fun j => scheduledChild prime c.wideCopy.node (copyChildPosition (stage,run,j))
+    ∀ j, c.cutoff < (child j).width ∧
+      (4096*c.cutoff < 49*(child j).width ↔ 4096*c.cutoff < 343*(c.w+1)) := by
+  intro child j
+  have width : (child j).width = 7*(c.w+1) := by
+    change nodeChildren5[(copyChildPosition (stage,run,j)).val]*(c.wideCopy.node.width/64) = _
+    rw [c.wideCopy.width,copyChildPosition_rank stage run.1 run.2 j]
+    change 7*(64*(c.w+1)/64) = _
+    rw [Nat.mul_div_cancel_left _ (by decide : 0 < 64)]
+  rw [width]
+  omega
+
 private theorem wideBandStreams {w B K f : ℕ} (size : f = K*142080) (stage : Fin 9) (run : StageRun) :
     let L := B*prime^(64*(w*64))
     let V := (prime^w)^16*(L*f)
