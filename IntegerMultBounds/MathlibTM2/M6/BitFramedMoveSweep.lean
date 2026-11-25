@@ -12,6 +12,10 @@ open Cover RecursiveInterchangeLayout M8.Machine.Segments
 open Certificates.PR589 Certificates.PR589.Nine
 open Shared50ModularControl (prime)
 
+/-- A block may start with a looser stock allowance, while an already compact
+owner retains the compact bound at the interval boundary, even for an empty interval. -/
+def returnedOwnerStock (limit volume initial : ℕ) := min limit (max initial (2*volume+4))
+
 /-- Execute the framed MOVE blocks in order, retaining compact owner stock between blocks. -/
 theorem sharedFramedMoveWindows {Q : ℕ} {U : Type} (stage : Fin 9) (run : StageRun) (afterCopy : Bool) :
     let J := Fin (selectedPhaseSchedule afterCopy).1.length
@@ -42,7 +46,7 @@ theorem sharedFramedMoveWindows {Q : ℕ} {U : Type} (stage : Fin 9) (run : Stag
       (∀ i : Fin 142081, cleanupWeight (S.L (fan (i.castAdd 2))) (S.R (fan (i.castAdd 2))) ≤ stock) →
       ∃ z F t y, Exec host code (mk u S) t (mk z F) ∧ z.user = u.user ∧
         CleanupBound S F t ((List.ofFn price).sum+1) ∧ HelperFan fan y F ∧
-        (∀ i : Fin 142081, cleanupWeight (F.L (fan (i.castAdd 2))) (F.R (fan (i.castAdd 2))) ≤ stock) ∧
+        (∀ i : Fin 142081, cleanupWeight (F.L (fan (i.castAdd 2))) (F.R (fan (i.castAdd 2))) ≤ returnedOwnerStock stock V (cleanupWeight (S.L (fan (i.castAdd 2))) (S.R (fan (i.castAdd 2))))) ∧
         y = invocationPhaseOutput (w := w) (W := W) stage run afterCopy x := by
   intro J H owners P body window
   classical
@@ -57,7 +61,7 @@ theorem sharedFramedMoveWindows {Q : ℕ} {U : Type} (stage : Fin 9) (run : Stag
   let saved := fun j (E : Stacks N prime) => ∀ l, (∀ i, owners j i ≠ l) →
     E.L (bank j l) = (seed j).L l ∧ E.R (bank j l) = (seed j).R l
   let ready := fun (x : X) (E : Stacks N prime) => HelperFan fan x E ∧
-    (∀ i : Fin 142081, cleanupWeight (E.L (fan (i.castAdd 2))) (E.R (fan (i.castAdd 2))) ≤ stock)
+    (∀ i : Fin 142081, cleanupWeight (E.L (fan (i.castAdd 2))) (E.R (fan (i.castAdd 2))) ≤ returnedOwnerStock stock V (cleanupWeight (S.L (fan (i.castAdd 2))) (S.R (fan (i.castAdd 2)))))
   let effect := fun (j : J) (x y : X) => y = selectedMoveOutput (w := w) (W := W) stage run afterCopy j x
   let trace := fun (ls : List J) (x y : X) => ls.foldr (fun i next a =>
     ∃ b, effect i a b ∧ next b) (fun a => a = y) x
@@ -68,7 +72,7 @@ theorem sharedFramedMoveWindows {Q : ℕ} {U : Type} (stage : Fin 9) (run : Stag
       intro j data v E ok initial
       obtain ⟨q,G,m,y,runW,same,paid,out,stock,act⟩ := work j data (embDn (bank j) v) (embStk (bank j) E)
         (by simpa only [HelperFan,project] using ok.1) initial
-        (by simpa only [embStk,Function.comp_apply,atOwner] using ok.2)
+        (fun i => by simpa only [embStk,Function.comp_apply,atOwner] using (ok.2 i).trans (Nat.min_le_left _ _))
       obtain ⟨z,F,exec,_,user,projection,off⟩ := exec_emb (body' := host) (ι := Sigma.mk j)
         (bank j).injective (fun _ => rfl) runW v rfl E rfl
       subst G
@@ -78,12 +82,13 @@ theorem sharedFramedMoveWindows {Q : ℕ} {U : Type} (stage : Fin 9) (run : Stag
         obtain ⟨hl,hr⟩ := stock i
         simp only [embStk,Function.comp_apply,atOwner] at hl hr
         rw [hl,hr]
-        simpa [cleanupWeight] using fits
+        rw [show cleanupWeight [] (List.ofFn (fun h => SparseRoleCircuit.encode (a := prime) (y i h))) = 2*V+4 by simp [cleanupWeight,V]]
+        exact le_min fits (Nat.le_max_right _ _)
       · intro i ne old l outside
         obtain ⟨l₁,r₁⟩ := off _ ((apart i l outside).2 j ne.symm)
         exact ⟨l₁.trans (old l outside).1,r₁.trans (old l outside).2⟩)
     (List.finRange _) (List.nodup_finRange _)
-  obtain ⟨z,F,t,y,exec,paid,same,done,steps⟩ := sweep x u S ⟨live,compact⟩ (fun j _ l outside => by
+  obtain ⟨z,F,t,y,exec,paid,same,done,steps⟩ := sweep x u S ⟨live,fun i => le_min (compact i) (Nat.le_max_left _ _)⟩ (fun j _ l outside => by
     obtain ⟨l₁,r₁⟩ := fresh _ (apart j l outside).1
     exact ⟨l₁.trans (privateSeed j l outside).1,r₁.trans (privateSeed j l outside).2⟩)
   exact ⟨z,F,t,y,exec,same,by simpa only [List.ofFn_eq_map,Nat.add_zero,workerCost,ite_true] using paid,done.1,done.2,
@@ -129,7 +134,7 @@ theorem preparedFramedMoveSweep :
     ∃ z F t, Exec body program (mk u S) t (mk z F) ∧ z.user = u.user ∧
       CleanupBound S F t ((List.ofFn bill).sum+1) ∧
       HelperFan fan (invocationPhaseOutput (w := p.w+1) (W := W) stage phase afterCopy x) F ∧
-      ∀ i : Fin 142081, cleanupWeight (F.L (fan (i.castAdd 2))) (F.R (fan (i.castAdd 2))) ≤ stock := by
+      ∀ i : Fin 142081, cleanupWeight (F.L (fan (i.castAdd 2))) (F.R (fan (i.castAdd 2))) ≤ returnedOwnerStock stock V (cleanupWeight (S.L (fan (i.castAdd 2))) (S.R (fan (i.castAdd 2)))) := by
   classical
   obtain ⟨need,make⟩ := scheduledFramedScalarMove
   refine ⟨need,?_⟩
@@ -250,15 +255,14 @@ theorem initializedFramedMoveSweep :
       c.root.Positive → 142080^(c.depth+1) ∣ c.root.rows →
       c.root.beforeH = blocks*prime^(64*c.root.width) → c.cutoff < c.node.width →
       MoveRowRun host entry base out c (cutoffTreeBudget D R c.cutoff (c.depth-c.path.length) c.node)) →
-    let price := fun j : J => cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node ((basisOccurrence (.inr (selectedPhaseIndex afterCopy j))).child stage phase))+
-      (prime+9)*(600*p.cells)+2000001100*p.cells+3*(1192*p.cells+4)+4*T+2
+    let childCost := fun j : J => cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node (phaseChildPositions.choose (stage,phase,selectedPhaseIndex afterCopy j)))
     let W := p.stageWidth
     let M := prime^(p.w+1)
     let _ : NeZero M := ⟨pow_ne_zero _ Shared50ModularControl.prime_prime.ne_zero⟩
     let V := M^16*W
     ∀ stock, 2*V+4 ≤ stock →
     let count := (selectedPhaseSchedule afterCopy).1.length
-    let bill := fun j => price j+rate j*(1+(setup j+swaps j*swapVolumeRate p.w)*p.cells)+
+    let overhead := fun j => (prime+9)*(600*p.cells)+2000001100*p.cells+3*(1192*p.cells+4)+4*T+2+rate j*(1+(setup j+swaps j*swapVolumeRate p.w)*p.cells)+
       3*(stock+scalarRate j*V)+basisRate j*V+390+scalarRate j*V+142081*(stock+14*V+19)+1
     ∀ (x : Fin 142081 → Fin V → ZMod 2) u S,
     StagePhaseControls p r rowDirectory (rowRegisters 38) rowCounters rowTemp rowBuffer parent ext S →
@@ -267,9 +271,9 @@ theorem initializedFramedMoveSweep :
     (∀ i : Fin 142081, cleanupWeight (S.L (arena (fan (i.castAdd 2)))) (S.R (arena (fan (i.castAdd 2)))) ≤ stock) →
     ∃ z F t, Exec machine sweepCode (mk u S) t (mk z F) ∧ z.user = u.user ∧
       CleanupBound S F t ((178*count*p.cells+count*(8*p.root.width.size+6)+2)+max 1 count*(300*p.cells)+
-        ((List.ofFn bill).sum+1)+4*G+1) ∧
+        ((List.ofFn overhead).sum+1)+4*G+1+(List.ofFn childCost).sum) ∧
       HelperFan (fan.trans arena) (invocationPhaseOutput (w := p.w+1) (W := W) stage phase afterCopy x) F ∧
-      (∀ i : Fin 142081, cleanupWeight (F.L (arena (fan (i.castAdd 2)))) (F.R (arena (fan (i.castAdd 2)))) ≤ stock) ∧
+      (∀ i : Fin 142081, cleanupWeight (F.L (arena (fan (i.castAdd 2)))) (F.R (arena (fan (i.castAdd 2)))) ≤ returnedOwnerStock stock V (cleanupWeight (S.L (arena (fan (i.castAdd 2)))) (S.R (arena (fan (i.castAdd 2)))))) ∧
       ∀ k, (∀ h, arena (fan h) ≠ k) → F.L k = S.L k ∧ F.R k = S.R k := by
   classical
   obtain ⟨need,make⟩ := preparedFramedMoveSweep
@@ -283,7 +287,11 @@ theorem initializedFramedMoveSweep :
     (rowRegisters 38) rowCounters rowTemp rowBuffer target privateSlot separate (fun i => regs _ _)
   obtain ⟨release,clear⟩ := releaseWindowBank machine arena fan
   refine ⟨(loader.seq (embProg arena id program)).seq release,?_⟩
-  intro p blocks pos rows label wide D R smaller price W M inst V stock fits count bill x u S controls vacant live bounded
+  intro p blocks pos rows label wide D R smaller childCost W M inst V stock fits count overhead x u S controls vacant live bounded
+  let price := fun j : J => cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node ((basisOccurrence (.inr (selectedPhaseIndex afterCopy j))).child stage phase))+
+      (prime+9)*(600*p.cells)+2000001100*p.cells+3*(1192*p.cells+4)+4*T+2
+  let bill := fun j => price j+rate j*(1+(setup j+swaps j*swapVolumeRate p.w)*p.cells)+
+      3*(stock+scalarRate j*V)+basisRate j*V+390+scalarRate j*V+142081*(stock+14*V+19)+1
   obtain ⟨prepared,image,init,_,headers,compatible,run⟩ := sweep p blocks pos rows label wide D R smaller
     (embStk parent S) controls.controls (embStk (fan.trans arena) S)
   obtain ⟨v,E,m,start,user,paid,loaded,held⟩ := load p image prepared init compatible (fun i => (headers i).1)
@@ -309,12 +317,25 @@ theorem initializedFramedMoveSweep :
     exact ⟨l.trans ll,r.trans rr⟩
   obtain ⟨last,final,n,finish,lastUser,charged,owners,restored⟩ := clear z S F _ _
     (paid.seq (CleanupBound.place arena frame cost)) vacant outside
-  refine ⟨last,final,_,(start.seq placed).seq finish,lastUser.trans (zu.trans (same.trans user)),charged,?_,?_,restored⟩
+  refine ⟨last,final,_,(start.seq placed).seq finish,lastUser.trans (zu.trans (same.trans user)),?_,?_,?_,restored⟩
+  · have split : (List.ofFn bill).sum = (List.ofFn childCost).sum + (List.ofFn overhead).sum := by
+      simp only [List.sum_ofFn,← Finset.sum_add_distrib]
+      apply Finset.sum_congr rfl
+      intro j _
+      simp only [bill,price,childCost,overhead,Nat.add_assoc]
+      rfl
+    have reorder (a b c d : ℕ) : a+(b+c+1)+d+1 = a+(c+1)+d+1+b := by omega
+    change CleanupBound _ _ _ (_+((List.ofFn bill).sum+1)+4*G+1) at charged
+    rw [split,reorder] at charged
+    exact charged
   · intro h w
     obtain ⟨l,r⟩ := owners h
     simpa only [embStk,Function.comp_apply,Function.Embedding.trans_apply,l,r] using output h w
   · intro i
     rw [(owners _).1,(owners _).2]
-    exact weight i
+    have limit := weight i
+    change cleanupWeight (F.L _) (F.R _) ≤ returnedOwnerStock stock V (cleanupWeight (E.L _) (E.R _)) at limit
+    rw [(kept _).1,(kept _).2] at limit
+    exact limit
 
 end IntegerMultBounds.MathlibTM2.M6.BitNode
