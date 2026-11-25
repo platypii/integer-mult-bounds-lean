@@ -10,7 +10,7 @@ open Shared50ModularControl (prime)
 
 /-- Execute a selected scalar block on the permanent owners, preserving the
 parent's loaded rank headers and the private recursive workspace. -/
-private theorem scalarFanBlock {k : ℕ} (layout : Fin 661 ↪ Fin k) :
+theorem scalarFanBlock {k : ℕ} (layout : Fin 661 ↪ Fin k) :
     ∃ states, ∀ {Q T : ℕ} {P U : Type}, states ≤ Q →
     ∀ (fan : Fin (k+2) ↪ Fin T) (body : P → Pr P T Q prime U)
       (gs : List RawGate), (∀ g ∈ gs, g ∈ program) →

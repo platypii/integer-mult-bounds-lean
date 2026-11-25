@@ -46,7 +46,7 @@ theorem scheduledPhaseMove [M8.Machine.Net] {Config U : Type} :
     ∃ (H : ℕ) (ports : Fin (29+(72+M)) ↪ Fin H) (routingRate basisRate : ℕ) (code : Pr P H Q prime U),
       let owner := ports slot
       let body := fun p => embProg ports id (host p)
-      ∀ c, (cutoff c < (lane c).width → IntervalWorkerExec table entry (lane c) 0 0 (budget c i) (cut c)) →
+      ∀ c,
       let d := {(wide (v c)) with width := 64}
       let radix := prime^(w c)
       let N := volume radix d
@@ -57,10 +57,11 @@ theorem scheduledPhaseMove [M8.Machine.Net] {Config U : Type} :
         (28*digits c+35+child)
       let bits := fun f : Fin N → ZMod 2 => List.ofFn (fun k => SparseRoleCircuit.encode (a := prime) (f k))
       ∃ prepared : Stacks H prime, prepared.L owner = [] ∧ prepared.R owner = [] ∧
+      ((cutoff c < (lane c).width → IntervalWorkerExec table entry (lane c) 0 0 (budget c i) (cut c)) →
       ∀ x u (S : Stacks H prime), S.L = prepared.L → S.R = Function.update prepared.R owner (bits x) →
       ∃ y z F n, parentRead d (AffineFieldProgram.run (selectedWord (w c) edge)) x y ∧
           Exec body code (mk u S) n (mk z F) ∧ z.user = u.user ∧ CleanupBound S F n (price+basisRate*N+31) ∧
-          F.L = S.L ∧ F.R = Function.update S.R owner (bits y) := by
+          F.L = S.L ∧ F.R = Function.update S.R owner (bits y)) := by
   classical
   let edges := Geometry.Moves.phaseEdges.filter positiveMove
   let selected (j : Fin edges.length) := edges[j.val]
@@ -87,13 +88,9 @@ theorem scheduledPhaseMove [M8.Machine.Net] {Config U : Type} :
   subst owner
   obtain ⟨basisRate,code,execute⟩ := install ((Finset.le_sup (f := cap) (Finset.mem_univ j)).trans enough) host middle
   refine ⟨H,ports,routingRate,basisRate,code,?_⟩
-  intro owner body c recurse d radix N cells child atomCost price bits
+  intro owner body c d radix N cells child atomCost price bits
   obtain ⟨prepared,left,right,perform⟩ := execute d rfl (w c) (V c) price (parentRadixVolume (wide (v c)) (w c) (width c))
     (parentOwnerSeed M (v c) (cut c)) (by
-    intro word u S payload ready
-    obtain ⟨z,F,n,ran,user,cost,out,read,off⟩ := routeRun body ports id (fun _ => rfl)
-      (c,i) recurse word u S payload ready
-    exact ⟨_,z,F,n,read,ran,user,cost,out,off⟩) (by
     have h : 0 < volume prime (v c) := live c
     have between : 0 < (v c).between := Nat.pos_of_ne_zero (fun zero => by simpa [volume,zero] using h)
     have afterD : 0 < (v c).afterD := Nat.pos_of_ne_zero (fun zero => by simpa [volume,zero] using h)
@@ -101,8 +98,12 @@ theorem scheduledPhaseMove [M8.Machine.Net] {Config U : Type} :
     exact Nat.mul_pos (Nat.mul_pos (Nat.mul_pos (pow_pos (pow_pos Shared50ModularControl.prime_prime.pos _) _) between)
       (pow_pos (pow_pos Shared50ModularControl.prime_prime.pos _) _)) (Nat.mul_pos afterD (by decide)))
   refine ⟨prepared,left,right,?_⟩
-  intro x u S hl hr
-  obtain ⟨y,z,F,n,read,exec,user,time,fl,fr⟩ := perform x u S hl hr
+  intro recurse x u S hl hr
+  obtain ⟨y,z,F,n,read,exec,user,time,fl,fr⟩ := perform (by
+    intro word u S payload ready
+    obtain ⟨z,F,n,ran,user,cost,out,read,off⟩ := routeRun body ports id (fun _ => rfl)
+      (c,i) recurse word u S payload ready
+    exact ⟨_,z,F,n,read,ran,user,cost,out,off⟩) x u S hl hr
   refine ⟨y,z,F,n,read,exec,user,?_,fl,fr⟩
   have lengthEq (k : Fin H) : (F.R k).length = (S.R k).length := by
     rw [fr]
