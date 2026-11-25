@@ -12,6 +12,110 @@ private theorem ScalarWindowReturn.restart {T V fan work data growth} {S F : Sta
     (done : ScalarWindowReturn (V := V) fan work data growth S F) : ScalarWindowReturn fan [] data 0 F F :=
   ⟨done.fanData,done.words,fun _ => by simp,by simp,fun _ _ _ => ⟨rfl,rfl⟩⟩
 
+/-- A list of window prices separates into the exact child sum and one
+volume charge, even when the row-swap counts differ between windows. -/
+private theorem windowPriceSum {n : ℕ} (child localRate swaps : Fin n → ℕ) (tariff volume : ℕ) :
+    (List.ofFn (fun i => child i+(localRate i+swaps i*tariff)*volume)).sum ≤
+      (List.ofFn child).sum+(List.ofFn (fun i => localRate i+swaps i)).sum*((1+tariff)*volume) := by
+  rw [List.sum_ofFn,List.sum_ofFn,List.sum_ofFn,Finset.sum_mul,Finset.sum_add_distrib]
+  apply Nat.add_le_add_left
+  apply Finset.sum_le_sum
+  intro j _
+  rw [← Nat.mul_assoc]
+  apply Nat.mul_le_mul_right
+  simp only [Nat.add_mul,Nat.mul_add,Nat.mul_one]
+  omega
+
+/-- The invocation pays for one child at every COPY and MOVE directory
+position. Its remaining cost has a coefficient fixed before the node input. -/
+theorem invocationPrices_bound {T : ℕ} (stage : Fin 9) (phase : StageRun)
+    (work : ∀ b, Fin (selectedPhaseSchedule b).1.length → List (Fin T)) (core : CopyIndex → List (Fin T))
+    (basis scalar : ∀ b, Fin (selectedPhaseSchedule b).1.length → ℕ) (copyBasis : CopyIndex → ℕ)
+    (setup : NodeIntervalSite → ℕ → ℕ) (swaps : NodeIntervalSite → ℕ) (rate : ℕ) :
+    let growth := fun b => (List.ofFn (scalar b)).sum
+    let next := rate+growth false
+    ∃ C : ℕ, ∀ (p : CutoffNodeInput) (D R : ℝ),
+    let child := fun j => cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1))
+      (scheduledChild prime p.node ((basisOccurrence j).child stage phase))
+    let fee := fun n => 178*n*p.cells+n*(8*(binSyms (A := prime) p.root.width.size p.cutoff).length+6)+2
+    let mBill := fun b limit => fee (selectedPhaseSchedule b).1.length+
+      ((List.ofFn (installedMoveWindowPrice stage phase b (work b) (basis b) (scalar b) setup swaps limit p D R)).sum+1)
+    let cBill := fee Copy.lifecycles.length+
+      ((List.ofFn (installedCopyWindowPrice stage phase core copyBasis setup swaps next p D R)).sum+1)
+    mBill false next+(cBill+mBill true (next+growth true)) ≤
+      (List.ofFn (fun j : CopyIndex => child (.inl j))).sum+(List.ofFn (fun j : MoveIndex => child (.inr j))).sum+
+      C*((1+swapVolumeRate p.w)*p.cells) := by
+  intro growth next
+  let site := fun j => (Sum.inl (stage,phase,j) : NodeIntervalSite)
+  let move (b : Bool) j := site (.inr (selectedPhaseIndex b j))
+  let limit (b : Bool) := if b then next+growth true else next
+  let localMove b j := setup (move b j) (limit b+scalar b j+(basis b j+78))+basis b j+390+
+    3*(limit b+scalar b j)+scalar b j+142081*(limit b+33)+(work b j).length*limit b+2
+  let loadRate := 13*(75*142088+6)
+  let localCopy (j : CopyIndex) := setup (site (.inl j)) (next+loadRate+(copyBasis j+78))+
+    copyBasis j+390+3*(next+loadRate)+13*(76*(Copy.lifecycles[j.val].targets.length+2)*142088+12)+
+    142081*(next+33)+(core j).length*next+46
+  let headerRate n := 178*n+n*(8*142+6)+3
+  let mRate b := headerRate (selectedPhaseSchedule b).1.length+
+    (List.ofFn (fun j => localMove b j+swaps (move b j))).sum
+  let cRate := headerRate Copy.lifecycles.length+(List.ofFn (fun j => localCopy j+swaps (site (.inl j)))).sum
+  refine ⟨mRate false+cRate+mRate true,?_⟩
+  intro p D R child fee mBill cBill
+  let scale := (1+swapVolumeRate p.w)*p.cells
+  have room := p.remainderSetup_le 1
+  have positive : 0 < p.cells := by omega
+  have vol : p.cells ≤ scale := Nat.le_mul_of_pos_left _ (by omega)
+  have header n : fee n+1 ≤ headerRate n*scale := by
+    have digits : p.root.width.size ≤ 142*p.cells := by omega
+    have overhead : 8*p.root.width.size+6 ≤ (8*142+6)*p.cells := by omega
+    have h := Nat.mul_le_mul_left n overhead
+    apply Nat.le_trans _ (Nat.mul_le_mul_left _ vol)
+    simp only [fee,headerRate,length_binSyms,Nat.add_mul,Nat.mul_assoc] at h ⊢
+    omega
+  have combine {a b c d e : ℕ} (h₁ : a+1 ≤ b) (h₂ : c ≤ d+e) :
+      a+(c+1) ≤ d+(b+e) := by omega
+  have moveBound b : mBill b (limit b) ≤ (List.ofFn (fun j => child (.inr (selectedPhaseIndex b j)))).sum+mRate b*scale := by
+    have h := windowPriceSum (fun j => child (.inr (selectedPhaseIndex b j))) (localMove b)
+      (fun j => swaps (move b j)) (swapVolumeRate p.w) p.cells
+    have prices : installedMoveWindowPrice stage phase b (work b) (basis b) (scalar b) setup swaps (limit b) p D R =
+        fun j => child (.inr (selectedPhaseIndex b j))+(localMove b j+swaps (move b j)*swapVolumeRate p.w)*p.cells := by
+      funext j
+      dsimp only [installedMoveWindowPrice,localMove,child,move,site]
+      ac_rfl
+    simp only [mBill,prices,mRate]
+    rw [Nat.add_mul (headerRate _) _ scale]
+    exact combine (header _) h
+  have copyBound : cBill ≤ (List.ofFn (fun j : CopyIndex => child (.inl j))).sum+cRate*scale := by
+    have h := windowPriceSum (fun j : CopyIndex => child (.inl j)) localCopy
+      (fun j => swaps (site (.inl j))) (swapVolumeRate p.w) p.cells
+    have prices : installedCopyWindowPrice stage phase core copyBasis setup swaps next p D R =
+        fun j => child (.inl j)+(localCopy j+swaps (site (.inl j))*swapVolumeRate p.w)*p.cells := by
+      funext j
+      dsimp only [installedCopyWindowPrice,localCopy,child,site,loadRate]
+      ac_rfl
+    simp only [cBill,prices,cRate]
+    rw [Nat.add_mul (headerRate _) _ scale]
+    exact combine (header _) h
+  have partition := selectedMovePrice_sum (fun j => child (.inr j))
+  have before := moveBound false
+  have after := moveBound true
+  change mBill false next ≤ _ at before
+  change mBill true (next+growth true) ≤ _ at after
+  change _ ≤ _+_*scale
+  rw [Nat.add_mul,Nat.add_mul]
+  omega
+
+/-- The per-directory sums in an invocation are the contiguous portion of
+the node child list that is billed by the stage sweep. -/
+theorem invocationDirectoryBill (stage : Fin 9) (phase : StageRun) (time : ℕ → ℕ) :
+    let price := fun j => time ((basisOccurrence j).child stage phase).val
+    (List.ofFn (fun j : CopyIndex => price (.inl j))).sum+(List.ofFn (fun j : MoveIndex => price (.inr j))).sum =
+      ((List.range' (stageChildStart stage+runChildStart phase) Geometry.Moves.localPaid.length).map time).sum := by
+  intro price
+  rw [← selectedMovePrice_sum (fun j => price (.inr j))]
+  rw [Nat.add_left_comm]
+  exact compactInvocation_bill stage phase time
+
 /-- Run the installed MOVE, COPY and MOVE programs at their actual entry rates.
 All source words and blank inputs are required only at invocation entry. -/
 theorem runInvocationPhases {P U : Type} {T Q : ℕ} (stage : Fin 9) (phase : StageRun)
@@ -42,9 +146,10 @@ theorem runInvocationPhases {P U : Type} {T Q : ℕ} (stage : Fin 9) (phase : St
       ∀ k, outside before (out (site (.inl j)) k)) →
     (∀ j, let ix := site (.inr (selectedPhaseIndex true j))
       (∀ k, k ≠ rowSource → outside (before++mid) (base ix k)) ∧ ∀ k, outside (before++mid) (out ix k)) →
-    ∀ (host : P → Pr P T Q prime U) setup swaps,
+    ∀ (setup : NodeIntervalSite → ℕ → ℕ) (swaps : NodeIntervalSite → ℕ) (rate : ℕ),
+    ∃ C : ℕ, ∀ host : P → Pr P T Q prime U,
     ScheduledIntervalsRun host intervals entry ports base fixed out returned aux slots setup swaps →
-    ∀ rate : ℕ, 600 ≤ rate →
+    600 ≤ rate →
     ∀ (p : CutoffNodeInput) (blocks : ℕ), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
     p.root.beforeH = blocks*prime^(64*p.root.width) → 64*p.cutoff < 49*(p.w+1) →
     ∀ D R : ℝ, (∀ c : CutoffNodeInput, c.node.width < p.node.width → c.root.Positive →
@@ -52,24 +157,42 @@ theorem runInvocationPhases {P U : Type} {T Q : ℕ} (stage : Fin 9) (phase : St
       c.cutoff < c.node.width → MoveRowRun host (.call entry) fixed returned c
         (cutoffTreeBudget D R c.cutoff (c.depth-c.path.length) c.node)) →
     let growth := fun b => (List.ofFn (scalar b)).sum
-    let next := rate+growth false
-    let fee := fun (n : ℕ) => 178*n*p.cells+n*(8*(binSyms (A := prime) p.root.width.size p.cutoff).length+6)+2
-    let mBill := fun b limit => fee (selectedPhaseSchedule b).1.length+
-      ((List.ofFn (installedMoveWindowPrice stage phase b (work b) (basis b) (scalar b) setup swaps limit p D R)).sum+1)
-    let cBill := fee Copy.lifecycles.length+
-      ((List.ofFn (installedCopyWindowPrice stage phase core copyBasis setup swaps next p D R)).sum+1)
+    let time := fun i : ℕ => if h : i < nodeChildren5.length then
+      cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node ⟨i,h⟩) else 0
     ∀ x u (S : Stacks T prime) (parent : NodeIntervalSite → Stacks rowT prime),
     PhaseHeaderSource source cut p S → 0 < p.stageWidth → (∀ h, blank h S) →
     ScalarWindowReturn fan [] x 0 S S → S.L (aux 0) = [] →
     (∀ j i, S.L (ctr j i) = [] ∧ S.R (ctr j i) = []) →
     (∀ j, SiteMoveReady (base (site j)) fixed (out (site j)) returned aux slots p rate S (parent (site j))) →
     ∃ z F t y, Exec host ((move false).seq (copy.seq (move true))) (mk u S) t (mk z F) ∧ z.user = u.user ∧
-      CleanupBound S F t (mBill false next+(cBill+mBill true (next+growth true))) ∧
+      CleanupBound S F t (((List.range' (stageChildStart stage+runChildStart phase) Geometry.Moves.localPaid.length).map time).sum+C*((1+swapVolumeRate p.w)*p.cells)) ∧
       ScalarWindowReturn fan ((before++mid)++after) y ((growth false+growth true)*p.cells) S F ∧
       BorrowedStep stage (p.w+1) ((prime^(p.w+1))^112*p.B) p.stageFactor phase x y := by
   intro J site work core copyWork basis scalar copyBasis ctr header move copy blank before mid after outside
-    moves sweep off headersOff controlsOff shared copyOff afterOff host setup swaps table rate large p blocks pos rows
-    label wide D R smaller growth next fee mBill cBill x u S parent src posW initial compact tmp fresh ready
+    moves sweep off headersOff controlsOff shared copyOff afterOff setup swaps rate
+  obtain ⟨C,bound⟩ := invocationPrices_bound stage phase work core basis scalar copyBasis setup swaps rate
+  refine ⟨C,?_⟩
+  intro host table large p blocks pos rows label wide D R smaller growth time x u S parent src posW initial compact tmp fresh ready
+  let next := rate+growth false
+  let fee := fun (n : ℕ) => 178*n*p.cells+n*(8*(binSyms (A := prime) p.root.width.size p.cutoff).length+6)+2
+  let mBill := fun b limit => fee (selectedPhaseSchedule b).1.length+
+      ((List.ofFn (installedMoveWindowPrice stage phase b (work b) (basis b) (scalar b) setup swaps limit p D R)).sum+1)
+  let cBill := fee Copy.lifecycles.length+
+      ((List.ofFn (installedCopyWindowPrice stage phase core copyBasis setup swaps next p D R)).sum+1)
+  suffices exactBill : ∃ z F t y, Exec host ((move false).seq (copy.seq (move true))) (mk u S) t (mk z F) ∧
+      z.user = u.user ∧ CleanupBound S F t (mBill false next+(cBill+mBill true (next+growth true))) ∧
+      ScalarWindowReturn fan ((before++mid)++after) y ((growth false+growth true)*p.cells) S F ∧
+      BorrowedStep stage (p.w+1) ((prime^(p.w+1))^112*p.B) p.stageFactor phase x y by
+    obtain ⟨z,F,t,y,exec,user,paid,done,effect⟩ := exactBill
+    have rangeBill := invocationDirectoryBill stage phase time
+    have atSite (i : Fin nodeChildren5.length) : time i.val =
+        cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node i) := by
+      simp only [time,dite_eq_left i.isLt]
+    refine ⟨z,F,t,y,exec,user,?_,done,effect⟩
+    intro js nd
+    rw [← rangeBill]
+    simp only [atSite]
+    exact (paid js nd).trans (Nat.add_le_add_left (bound p D R) _)
   have early k (h : outside (before++mid) k) : outside before k :=
     ⟨h.1,fun mem => h.2 (List.mem_append_left _ mem)⟩
   have enough : 600 ≤ next := by dsimp [next]; omega
