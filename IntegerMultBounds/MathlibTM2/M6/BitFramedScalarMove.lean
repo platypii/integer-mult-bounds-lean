@@ -1,6 +1,7 @@
 module
 
 public import IntegerMultBounds.MathlibTM2.M6.BitInstalledWideNode
+public import IntegerMultBounds.MathlibTM2.M6.BitCompactCopyFanout
 public import IntegerMultBounds.MathlibTM2.M6.BitCompactScalarMove
 
 @[expose] public section
@@ -69,15 +70,14 @@ theorem framedScalarMoveBlock (stage : Fin 9) (phase : StageRun) (afterCopy : Bo
     exact liveB
 
 /-- Run the selected scalar gates with the framed recursive basis worker on the same owner bank. -/
-theorem scheduledFramedScalarMove (stage : Fin 9) (phase : StageRun) (afterCopy : Bool)
-    (j : Fin (selectedPhaseSchedule afterCopy).1.length) :
-    ∃ (need : ℕ) (A B' : List (FlatCoordinateSchedule.Op 16)), ∀ {P U : Type} {T Q : ℕ}, need ≤ Q → ∀ (host : P → Pr P T Q prime U)
+theorem scheduledFramedScalarMove :
+    ∃ need : ℕ, ∀ {P U : Type} {T Q : ℕ}, need ≤ Q → ∀ (host : P → Pr P T Q prime U)
     (base : Fin rowT ↪ Fin T) (out : Fin (142081+2) ↪ Fin T) (apart : ∀ i j, base i ≠ out j)
     (ports : Fin 8 ↪ Fin T) (baseOff : ∀ j, base j ∉ frameSlots ports)
     (outOff : ∀ j, out j ∉ frameSlots ports) (entry framed : Pr P T Q prime U)
     (chain : SuspendedBank host (entry.seq (clearWorkTapes (frameSlots ports))) (frameSlots ports) framed)
-    (capacity : let q := 7+(CyclicRowCycle.states 142080+5)+4; q+q ≤ Q)
-    (swapRoom : rowSwapBlock.states ≤ Q),
+    (stage : Fin 9) (phase : StageRun) (afterCopy : Bool)
+    (j : Fin (selectedPhaseSchedule afterCopy).1.length),
     let spec := basisOccurrence (.inr (selectedPhaseIndex afterCopy j))
     let index := spec.child stage phase
     let N := rowSwapBlock.tapes+35
@@ -85,7 +85,7 @@ theorem scheduledFramedScalarMove (stage : Fin 9) (phase : StageRun) (afterCopy 
     let src := (scheduledRecordPorts ports) 24
     let share := Record.payloadBank ((scheduledRecordPorts (Function.Embedding.refl (Fin N))) 24) (base rowSource)
     let table := fun l => embProg share id (host l)
-    ∃ (L : ℕ) (embed : Fin (N+T) ↪ Fin L)
+    ∃ (A B' : List (FlatCoordinateSchedule.Op 16)) (L : ℕ) (embed : Fin (N+T) ↪ Fin L)
       (fan : Fin (142081+2) ↪ Fin L) (a : Fin (FlatCoordinateCleanSchedule.tapeCount A) ↪ Fin L)
       (b : Fin (FlatCoordinateCleanSchedule.tapeCount B') ↪ Fin L),
     let helper := spec.owner stage phase
@@ -93,9 +93,7 @@ theorem scheduledFramedScalarMove (stage : Fin 9) (phase : StageRun) (afterCopy 
     (∀ k, k ≠ src → ∀ i, fan i ≠ embed k) ∧
     (∀ k, k ≠ segmentSource A → ∀ i, fan i ≠ a k) ∧
     (∀ k, k ≠ segmentSource B' → ∀ i, fan i ≠ b k) ∧ CopyBasisSeedLayout embed fan A B' a b ∧
-    (stateCount (FlatCoordinateCleanSchedule.program A) ≤ Q →
-     stateCount (FlatCoordinateCleanSchedule.program B') ≤ Q →
-    ∃ (code : Pr P L Q prime U) (setup swaps rate basisRate scalarRate : ℕ),
+    ∃ (code : Pr P (L+2) Q prime U) (setup swaps rate basisRate scalarRate : ℕ),
     ∀ (p : CutoffNodeInput) (blocks : ℕ), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
     p.root.beforeH = blocks*prime^(64*p.root.width) → 64*p.cutoff < 49*(p.w+1) →
     ∀ D R : ℝ, (∀ c : CutoffNodeInput, c.node.width < p.node.width →
@@ -115,53 +113,109 @@ theorem scheduledFramedScalarMove (stage : Fin 9) (phase : StageRun) (afterCopy 
       (scheduledRecordPorts ports) M.size W.size record SparseRoleCircuit.encode (fun _ => blank) dest 0 q
     let clean := fun S : Stacks (((rowSwapBlock.tapes+35)+T)) prime => ∀ k : Fin (rowSwapBlock.tapes+35), 35 ≤ k.val → S.L (ports k) = [] ∧ S.R (ports k) = []
     let V := M^16*W
-    let work := fun (stages : List (FlatCoordinateSchedule.Op 16)) (ports : Fin (FlatCoordinateCleanSchedule.tapeCount stages) ↪ Fin L)
-      (S : Stacks L prime) => ∀ i, i ≠ segmentSource stages → ∀ h,
-        (phaseBasisTapes stages (fun _ => 0 : Fin V → ZMod 2)).tape i h =
-          readAt blank (S.L (ports i)) (S.R (ports i))
-            (h-(phaseBasisTapes stages (fun _ => 0 : Fin V → ZMod 2)).head i)
-    ∀ record dest q (initial : Fin V → ZMod 2) (x : Fin 142081 → Fin V → ZMod 2) u (S : Stacks L prime) (seed : Stacks (((rowSwapBlock.tapes+35)+T)) prime),
-      (∀ k, k ≠ src → S.L (embed k) = seed.L k ∧ S.R (embed k) = seed.R k) →
+    ∀ seed : Stacks (N+T) prime, ∃ prepared : Stacks (L+2) prime,
+      let ext := Fin.castAddEmb 2 (n := L)
+      let full := fan.trans ext
+      embStk embed (embStk ext prepared) = seed ∧
+      ∀ record dest q (initial : Fin V → ZMod 2) (x : Fin 142081 → Fin V → ZMod 2) u (S : Stacks (L+2) prime) stock,
+      (∀ k, (∀ h, full h ≠ k) → S.L k = prepared.L k ∧ S.R k = prepared.R k) →
       ready record dest q initial seed → clean seed → available (embStk share seed) →
-      HelperFan fan x S → work A a S → work B' b S →
-      let stock := cleanupWeight (S.L (embed src)) (S.R (embed src))
-      ∃ z F n, Exec (fun l => embProg embed id (table l)) code (mk u S) n (mk z F) ∧
+      HelperFan full x S →
+      (∀ i : Fin 142081, cleanupWeight (S.L (full (i.castAdd 2))) (S.R (full (i.castAdd 2))) ≤ stock) →
+      let y := selectedMoveOutput (w := p.w+1) (W := W) stage phase afterCopy j x
+      ∃ z F n, Exec (fun l => embProg ext id (embProg embed id (table l))) code (mk u S) n (mk z F) ∧
         z.user = u.user ∧ CleanupBound S F n (price+rate*(1+(setup+swaps*swapVolumeRate p.w)*p.cells)+
-          3*(stock+scalarRate*V)+basisRate*V+390+scalarRate*V) ∧
-        HelperFan fan (selectedMoveOutput (w := p.w+1) (W := W) stage phase afterCopy j x) F) := by
-  obtain ⟨need,wrap⟩ := framedScalarMoveBlock stage phase afterCopy j
-  obtain ⟨A,B,basis⟩ := scheduledRowBasisConversion (.inr (selectedPhaseIndex afterCopy j))
-  refine ⟨need,A,B,?_⟩
-  intro P U T Q room host base out apart archive baseOff outOff entry framed chain capacity swapRoom spec index N ports src share table
+          3*(stock+scalarRate*V)+basisRate*V+390+scalarRate*V+142081*(stock+14*V+19)+1) ∧
+        HelperFan full y F ∧
+        ∀ i : Fin 142081, F.L (full (i.castAdd 2)) = [] ∧
+          F.R (full (i.castAdd 2)) = List.ofFn (fun h => SparseRoleCircuit.encode (y i h)) := by
+  classical
+  let I := (Fin 9 × StageRun) × (b : Bool) × Fin (selectedPhaseSchedule b).1.length
+  choose scalar wrap using fun i : I => framedScalarMoveBlock i.1.1 i.1.2 i.2.1 i.2.2
+  choose before after basis using fun e : MoveIndex => scheduledRowBasisConversion (.inr e)
+  let states := fun e => max (stateCount (FlatCoordinateCleanSchedule.program (before e)))
+    (stateCount (FlatCoordinateCleanSchedule.program (after e)))
+  let q := 7+(CyclicRowCycle.states 142080+5)+4
+  refine ⟨max (max (q+q) rowSwapBlock.states) (max (Finset.univ.sup scalar) (Finset.univ.sup states)),?_⟩
+  intro P U T Q enough host base out apart archive baseOff outOff entry framed chain stage phase afterCopy j spec index N ports src share table
+  obtain ⟨core,workers⟩ := max_le_iff.mp enough
+  obtain ⟨capacity,swapRoom⟩ := max_le_iff.mp core
+  obtain ⟨scalarRoom,basisRoom⟩ := max_le_iff.mp workers
+  let ix : I := ((stage,phase),⟨afterCopy,j⟩)
+  let e := selectedPhaseIndex afterCopy j
+  have room := (Finset.le_sup (f := scalar) (Finset.mem_univ ix)).trans scalarRoom
+  obtain ⟨fitsA,fitsB⟩ := max_le_iff.mp ((Finset.le_sup (f := states) (Finset.mem_univ e)).trans basisRoom)
   obtain ⟨L,embed,fan,a,b,shared,privateBank,privateA,privateB,layout,build⟩ :=
-    basis host base out apart archive baseOff outOff entry framed chain capacity swapRoom stage phase
-  refine ⟨L,embed,fan,a,b,shared,privateBank,privateA,privateB,layout,?_⟩
-  intro fitsA fitsB
+    basis e host base out apart archive baseOff outOff entry framed chain capacity swapRoom stage phase
+  refine ⟨before e,after e,L,embed,fan,a,b,shared,privateBank,privateA,privateB,layout,?_⟩
   obtain ⟨move,setup,swaps,rate,basisRate,run⟩ := build fitsA fitsB
-  obtain ⟨code,scalarRate,block⟩ := wrap room (fun l => embProg embed id (table l)) fan move
-  refine ⟨code,setup,swaps,rate,basisRate,scalarRate,?_⟩
-  intro p blocks pos rows before wide D R smaller available price W M inst ready clean V work record dest q initial x u S seed seeded stored free controls live pre post stock
+  obtain ⟨code,scalarRate,block⟩ := wrap ix room (fun l => embProg embed id (table l)) fan move
+  let ext := Fin.castAddEmb 2 (n := L)
+  let full := fan.trans ext
+  let tmp := (0 : Fin 2).natAdd L
+  let buf := (1 : Fin 2).natAdd L
+  let body := fun l => embProg ext id (embProg embed id (table l))
+  let pack := (List.finRange 142081).foldr (fun i tail => (compactOwner (full (i.castAdd 2)) tmp buf).seq tail)
+    (.act .done : Pr P (L+2) Q prime U)
+  refine ⟨(embProg ext id code).seq pack,setup,swaps,rate,basisRate,scalarRate,?_⟩
+  intro p blocks pos rows label wide D R smaller available price W M inst ready clean V seed
+  obtain ⟨_,_,_,_,_,_,_,prepare⟩ := layout
+  obtain ⟨prepared,view,pre,post,empty,_⟩ := prepare (p.w+1) W seed
+  refine ⟨prepared,view,?_⟩
+  intro record dest q initial x u S stock fresh stored free controls live bounded y
+  have seeded k (off : ∀ h, fan h ≠ k) := fresh (ext k) (fun h => ext.injective.ne (off h))
+  have separate (i : Fin 2) (k : Fin L) : ext k ≠ i.natAdd L := by
+    intro eq
+    have e := congrArg Fin.val eq
+    change k.val = L+i.val at e
+    omega
   have positive : 0 < V := by
     change 0 < (prime^(p.w+1))^16*p.stageWidth
     rw [p.stageCells]
     exact Nat.mul_pos (pow_pos (pow_pos Shared50ModularControl.prime_prime.pos _) _) (Nat.mul_pos p.idlePositive (by decide))
-  apply block (p.w+1) W x u S _ positive live
-  intro payload v E liveE unchanged growth
-  have privateSeed k ne := unchanged (embed k) (privateBank k ne)
-  have basisWork stages bank (off : ∀ k, k ≠ segmentSource stages → ∀ i, fan i ≠ bank k)
-      (start : work stages bank S) : work stages bank E := by
-    intro k ne h
-    obtain ⟨left,right⟩ := unchanged (bank k) (off k ne)
-    rw [left,right]
-    exact start k ne h
-  obtain ⟨z,F,n,y,exec,user,paid,result,action⟩ := run p blocks pos rows before wide D R smaller
-    record dest q initial payload v E seed (fun k ne =>
-      ⟨(privateSeed k ne).1.trans (seeded k ne).1,(privateSeed k ne).2.trans (seeded k ne).2⟩)
-    stored free controls liveE (basisWork A a privateA pre) (basisWork B b privateB post)
-  refine ⟨z,F,n,y,exec,user,?_,result,action⟩
-  intro js nd
-  apply (paid js nd).trans
-  exact Nat.add_le_add_left (Nat.add_le_add_right (Nat.add_le_add_right (Nat.add_le_add_left
-    (Nat.mul_le_mul_left 3 (growth (embed src))) _) _) _) _
+  let fee := price+rate*(1+(setup+swaps*swapVolumeRate p.w)*p.cells)+
+    3*(stock+scalarRate*V)+basisRate*V+390+scalarRate*V
+  have core : ∃ z F n, Exec (fun l => embProg embed id (table l)) code (mk (embDn ext u) (embStk ext S)) n (mk z F) ∧
+      z.user = u.user ∧ CleanupBound (embStk ext S) F n fee ∧ HelperFan fan y F := by
+    apply block (p.w+1) W x (embDn ext u) (embStk ext S) _ positive live
+    intro payload v E liveE unchanged growth
+    let initialBank := embStk (Fin.castAddEmb 2) prepared
+    have kept k (off : ∀ h, fan h ≠ k) : E.L k = initialBank.L k ∧ E.R k = initialBank.R k :=
+      ⟨(unchanged k off).1.trans (seeded k off).1,(unchanged k off).2.trans (seeded k off).2⟩
+    have privateSeed k ne := kept (embed k) (privateBank k ne)
+    have basisWork stages bank (off : ∀ k, k ≠ segmentSource stages → ∀ i, fan i ≠ bank k)
+        (start : CopyBasisWorkspace (p.w+1) W stages bank initialBank) : CopyBasisWorkspace (p.w+1) W stages bank E := by
+      intro k ne h
+      obtain ⟨left,right⟩ := kept (bank k) (off k ne)
+      rw [left,right]
+      exact start k ne h
+    obtain ⟨z,F,n,y,exec,user,paid,result,action⟩ := run p blocks pos rows label wide D R smaller
+      record dest q initial payload v E seed (fun k ne =>
+        ⟨(privateSeed k ne).1.trans (congrArg (fun X => Stacks.L X k) view),(privateSeed k ne).2.trans (congrArg (fun X => Stacks.R X k) view)⟩)
+      stored free controls liveE (basisWork (before e) a privateA pre) (basisWork (after e) b privateB post)
+    refine ⟨z,F,n,y,exec,user,?_,result,action⟩
+    intro js nd
+    apply (paid js nd).trans
+    have atSrc := bounded (spec.owner stage phase)
+    change cleanupWeight (S.L (ext (fan _))) (S.R (ext (fan _))) ≤ stock at atSrc
+    rw [← shared] at atSrc
+    have limit := (growth (embed src)).trans (Nat.add_le_add_right atSrc _)
+    exact Nat.add_le_add_left (Nat.add_le_add_right (Nat.add_le_add_right (Nat.add_le_add_left
+      (Nat.mul_le_mul_left 3 limit) _) _) _) _
+  obtain ⟨v,E,n,exec,user,paid,data⟩ := core
+  obtain ⟨z,F,placed,_,same,projection,frame⟩ := exec_emb (body' := body) (ι := id) ext.injective
+    (fun _ => rfl) exec u rfl S rfl
+  subst E
+  have freeScratch i := fresh (i.natAdd L) (fun h => separate i (fan h))
+  have scratch i := frame (i.natAdd L) (separate i)
+  have regs (i : Fin 142081) : [full (i.castAdd 2),tmp,buf].Nodup := by
+    simp only [List.nodup_cons,List.mem_cons,not_or,List.not_mem_nil,not_false_eq_true,List.nodup_nil,and_true]
+    exact ⟨⟨separate 0 _,separate 1 _⟩,(Fin.natAddEmb L).injective.ne (by decide : (0 : Fin 2) ≠ 1)⟩
+  obtain ⟨last,G,t,packed,lastUser,cost,out,words,_⟩ := compactReturnedOwners body full tmp buf regs
+    (List.finRange _) (List.nodup_finRange _) y z S F n fee stock (CleanupBound.place ext frame paid) data
+    (fun i _ => bounded i) ((scratch 0).1.trans ((freeScratch 0).1.trans (empty 0).1))
+    ((scratch 0).2.trans ((freeScratch 0).2.trans (empty 0).2)) ((scratch 1).2.trans ((freeScratch 1).2.trans (empty 1).2))
+  exact ⟨last,G,n+t,placed.seq packed,lastUser.trans (same.trans user),by simpa only [List.length_finRange] using cost,
+    out,fun i => words i (List.mem_finRange i)⟩
 
 end IntegerMultBounds.MathlibTM2.M6.BitNode
