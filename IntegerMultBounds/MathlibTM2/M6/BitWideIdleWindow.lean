@@ -48,17 +48,17 @@ theorem wideIdleWindow {U K : Type} {T : ℕ} (blocks : ℕ)
     let body := fun label : Fin idleCopies.length × Option (P ⊕ K) =>
       embProg id (Prod.mk label.1) (table label.1 label.2)
     ∃ (code : Pr (Fin idleCopies.length × Option (P ⊕ K)) (C+G) Q prime U) (setup swaps rate : Fin idleCopies.length → ℕ),
-    ∀ (p : CutoffNodeInput), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
+    ∀ localRate leafRate : ℝ, D ≤ localRate → R ≤ leafRate → ∀ (p : CutoffNodeInput), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
       p.root.beforeH = blocks*prime^(64*p.root.width) → (∀ k j, bank k ≠ moveSeedHeaders r fields cut j) →
       64*p.cutoff < 49*(p.w+1) →
       let idx (j : Fin idleCopies.length) := idleDirectoryIndex (stage,j)
       (∀ j, 4096*p.cutoff < 49*(nodeChildren5[(idx j).val]*(p.w+1)) →
         ScheduledChildCall (HeaderRowRun host (.call none) (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
-          dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))) D R p (idx j)) →
+          dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))) localRate leafRate p (idx j)) →
       let W := p.idleWidth*142080
       let M := prime^(p.w+1)
       let price (j : Fin idleCopies.length) := 300*p.cells+((18*M.size+8*W.size+8*(p.w+1)+11*(p.w+1).size+53)+
-        (cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node (idx j))+
+        (cutoffTreeBudget localRate leafRate p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node (idx j))+
           2000001100*p.cells+4*(N+intervalSplitTapes+1)+2+4*(2*p.cells+4)+
           rate j*(1+(setup j+swaps j*swapVolumeRate p.w)*p.cells))+4*(B-1)+1)+4*G+1+14*p.cells+19
       ∀ (x : Fin 142081 → Fin (M^128*W) → ZMod 2) (u : HS (C+G) Q prime U) (S : Stacks (C+G) prime), (∀ i, RecordPayload (fan i) (fun _ => blank) 0 (x i) S) →
@@ -95,13 +95,13 @@ theorem wideIdleWindow {U K : Type} {T : ℕ} (blocks : ℕ)
   choose program setup swaps rate run using branch
   let call := fun j => embProg id (Prod.mk j) (program j)
   refine ⟨Prog.seqList (idleCopies.map (fun k => call (idleCopyIndex k))),setup,swaps,rate,?_⟩
-  intro p pos rows align off wide idx recurse W M price x u S live compact ready fresh ht hs ctrl
+  intro localRate leafRate localRoom leafRoom p pos rows align off wide idx recurse W M price x u S live compact ready fresh ht hs ctrl
   apply traverseIdleRecordsWithStock stage body fan call price S u x live (fun l r => cleanupWeight l r ≤ 2*p.cells+4) compact
   intro j k a v A represented stock frame
   have same : arena j slot = fan (selected j) := Record.payloadBank_shared _ _
   have keepWord h := frame (chart h) (fun i => front.injective.ne (ow i h))
   have current := ctrl.restore (F := embStk parent A) (fun l _ => frame _ (fun i => front.injective.ne (oc i l)))
-  obtain ⟨z,F,n,y,exec,user,paid,out,weight,read,saved⟩ := run j p pos rows align off wide (recurse j) a (embDn id v) A
+  obtain ⟨z,F,n,y,exec,user,paid,out,weight,read,saved⟩ := run j localRate leafRate localRoom leafRoom p pos rows align off wide (recurse j) a (embDn id v) A
     (same.symm ▸ represented) (fun h => (keepWord _).2.trans (ready h)) (fun l ne => by
       rw [show arena j l = l.natAdd C from Record.payloadBank_private _ _ _ ne]
       have h := frame _ (fun i => (privateOff l (owners i)).symm)

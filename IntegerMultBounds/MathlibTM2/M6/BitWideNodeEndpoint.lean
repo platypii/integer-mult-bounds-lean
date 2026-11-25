@@ -33,16 +33,11 @@ theorem packedOutputOfNodeReads {w W : ℕ}
 
 /-- A single threshold pays for record initialization, the owner copy, and the
 two call steps, with the same coefficient for every scheduled child. -/
-theorem wideRecordPrice_le (p : CutoffNodeInput) (entry work : ℕ) (C D R : ℝ)
+theorem wideRecordPrice_le (p : CutoffNodeInput) (entry work children : ℕ) (C D : ℝ)
     (localBound : (work : ℝ) ≤ C*((p.cells : ℝ)*((p.w+1 : ℕ) : ℝ)^M8.Machine.BudgetBound.tau))
     (room : max 0 C+((entry+21 : ℕ) : ℝ)+1 ≤ D) :
-    let fuel := p.depth-(p.path.length+1)
-    let time := fun i : ℕ => if h : i < nodeChildren5.length then
-      cutoffTreeBudget D R p.cutoff fuel (scheduledChild prime p.node ⟨i,h⟩) else 0
-    entry*p.cells+(work+(nodeProgram.map (wideChildBill time)).sum+(142081*(10*p.cells+10)+1))+2 ≤
-      ⌊(D-1)*((volume prime p.node : ℝ)*(p.node.width : ℝ)^M8.Machine.BudgetBound.tau)⌋₊+
-        ∑ i : Fin nodeChildren5.length, cutoffTreeBudget D R p.cutoff fuel (scheduledChild prime p.node i) := by
-  intro fuel time
+    entry*p.cells+(work+children+(142081*(10*p.cells+10)+1))+2 ≤
+      ⌊(D-1)*((volume prime p.node : ℝ)*(p.node.width : ℝ)^M8.Machine.BudgetBound.tau)⌋₊+children := by
   let K := ((entry+21 : ℕ) : ℝ)
   let scale := (volume prime p.node : ℝ)*(p.node.width : ℝ)^M8.Machine.BudgetBound.tau
   let reserve := entry*p.cells+(142081*(10*p.cells+10)+1)+2
@@ -63,10 +58,6 @@ theorem wideRecordPrice_le (p : CutoffNodeInput) (entry work : ℕ) (C D R : ℝ
     apply (add_le_add localWork saved).trans
     rw [← add_mul]
     exact mul_le_mul_of_nonneg_right (by dsimp [K]; linarith) (by dsimp [scale]; positivity)
-  rw [wideChildBill_sum]
-  have directory i : time (Fin.val (n := nodeChildren5.length) i) =
-      cutoffTreeBudget D R p.cutoff fuel (scheduledChild prime p.node i) := dite_eq_left i.isLt
-  simp only [directory]
   apply le_trans _ (Nat.add_le_add_right joint _)
   apply le_of_eq
   dsimp only [reserve]

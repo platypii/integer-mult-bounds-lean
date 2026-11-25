@@ -32,7 +32,7 @@ def InstalledWideProgram {U K : Type} {T : ℕ} (blocks : ℕ)
       (∃ C : ℝ, ∀ p, (cost p : ℝ) ≤ C*((p.cells : ℝ)*((p.w+1 : ℕ) : ℝ)^M8.Machine.BudgetBound.tau)) ∧
       (∀ i j, live i ≠ source j) ∧ (∀ i j, control i ≠ source j) ∧
       (∀ i j, live i ≠ control j) ∧
-    ∀ (p : CutoffNodeInput), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
+    ∀ localRate leafRate : ℝ, D ≤ localRate → R ≤ leafRate → ∀ (p : CutoffNodeInput), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
       p.root.beforeH = blocks*prime^(64*p.root.width) →
       (∀ k j, bank k ≠ moveSeedHeaders r fields cut j) →
       let child := fun stage phase j => stagePhaseChild stage phase (invocationPart j)
@@ -40,14 +40,14 @@ def InstalledWideProgram {U K : Type} {T : ℕ} (blocks : ℕ)
       (∀ stage, ∀ phase j i, 4096*p.cutoff < 49*(nodeChildren5[(child stage phase j i).val]*(p.w+1)) →
         ScheduledChildCall (HeaderRowRun host (.call none) (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
           dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N))))
-          D R p (child stage phase j i)) →
+          localRate leafRate p (child stage phase j i)) →
       let V := p.cells
       let time := fun i : ℕ => if h : i < nodeChildren5.length then
-        cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node ⟨i,h⟩) else 0
+        cutoffTreeBudget localRate leafRate p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node ⟨i,h⟩) else 0
       let idx (w : Fin 9) (j : Fin idleCopies.length) := idleDirectoryIndex (w,j)
       (∀ w, ∀ j, 4096*p.cutoff < 49*(nodeChildren5[(idx w j).val]*(p.w+1)) →
         ScheduledChildCall (HeaderRowRun host (.call none) (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
-          dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))) D R p (idx w j)) →
+          dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))) localRate leafRate p (idx w j)) →
       WideProgramRun machine program live control source V
         (fun C S => MoveControls p r fields cut count (caller temp) (caller buffer) C ∧
           ∀ i, S.R i = sweepSeedWords p i.succ)
@@ -97,7 +97,7 @@ theorem appendStageWindowBridge {U K : Type} {T : ℕ} (blocks : ℕ)
         (by exact_mod_cast Nat.le_add_left 1 p.w) M8.Machine.BudgetBound.exponent_range.1.le)
     rw [Nat.cast_add,Nat.cast_add,Nat.cast_mul,add_mul,add_mul]
     exact add_le_add (add_le_add (h p) (k p)) (mul_le_mul_of_nonneg_left volume (Nat.cast_nonneg _))
-  intro p pos rows align off child wide rec V time idx idleRec
+  intro localRate leafRate localRoom leafRoom p pos rows align off child wide rec V time idx idleRec
   let old := (pieces.map (wideChildBill time)).sum
   let st := wideChildBill time (.stage stage)
   let rem := ∑ j : Fin idleCopies.length, time (idx window j).val
@@ -113,8 +113,8 @@ theorem appendStageWindowBridge {U K : Type} {T : ℕ} (blocks : ℕ)
   apply join
   · intro P P' S S' same words h
     exact ⟨h.1.restore (fun j _ => same j),fun i => (words i).2.trans (h.2 i)⟩
-  · exact left p pos rows align off wide rec idleRec
-  · exact right p pos rows align off wide (rec stage) (idleRec window)
+  · exact left localRate leafRate localRoom leafRoom p pos rows align off wide rec idleRec
+  · exact right localRate leafRate localRoom leafRoom p pos rows align off wide (rec stage) (idleRec window)
 
 /-- The four consecutive stage-window-bridge groups reach the end of stage six. -/
 theorem preparedWideMiddle {U K : Type} {T : ℕ} (blocks : ℕ)
@@ -131,8 +131,8 @@ theorem preparedWideMiddle {U K : Type} {T : ℕ} (blocks : ℕ)
     intro cap caller regs fields count bank r cut reset unique so bo sb
     obtain ⟨H,fan,parent,src,F,body,code,cost,bound,fs,ps,fp,run⟩ := build cap unique so bo sb
     refine ⟨H,fan,parent,src,F,body,code,cost,bound,fs,ps,fp,?_⟩
-    intro p pos rows align off child wide rec V time idx idleRec
-    exact run p pos rows align off wide (fun stage _ => rec stage) (fun w _ => idleRec w)
+    intro localRate leafRate localRoom leafRoom p pos rows align off child wide rec V time idx idleRec
+    exact run localRate leafRate localRoom leafRoom p pos rows align off wide (fun stage _ => rec stage) (fun w _ => idleRec w)
   let step := appendStageWindowBridge blocks registers directory counters split idleSource temp buffer D R dst host
   have a := step _ 3 2 1 2 (by simp [nodeProgram]) start (active 3) (idle 2)
   have b := step _ 4 3 1 2 (by simp [nodeProgram]) a (active 4) (idle 3)

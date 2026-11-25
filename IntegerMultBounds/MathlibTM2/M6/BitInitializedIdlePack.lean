@@ -46,14 +46,14 @@ theorem initializedIdlePack {U K : Type} {T : ℕ} (blocks : ℕ)
     let outer := fun j => embProg arena id (table j)
     let physical := ports.trans arena
     ∃ (code : Pr Label Z Q prime U) (setup swaps rate : ℕ),
-    ∀ (p : CutoffNodeInput), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
+    ∀ localRate leafRate : ℝ, D ≤ localRate → R ≤ leafRate → ∀ (p : CutoffNodeInput), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
       p.root.beforeH = blocks*prime^(64*p.root.width) →
       (∀ k j, bank k ≠ moveSeedHeaders r fields cut j) →
       64*p.cutoff < 49*(p.w+1) →
       (4096*p.cutoff < 49*(nodeChildren5[index.val]*(p.w+1)) →
         ScheduledChildCall (HeaderRowRun host (.call none) (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
           dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N))))
-          D R p index) →
+          localRate leafRate p index) →
       let valid := fun S : Stacks H prime =>
         MoveControls p r fields cut count tmp buf (embStk place S) ∧
         (∀ j, S.L (place (bank j)) = [] ∧ S.R (place (bank j)) = []) ∧
@@ -62,7 +62,7 @@ theorem initializedIdlePack {U K : Type} {T : ℕ} (blocks : ℕ)
       let W := p.idleWidth*142080
       let M := prime^(p.w+1)
       let _ : NeZero M := ⟨pow_ne_zero _ Shared50ModularControl.prime_prime.ne_zero⟩
-      let price := cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node index)+
+      let price := cutoffTreeBudget localRate leafRate p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node index)+
         2000001100*p.cells+4*(N+intervalSplitTapes+1)+2
       ∀ (x : Fin (M^128*W) → ZMod 2) u S,
         RecordPayload (physical owner) (fun _ => blank) 0 x S →
@@ -94,7 +94,7 @@ theorem initializedIdlePack {U K : Type} {T : ℕ} (blocks : ℕ)
     (fun _ => (apart _ _).symm) (fun _ _ => apart _ _) (fun i => regs i _)
   obtain ⟨code,setup,swaps,rate,run⟩ := installed
   refine ⟨.seq (.seq init (embProg arena id code)) (clearWorkTapes work),setup,swaps,rate,?_⟩
-  intro p pos rows label splitOff wide recurse valid W M inst price x u S live words empty ha hs controls
+  intro localRate leafRate localRoom leafRoom p pos rows label splitOff wide recurse valid W M inst price x u S live words empty ha hs controls
   obtain ⟨v,A,n,start,vu,paid,stored,clear,frame,ext⟩ :=
     load p.w W u S x live (words 0) (words 1) (words 2) (words 3) empty ha hs
   have restore {X Y : Stacks Z prime} (controls : valid (embStk share (embStk arena X)))
@@ -106,7 +106,7 @@ theorem initializedIdlePack {U K : Type} {T : ℕ} (blocks : ℕ)
     exact ⟨ctrl.restore (fun j _ => frame (place j)),fun j => vacant _ (splitBlank j),
       fun j => vacant _ (privateBlank j),fun j => vacant _ (lastBlank j)⟩
   obtain ⟨z,G,m,y,exec,user,bill,out,free,ctrl,read⟩ :=
-    run p pos rows label splitOff wide recurse [] (fun _ => blank) 0 x (embDn arena v) (embStk arena A)
+    run localRate leafRate localRoom leafRoom p pos rows label splitOff wide recurse [] (fun _ => blank) 0 x (embDn arena v) (embStk arena A)
       ⟨stored.modulus,stored.width,stored.one,stored.padded,stored.clock,stored.archive,stored.scratch,stored.src,stored.dst⟩ clear (restore controls frame)
   obtain ⟨z',F,placed,_,same,view,outside⟩ :=
     exec_emb (ι := id) (body' := outer) arena.injective (fun _ => rfl) exec v rfl A rfl

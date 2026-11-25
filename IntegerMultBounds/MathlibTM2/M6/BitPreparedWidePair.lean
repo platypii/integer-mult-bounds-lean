@@ -34,7 +34,7 @@ theorem preparedWidePair {U K : Type} {T : ℕ} (blocks : ℕ) (a b : Fin 9)
       (∃ C : ℝ, ∀ p, (cost p : ℝ) ≤ C*((p.cells : ℝ)*((p.w+1 : ℕ) : ℝ)^M8.Machine.BudgetBound.tau)) ∧
       (∀ i j, live i ≠ source j) ∧ (∀ i j, control i ≠ source j) ∧ (∀ i j, source i ≠ flat j) ∧
       (∀ i j, live i ≠ control j) ∧ (∀ i j, live i ≠ flat j) ∧ (∀ i j, control i ≠ flat j) ∧
-    ∀ (p : CutoffNodeInput), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
+    ∀ localRate leafRate : ℝ, D ≤ localRate → R ≤ leafRate → ∀ (p : CutoffNodeInput), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
       p.root.beforeH = blocks*prime^(64*p.root.width) →
       (∀ k j, bank k ≠ moveSeedHeaders r fields cut j) →
       let child := fun stage phase j => stagePhaseChild stage phase (invocationPart j)
@@ -42,10 +42,10 @@ theorem preparedWidePair {U K : Type} {T : ℕ} (blocks : ℕ) (a b : Fin 9)
       (∀ stage ∈ [a,b], ∀ phase j i, 4096*p.cutoff < 49*(nodeChildren5[(child stage phase j i).val]*(p.w+1)) →
         ScheduledChildCall (HeaderRowRun host (.call none) (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
           dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N))))
-          D R p (child stage phase j i)) →
+          localRate leafRate p (child stage phase j i)) →
       let V := p.cells
       let time := fun i : ℕ => if h : i < nodeChildren5.length then
-        cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node ⟨i,h⟩) else 0
+        cutoffTreeBudget localRate leafRate p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node ⟨i,h⟩) else 0
       let price := fun stage =>
         ((List.range' (stageChildStart stage) (stageRuns.flatMap (fun _ => Geometry.Moves.localPaid)).length).map time).sum
       ∀ (x : Fin 142081 → Fin V → ZMod 2) u S, HelperFan live x S →
@@ -95,9 +95,9 @@ theorem preparedWidePair {U K : Type} {T : ℕ} (blocks : ℕ) (a b : Fin 9)
   · obtain ⟨C,h⟩ := lb
     obtain ⟨D,g⟩ := rb
     exact ⟨C+D,fun c => by simpa only [Nat.cast_add,add_mul] using add_le_add (h c) (g c)⟩
-  intro c pos rows align off child wide rec V time price data u S rep weight controls words empty
+  intro localRate leafRate localRoom leafRoom c pos rows align off child wide rec V time price data u S rep weight controls words empty
   obtain ⟨v,E,i,middle,start,same,paid,inFan,stock,holdP,holdS,frameA,_,_,actA⟩ :=
-    runA c pos rows align off wide (rec a (by simp)) data (embDn front u) (embStk front S) rep weight controls words
+    runA localRate leafRate localRoom leafRoom c pos rows align off wide (rec a (by simp)) data (embDn front u) (embStk front S) rep weight controls words
       (fun l ho hp hs => empty _ (fun i => front.injective.ne (ho i)) (fun i => front.injective.ne (hp i))
         (fun i => front.injective.ne (hs i)))
   obtain ⟨v',D,placedA,_,userA,viewA,awayA⟩ := exec_emb (body' := machine) (ι := Sum.inl) front.injective
@@ -111,7 +111,7 @@ theorem preparedWidePair {U K : Type} {T : ℕ} (blocks : ℕ) (a b : Fin 9)
     rw [sources]
     exact holdS j
   obtain ⟨z,F,j,result,finish,last,bill,out,compact,keepP,keepS,frameB,chart,temps,actB⟩ :=
-    runB c pos rows align off wide (rec b (by simp)) middle (embDn place v') (embStk place D) liveD
+    runB localRate leafRate localRoom leafRoom c pos rows align off wide (rec b (by simp)) middle (embDn place v') (embStk place D) liveD
       (fun k => by
         change cleanupWeight (D.L (place (y _))) (D.R (place (y _))) ≤ _
         rw [owners]

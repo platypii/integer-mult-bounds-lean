@@ -16,7 +16,7 @@ local notation "B" => rowSwapBlock.tapes+35
 def CopyFanoutsOn {U K : Type} {T : ℕ} (blocks : ℕ)
     (registers : Fin 39 ↪ Fin T) (directory : Fin 6 → Fin T) (counters : Fin 9 ↪ Fin T)
     (split : Fin (intervalSplitTapes+1) ↪ Fin T) (source temp buffer : Fin T)
-    {N Q : ℕ} {P : Type} (D R : ℝ) (dst : Fin (142081+2) ↪ Fin (T+N))
+    {N Q : ℕ} {P : Type} (minLocal minLeaf : ℝ) (dst : Fin (142081+2) ↪ Fin (T+N))
     (host : Option (P ⊕ K) → Pr (Option (P ⊕ K)) (T+N) Q prime U) : Prop :=
     let caller := Fin.castAddEmb N (n := T)
     let regs := registers.trans caller
@@ -48,7 +48,7 @@ def CopyFanoutsOn {U K : Type} {T : ℕ} (blocks : ℕ)
     let full := fan.trans ext
     let helper := Fin.last 142080
     ∃ (code : Pr Label (L+2) Q prime U) (setup swaps rate basisRate : ℕ),
-    ∀ (p : CutoffNodeInput), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
+    ∀ D R : ℝ, minLocal ≤ D → minLeaf ≤ R → ∀ (p : CutoffNodeInput), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
       p.root.beforeH = blocks*prime^(64*p.root.width) →
       (∀ k j, bank k ≠ moveSeedHeaders r fields cut j) →
       let i := copyChildPosition (stage,phase,j)
@@ -96,9 +96,9 @@ def CopyFanoutsOn {U K : Type} {T : ℕ} (blocks : ℕ)
 theorem BasisIntervalsOn.copyFanouts {U K : Type} {T : ℕ} (blocks : ℕ)
     (registers : Fin 39 ↪ Fin T) (directory : Fin 6 → Fin T) (counters : Fin 9 ↪ Fin T)
     (split : Fin (intervalSplitTapes+1) ↪ Fin T) (source temp buffer : Fin T) :
-    ∃ states : ℕ, ∀ {N Q : ℕ} {P : Type} {D R : ℝ} {dst : Fin (142081+2) ↪ Fin (T+N)}
+    ∃ states : ℕ, ∀ {N Q : ℕ} {P : Type} {minLocal minLeaf D R : ℝ} {dst : Fin (142081+2) ↪ Fin (T+N)}
       {host : Option (P ⊕ K) → Pr (Option (P ⊕ K)) (T+N) Q prime U},
-      states ≤ Q → BasisIntervalsOn blocks registers directory counters split source temp buffer D R dst host →
+      states ≤ Q → BasisIntervalsOn blocks registers directory counters split source temp buffer minLocal minLeaf dst host → minLocal ≤ D → minLeaf ≤ R →
       CopyFanoutsOn blocks registers directory counters split source temp buffer D R dst host := by
   classical
   let I := Fin 9 × (Fin 32 × Fin 5) × Fin Copy.lifecycles.length
@@ -106,7 +106,7 @@ theorem BasisIntervalsOn.copyFanouts {U K : Type} {T : ℕ} (blocks : ℕ)
     copyFanoutWithLoadBound i.1 i.2.1.1 i.2.1.2 Copy.lifecycles[i.2.2.val] (List.getElem_mem ..)
   let need := fun i : I => max (loadStates i) (finishStates i)
   refine ⟨Finset.univ.sup need,?_⟩
-  intro N Q P D R dst host allFit make
+  intro N Q P minLocal minLeaf D R dst host allFit make localRoom leafRoom
   unfold CopyFanoutsOn
   intro caller regs fields count bank payload tmp buf r cut place Label
   intro H worker ports owner share table stage phase j life
@@ -122,7 +122,7 @@ theorem BasisIntervalsOn.copyFanouts {U K : Type} {T : ℕ} (blocks : ℕ)
     (convert.seq (embProg fan Empty.elim (foreign (liftQ (finish ix) right))))
   let hsrc := fan (helper.castAdd 2)
   refine ⟨(embProg ext id window).seq (compactOwner (ext hsrc) ((0 : Fin 2).natAdd L) ((1 : Fin 2).natAdd L)),setup,swaps,rate,basisRate,?_⟩
-  intro p pos rows label headers i active recurse valid W M inst ready clean price V work record dest head initial x u initialStacks prepared seeded seed preparedEmpty stored free privateReady pre post live samePrivate compact loadCost localCost
+  intro d leaf enough enoughLeaf p pos rows label headers i active recurse valid W M inst ready clean price V work record dest head initial x u initialStacks prepared seeded seed preparedEmpty stored free privateReady pre post live samePrivate compact loadCost localCost
   let S := embStk ext initialStacks
   have privatePort k (outside : ∀ j, fan j ≠ k) : S.L k = seeded.L k ∧ S.R k = seeded.R k :=
     samePrivate _ (fun j => ext.injective.ne (outside j))
@@ -157,7 +157,7 @@ theorem BasisIntervalsOn.copyFanouts {U K : Type} {T : ℕ} (blocks : ℕ)
         obtain ⟨l,r⟩ := fromSeed _ (privateB k ne)
         rw [l,r]
         exact post k ne h
-      obtain ⟨y,G,m,word,runW,same,cost,represented,read⟩ := run p pos rows label headers active recurse
+      obtain ⟨y,G,m,word,runW,same,cost,represented,read⟩ := run d leaf (localRoom.trans enough) (leafRoom.trans enoughLeaf) p pos rows label headers active recurse
         record dest head initial _ v E seed bankOK stored free privateReady loaded before after
       refine ⟨y,G,m,word,runW,?_,same,by simpa only [basisOccurrence,HelperFan,Function.update_idem] using represented,
         by simpa only [basisOccurrence,Function.update_self] using read,fun _ h => h.elim⟩

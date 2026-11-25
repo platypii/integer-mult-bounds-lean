@@ -43,7 +43,7 @@ theorem correctedWideStage {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9)
     let outer := mid.trans (Fin.castAddEmb (24+K))
     let table := fun f => embProg outer id (body f)
     ∃ code rate coreRate,
-    ∀ (p : CutoffNodeInput), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
+    ∀ localRate leafRate : ℝ, D ≤ localRate → R ≤ leafRate → ∀ (p : CutoffNodeInput), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
       p.root.beforeH = blocks*prime^(64*p.root.width) →
       (∀ k j, bank k ≠ moveSeedHeaders r fields cut j) →
       let child := fun phase j => stagePhaseChild stage phase (invocationPart j)
@@ -51,10 +51,10 @@ theorem correctedWideStage {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9)
       (∀ phase j i, 4096*p.cutoff < 49*(nodeChildren5[(child phase j i).val]*(p.w+1)) →
         ScheduledChildCall (HeaderRowRun host (.call none) (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
           dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N))))
-          D R p (child phase j i)) →
+          localRate leafRate p (child phase j i)) →
       let V := (prime^(p.w+1))^16*p.stageWidth
       let time := fun i : ℕ => if h : i < nodeChildren5.length then
-        cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node ⟨i,h⟩) else 0
+        cutoffTreeBudget localRate leafRate p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node ⟨i,h⟩) else 0
       let price := work p+
         ((List.range' (stageChildStart stage) (stageRuns.flatMap (fun _ => Geometry.Moves.localPaid)).length).map time).sum
       ∀ (initial : Stacks ((Z+273)+LeafCore.small) prime),
@@ -92,7 +92,7 @@ theorem correctedWideStage {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9)
   intro A K mid entry ret chart room ea ra ca ec rc re outer table
   obtain ⟨code,rate,coreRate,execute⟩ := correct host worker full mid entry ret chart cap room ea ra ca ec rc re
   refine ⟨code,rate,coreRate,?_⟩
-  intro p pos rows align off child wide recurse V time price initial headers blank ctrl tmp vacant x u S live compact stock words ht hs entryFree retFree free
+  intro localRate leafRate localRoom leafRoom p pos rows align off child wide recurse V time price initial headers blank ctrl tmp vacant x u S live compact stock words ht hs entryFree retFree free
   have width : (prime^(p.w+1))^112*(p.idleWidth*142080) = p.stageWidth := by
     rw [← p.stageTail]
     simp only [CutoffNodeInput.stageWidth,Nat.mul_assoc]
@@ -102,7 +102,7 @@ theorem correctedWideStage {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9)
   · intro a v L rep weight same
     have runtime := ctrl.restore (F := embStk place L) (fun j => same _ (fun i => place.injective.ne (fp i j)))
       (fun j => (same _ (fun i => place.injective.ne (fe i j))).2)
-    obtain ⟨q,E,m,b,start,user,bill,⟨out,packed⟩,frame,act⟩ := run p pos rows align off wide recurse a v L rep weight
+    obtain ⟨q,E,m,b,start,user,bill,⟨out,packed⟩,frame,act⟩ := run localRate leafRate localRoom leafRoom p pos rows align off wide recurse a v L rep weight
       (fun i j => (same _ (fun h => pad.injective.ne (borrowedHeaders_apart i j (fan h)).symm)).2.trans (headers i j))
       (fun j => by
         have h := same (j.natAdd (Z+273)) (fun i eq => by

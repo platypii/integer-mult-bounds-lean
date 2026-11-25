@@ -15,7 +15,7 @@ local notation "B" => rowSwapBlock.tapes+35
 def ScalarMoveBlocksOn {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9) (phase : StageRun) (afterCopy : Bool)
     (registers : Fin 39 ↪ Fin T) (directory : Fin 6 → Fin T) (counters : Fin 9 ↪ Fin T)
     (split : Fin (intervalSplitTapes+1) ↪ Fin T) (source temp buffer : Fin T)
-    {N Q : ℕ} {P : Type} (D R : ℝ) (dst : Fin (142081+2) ↪ Fin (T+N))
+    {N Q : ℕ} {P : Type} (minLocal minLeaf : ℝ) (dst : Fin (142081+2) ↪ Fin (T+N))
     (host : Option (P ⊕ K) → Pr (Option (P ⊕ K)) (T+N) Q prime U) : Prop :=
     let caller := Fin.castAddEmb N (n := T)
     let regs := registers.trans caller
@@ -47,7 +47,7 @@ def ScalarMoveBlocksOn {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9) (ph
     (∀ k, k ≠ segmentSource A → ∀ j, fan j ≠ a k) ∧
     (∀ k, k ≠ segmentSource B' → ∀ j, fan j ≠ b k) ∧ CopyBasisSeedLayout embed fan A B' a b ∧ (
     ∃ (code : Pr Label L Q prime U) (setup swaps rate basisRate : ℕ),
-    ∀ (p : CutoffNodeInput), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
+    ∀ D R : ℝ, minLocal ≤ D → minLeaf ≤ R → ∀ (p : CutoffNodeInput), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
       p.root.beforeH = blocks*prime^(64*p.root.width) →
       (∀ k j, bank k ≠ moveSeedHeaders r fields cut j) →
       let i := spec.child stage phase
@@ -87,14 +87,14 @@ def ScalarMoveBlocksOn {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9) (ph
 theorem BasisIntervalsOn.scalarMoveBlocks {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9) (phase : StageRun) (afterCopy : Bool)
     (registers : Fin 39 ↪ Fin T) (directory : Fin 6 → Fin T) (counters : Fin 9 ↪ Fin T)
     (split : Fin (intervalSplitTapes+1) ↪ Fin T) (source temp buffer : Fin T) :
-    ∃ states : ℕ, ∀ {N Q : ℕ} {P : Type} {D R : ℝ} {dst : Fin (142081+2) ↪ Fin (T+N)}
+    ∃ states : ℕ, ∀ {N Q : ℕ} {P : Type} {minLocal minLeaf D R : ℝ} {dst : Fin (142081+2) ↪ Fin (T+N)}
       {host : Option (P ⊕ K) → Pr (Option (P ⊕ K)) (T+N) Q prime U},
-      states ≤ Q → BasisIntervalsOn blocks registers directory counters split source temp buffer D R dst host →
+      states ≤ Q → BasisIntervalsOn blocks registers directory counters split source temp buffer minLocal minLeaf dst host → minLocal ≤ D → minLeaf ≤ R →
       ScalarMoveBlocksOn blocks stage phase afterCopy registers directory counters split source temp buffer D R dst host := by
   classical
   choose need wrap using fun j => scalarAroundBasisInterval stage phase afterCopy j
   refine ⟨Finset.univ.sup need,?_⟩
-  intro N Q P D R dst host allFit make
+  intro N Q P minLocal minLeaf D R dst host allFit make localRoom leafRoom
   unfold ScalarMoveBlocksOn
   intro caller regs fields count bank payload tmp buf r cut place Label
   intro H worker ports owner share table j spec src
@@ -103,7 +103,7 @@ theorem BasisIntervalsOn.scalarMoveBlocks {U K : Type} {T : ℕ} (blocks : ℕ) 
   have capacity := (Finset.le_sup (f := need) (Finset.mem_univ j)).trans allFit
   obtain ⟨code,scalarRate,execute⟩ := wrap j capacity fan (fun k => embProg embed id (table k)) mid
   refine ⟨A,B',L,embed,fan,a,b,shared,privateBank,privateA,privateB,seeds,code,setup,swaps,rate,basisRate+scalarRate,?_⟩
-  intro p pos rows label off i active recur valid W M inst ready clean price V work record dest q initial x u S seed saved words vacant privateReady live pre post
+  intro d leaf enough enoughLeaf p pos rows label off i active recur valid W M inst ready clean price V work record dest q initial x u S seed saved words vacant privateReady live pre post
   let bill := price+rate*(1+(setup+swaps*swapVolumeRate p.w)*p.cells)+basisRate*V+390
   have positive : 0 < V := by
     rw [show V = p.cells from p.stageCells]
@@ -116,7 +116,7 @@ theorem BasisIntervalsOn.scalarMoveBlocks {U K : Type} {T : ℕ} (blocks : ℕ) 
     have same k (ne : k ≠ src) := frame _ (privateBank k ne)
     have before l (ne : l ≠ segmentSource A) := frame _ (privateA l ne)
     have after l (ne : l ≠ segmentSource B') := frame _ (privateB l ne)
-    obtain ⟨q,G,m,y,h,sameUser,cost,result,action⟩ := run p pos rows label off active recur record dest q initial _ v E seed
+    obtain ⟨q,G,m,y,h,sameUser,cost,result,action⟩ := run d leaf (localRoom.trans enough) (leafRoom.trans enoughLeaf) p pos rows label off active recur record dest q initial _ v E seed
       (fun k ne => ⟨(same k ne).1.trans (saved k ne).1,(same k ne).2.trans (saved k ne).2⟩)
       words vacant privateReady start (fun l ne h => by rw [(before l ne).1,(before l ne).2]; exact pre l ne h)
       (fun l ne h => by rw [(after l ne).1,(after l ne).2]; exact post l ne h)

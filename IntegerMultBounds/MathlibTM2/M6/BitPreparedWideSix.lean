@@ -45,7 +45,7 @@ theorem preparedWideSix {U K : Type} {T : ℕ} (blocks : ℕ)
       (∃ C : ℝ, ∀ p, (cost p : ℝ) ≤ C*((p.cells : ℝ)*((p.w+1 : ℕ) : ℝ)^M8.Machine.BudgetBound.tau)) ∧
       (∀ i j, live i ≠ source j) ∧ (∀ i j, control i ≠ source j) ∧
       (∀ i j, live i ≠ control j) ∧
-    ∀ (p : CutoffNodeInput), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
+    ∀ localRate leafRate : ℝ, D ≤ localRate → R ≤ leafRate → ∀ (p : CutoffNodeInput), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
       p.root.beforeH = blocks*prime^(64*p.root.width) →
       (∀ k j, bank k ≠ moveSeedHeaders r fields cut j) →
       let child := fun stage phase j => stagePhaseChild stage phase (invocationPart j)
@@ -53,14 +53,14 @@ theorem preparedWideSix {U K : Type} {T : ℕ} (blocks : ℕ)
       (∀ stage ∈ ([0,1,2] : List (Fin 9)), ∀ phase j i, 4096*p.cutoff < 49*(nodeChildren5[(child stage phase j i).val]*(p.w+1)) →
         ScheduledChildCall (HeaderRowRun host (.call none) (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
           dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N))))
-          D R p (child stage phase j i)) →
+          localRate leafRate p (child stage phase j i)) →
       let V := p.cells
       let time := fun i : ℕ => if h : i < nodeChildren5.length then
-        cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node ⟨i,h⟩) else 0
+        cutoffTreeBudget localRate leafRate p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node ⟨i,h⟩) else 0
       let idx (w : Fin 9) (j : Fin idleCopies.length) := idleDirectoryIndex (w,j)
       (∀ w ∈ ([0,1] : List (Fin 9)), ∀ j, 4096*p.cutoff < 49*(nodeChildren5[(idx w j).val]*(p.w+1)) →
         ScheduledChildCall (HeaderRowRun host (.call none) (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
-          dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))) D R p (idx w j)) →
+          dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))) localRate leafRate p (idx w j)) →
       WideProgramRun machine program live control source V
         (fun C S => MoveControls p r fields cut count (caller temp) (caller buffer) C ∧
           ∀ i, S.R i = sweepSeedWords p i.succ)
@@ -80,7 +80,7 @@ theorem preparedWideSix {U K : Type} {T : ℕ} (blocks : ℕ)
   · obtain ⟨C,h⟩ := lb
     obtain ⟨E,k⟩ := mb
     exact ⟨C+E,fun p => by simpa only [Nat.cast_add,add_mul] using add_le_add (h p) (k p)⟩
-  intro p pos rows align off child wide rec V time idx idleRec
+  intro localRate leafRate localRoom leafRoom p pos rows align off child wide rec V time idx idleRec
   let before := ((nodeProgram.take 4).map (wideChildBill time)).sum
   let after := wideChildBill time (.stage 2)+∑ j : Fin idleCopies.length, time (idx 1 j).val
   have pieces : nodeProgram.take 6 = nodeProgram.take 4 ++ [.stage 2,.remainder 1] := rfl
@@ -93,10 +93,10 @@ theorem preparedWideSix {U K : Type} {T : ℕ} (blocks : ℕ)
     exact ⟨h.1.restore (fun j _ => same j),fun i => (words i).2.trans (h.2 i)⟩
   · intro data u S live stock h free
     obtain ⟨z,F,n,out,exec,user,paid,ready,compact,cp,sp,_,act⟩ :=
-      runL p pos rows align off wide (fun i hi => rec i (List.mem_append_left [2] hi)) (idleRec 0 (by simp)) data u S live stock h.1 h.2 free
+      runL localRate leafRate localRoom leafRoom p pos rows align off wide (fun i hi => rec i (List.mem_append_left [2] hi)) (idleRec 0 (by simp)) data u S live stock h.1 h.2 free
     exact ⟨z,F,n,out,exec,user,paid,ready,compact,cp,sp,fun _ ⟨j,eq⟩ => eq ▸ act j⟩
   · dsimp only [after]
     rw [← Nat.add_assoc (M p)]
-    exact runR p pos rows align off wide (rec 2 (by simp)) (idleRec 1 (by simp))
+    exact runR localRate leafRate localRoom leafRoom p pos rows align off wide (rec 2 (by simp)) (idleRec 1 (by simp))
 
 end IntegerMultBounds.MathlibTM2.M6.BitNode

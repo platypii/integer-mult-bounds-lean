@@ -18,7 +18,7 @@ local notation "B" => rowSwapBlock.tapes+35
 def IdlePackOn {U K : Type} {T : ℕ} (blocks : ℕ)
     (registers : Fin 39 ↪ Fin T) (directory : Fin 6 → Fin T) (counters : Fin 9 ↪ Fin T)
     (split : Fin (intervalSplitTapes+1) ↪ Fin T) (source temp buffer : Fin T)
-    {N Q : ℕ} {P : Type} (D R : ℝ) (dst : Fin (142081+2) ↪ Fin (T+N))
+    {N Q : ℕ} {P : Type} (minLocal minLeaf : ℝ) (dst : Fin (142081+2) ↪ Fin (T+N))
     (host : Option (P ⊕ K) → Pr (Option (P ⊕ K)) (T+N) Q prime U)
     (stage : Fin 9) (k : Fin 222) (index : Fin nodeChildren5.length) : Prop :=
     let caller := Fin.castAddEmb N (n := T)
@@ -41,7 +41,7 @@ def IdlePackOn {U K : Type} {T : ℕ} (blocks : ℕ)
     let table := fun j => embProg share id (worker j)
     let e := idleInterval stage k
     ∃ (code : Pr Label (B+H) Q prime U) (setup swaps rate : ℕ),
-    ∀ (p : CutoffNodeInput), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
+    ∀ D R : ℝ, minLocal ≤ D → minLeaf ≤ R → ∀ (p : CutoffNodeInput), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
       p.root.beforeH = blocks*prime^(64*p.root.width) →
       (∀ k j, bank k ≠ moveSeedHeaders r fields cut j) →
       64*p.cutoff < 49*(p.w+1) →
@@ -82,14 +82,14 @@ theorem installedIdlePack {U K : Type} {T : ℕ} (blocks : ℕ)
     (registers : Fin 39 ↪ Fin T) (directory : Fin 6 → Fin T) (counters : Fin 9 ↪ Fin T)
     (split : Fin (intervalSplitTapes+1) ↪ Fin T) (source temp buffer : Fin T)
     (sourceOff : source ∉ parentMoveReset ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers) directory (registers 38) counters temp buffer)
-    {N Q : ℕ} {P : Type} (D R : ℝ) (dst : Fin (142081+2) ↪ Fin (T+N))
+    {N Q : ℕ} {P : Type} (minLocal minLeaf : ℝ) (dst : Fin (142081+2) ↪ Fin (T+N))
     (host : Option (P ⊕ K) → Pr (Option (P ⊕ K)) (T+N) Q prime U)
     (program : Fin nodeChildren5.length → Pr (Option (P ⊕ K)) ((T+N)+10) Q prime U)
-    (run : RestoredChildPrograms blocks registers directory counters split source temp buffer D R dst host program)
+    (run : ∀ D R : ℝ, minLocal ≤ D → minLeaf ≤ R → RestoredChildPrograms blocks registers directory counters split source temp buffer D R dst host program)
     (capacity : rowSwapBlock.states ≤ Q) (stage : Fin 9) (k : Fin 222) (index : Fin nodeChildren5.length) :
     (let e := idleInterval stage k; nodeChildren5[index.val] = e.2-e.1) →
     (∀ j, source.castAdd N ≠ (split j).castAdd N) →
-    IdlePackOn blocks registers directory counters split source temp buffer D R dst host stage k index := by
+    IdlePackOn blocks registers directory counters split source temp buffer minLocal minLeaf dst host stage k index := by
   intro rank payloadBank
   unfold IdlePackOn
   intro caller regs fields count bank payload tmp buf r cut place Label H worker ports owner share table e
@@ -98,10 +98,10 @@ theorem installedIdlePack {U K : Type} {T : ℕ} (blocks : ℕ)
   obtain ⟨code,setup,swaps,rate,compile⟩ := intervalPayloadBank worker (program index) (place payload)
     capacity (e.1+1) (e.2+1) 64 (by decide) ordered fits
   refine ⟨code,setup,swaps,rate,?_⟩
-  intro p pos rows label off wide recurse valid W M inst ready clean price record dest q x u S stored free privateReady
+  intro D R localRoom leafRoom p pos rows label off wide recurse valid W M inst ready clean price record dest q x u S stored free privateReady
   obtain ⟨op,atIndex⟩ := BandMoveAt.atIndex (eligible := fun _ => True) p blocks pos rows label index (wideChildActive p index wide) trivial
   obtain ⟨transfer,childRun⟩ := RestoredChildPrograms.payload blocks registers directory counters split source temp buffer
-    sourceOff D R dst host program run index p op atIndex pos rows label payloadBank off recurse
+    sourceOff D R dst host program (run D R localRoom leafRoom) index p op atIndex pos rows label payloadBank off recurse
   let lane := phaseIntervalChild (e.1+1) (e.2+1) (p.w+1) W 64
   have width : op.record.width = lane.width := by
     change op.child.node.width = ((e.2+1)-(e.1+1))*(p.w+1)

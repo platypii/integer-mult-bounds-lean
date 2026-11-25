@@ -27,10 +27,10 @@ theorem installedInvocationPhase {U K : Type} {T : ℕ} (blocks : ℕ) (stage : 
     (split : Fin (intervalSplitTapes+1) ↪ Fin T) (source temp buffer : Fin T)
     (unique : (parentMoveReset ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers) directory (registers 38) counters temp buffer).Nodup)
     (sourceOff : source ∉ parentMoveReset ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers) directory (registers 38) counters temp buffer)
-    {N Q : ℕ} {P : Type} {D R : ℝ} {dst : Fin (142081+2) ↪ Fin (T+N)}
+    {N Q : ℕ} {P : Type} {minLocal minLeaf : ℝ} {dst : Fin (142081+2) ↪ Fin (T+N)}
     {host : Option (P ⊕ K) → Pr (Option (P ⊕ K)) (T+N) Q prime U}
-    (copy : CopyFanoutsOn blocks registers directory counters split source temp buffer D R dst host)
-    (scalar : ∀ b, ScalarMoveBlocksOn blocks stage phase b registers directory counters split source temp buffer D R dst host)
+    (copy : CopyFanoutsOn blocks registers directory counters split source temp buffer minLocal minLeaf dst host)
+    (scalar : ∀ b, ScalarMoveBlocksOn blocks stage phase b registers directory counters split source temp buffer minLocal minLeaf dst host)
     (part : Option Bool) :
     let caller := Fin.castAddEmb N (n := T)
     let regs := registers.trans caller
@@ -48,7 +48,7 @@ theorem installedInvocationPhase {U K : Type} {T : ℕ} (blocks : ℕ) (stage : 
     (∀ i j, arena i ≠ parent j) →
     (∀ h l, [parent h,arena l,external 4,external 5].Nodup) →
     ∃ code : Pr F Z Q prime U,
-    ∀ (p : CutoffNodeInput), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
+    ∀ D R : ℝ, minLocal ≤ D → minLeaf ≤ R → ∀ (p : CutoffNodeInput), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
       p.root.beforeH = blocks*prime^(64*p.root.width) →
       (∀ k j, bank k ≠ moveSeedHeaders r fields cut j) →
       let child := stagePhaseChild stage phase part
@@ -80,9 +80,9 @@ theorem installedInvocationPhase {U K : Type} {T : ℕ} (blocks : ℕ) (stage : 
     intro Z outer parent arena external apart distinct
     obtain ⟨code,run⟩ := build outer parent apart (fun i => distinct _ _)
     refine ⟨code,?_⟩
-    intro p pos rows label hdr child active recur V tree full bounded x u S live stock controls tmp empty
+    intro D R localRoom leafRoom p pos rows label hdr child active recur V tree full bounded x u S live stock controls tmp empty
     obtain ⟨z,G,t,y,exec,user,paid,out,compact,_,frame,effect⟩ :=
-      run p pos rows label hdr active (fun j h => recur j (by
+      run D R localRoom leafRoom p pos rows label hdr active (fun j h => recur j (by
         change _ < 49*(nodeChildren5[(copyChildPosition (stage,phase,j)).val]*(p.w+1))
         rwa [copyChildPosition_rank stage phase.1 phase.2 j])) x u S (2*V+4) live stock controls tmp empty (stock _)
     exact ⟨z,G,t,y,exec,user,paid,⟨out,fun i => (compact i).le⟩,frame,effect⟩
@@ -94,9 +94,9 @@ theorem installedInvocationPhase {U K : Type} {T : ℕ} (blocks : ℕ) (stage : 
     intro Z outer parent arena external apart distinct
     obtain ⟨code,run⟩ := build outer parent apart (fun i => distinct _ _)
     refine ⟨code,?_⟩
-    intro p pos rows label hdr child active recur V tree full bounded x u S live stock controls tmp empty
+    intro D R localRoom leafRoom p pos rows label hdr child active recur V tree full bounded x u S live stock controls tmp empty
     obtain ⟨z,G,t,exec,user,paid,out,compact,frame⟩ :=
-      run p pos rows label hdr active recur x u S live stock controls empty
+      run D R localRoom leafRoom p pos rows label hdr active recur x u S live stock controls empty
     refine ⟨z,G,t,_,exec,user,paid,⟨out,compact⟩,frame,?_⟩
     cases b <;> rfl
 
@@ -107,10 +107,10 @@ theorem installedWideInvocation {U K : Type} {T : ℕ} (blocks : ℕ) (stage : F
     (split : Fin (intervalSplitTapes+1) ↪ Fin T) (source temp buffer : Fin T)
     (unique : (parentMoveReset ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers) directory (registers 38) counters temp buffer).Nodup)
     (sourceOff : source ∉ parentMoveReset ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers) directory (registers 38) counters temp buffer)
-    {N Q : ℕ} {P : Type} {D R : ℝ} {dst : Fin (142081+2) ↪ Fin (T+N)}
+    {N Q : ℕ} {P : Type} {minLocal minLeaf : ℝ} {dst : Fin (142081+2) ↪ Fin (T+N)}
     {host : Option (P ⊕ K) → Pr (Option (P ⊕ K)) (T+N) Q prime U}
-    (copy : CopyFanoutsOn blocks registers directory counters split source temp buffer D R dst host)
-    (scalar : ∀ b, ScalarMoveBlocksOn blocks stage phase b registers directory counters split source temp buffer D R dst host) :
+    (copy : CopyFanoutsOn blocks registers directory counters split source temp buffer minLocal minLeaf dst host)
+    (scalar : ∀ b, ScalarMoveBlocksOn blocks stage phase b registers directory counters split source temp buffer minLocal minLeaf dst host) :
     let caller := Fin.castAddEmb N (n := T)
     let regs := registers.trans caller
     let fields := caller ∘ directory
@@ -123,7 +123,7 @@ theorem installedWideInvocation {U K : Type} {T : ℕ} (blocks : ℕ) (stage : F
       (F : Type) (body : F → Pr F Z Q prime U) (code : Pr F Z Q prime U) (work : CutoffNodeInput → ℕ),
     (∃ C : ℝ, ∀ p, (work p : ℝ) ≤ C*((p.cells : ℝ)*((p.w+1 : ℕ) : ℝ)^M8.Machine.BudgetBound.tau)) ∧
     (∀ i j, fan i ≠ parent j) ∧ (∀ i j, fan i ≠ external j) ∧ (∀ i j, external i ≠ parent j) ∧
-    ∀ (p : CutoffNodeInput), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
+    ∀ D R : ℝ, minLocal ≤ D → minLeaf ≤ R → ∀ (p : CutoffNodeInput), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
       p.root.beforeH = blocks*prime^(64*p.root.width) →
       (∀ k j, bank k ≠ moveSeedHeaders r fields cut j) →
       let child := fun j => stagePhaseChild stage phase (invocationPart j)
@@ -180,7 +180,7 @@ theorem installedWideInvocation {U K : Type} {T : ℕ} (blocks : ℕ) (stage : F
   · intro i j
     rw [← externalAt 0 i]
     exact apart 0 _ j
-  intro p pos rows label hdr child active recur V time bounded x u initial live stock controls scratch vacant
+  intro D R localRoom leafRoom p pos rows label hdr child active recur V time bounded x u initial live stock controls scratch vacant
   apply execute stage phase (p.w+1) ((prime^(p.w+1))^112*p.B) p.stageFactor fan (localCost p) time initial _ x u ⟨live,stock⟩
   intro j a v S ready saved
   have empty l (off : ∀ i, owners j i ≠ l) : initial.L (arena j l) = [] ∧ initial.R (arena j l) = [] := by
@@ -201,7 +201,7 @@ theorem installedWideInvocation {U K : Type} {T : ℕ} (blocks : ℕ) (stage : F
       intro k miss
       exact saved k (fun i => by rw [← ownerAt j i]; exact miss i))
   obtain ⟨z,G,t,y,exec,user,paid,out,frame,effect⟩ :=
-    run j p pos rows label hdr (active j) (recur j) a v S (full j ▸ ready.1) (full j ▸ ready.2)
+    run j D R localRoom leafRoom p pos rows label hdr (active j) (recur j) a v S (full j ▸ ready.1) (full j ▸ ready.2)
       carry.1 carry.2.1 carry.2.2
   refine ⟨z,G,t,y,exec,user,?_,full j ▸ out,full j ▸ frame,?_⟩
   · have atIndex (i : Fin nodeChildren5.length) : time i.val = cutoffTreeBudget D R p.cutoff

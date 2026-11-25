@@ -98,9 +98,9 @@ theorem installedCopySweep {U K : Type} {T : ℕ} (blocks : ℕ)
     (split : Fin (intervalSplitTapes+1) ↪ Fin T) (source temp buffer : Fin T)
     (unique : (parentMoveReset ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers) directory (registers 38) counters temp buffer).Nodup)
     (sourceOff : source ∉ parentMoveReset ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers) directory (registers 38) counters temp buffer)
-    {N Q : ℕ} {P : Type} {D R : ℝ} {childDst : Fin (142081+2) ↪ Fin (T+N)}
+    {N Q : ℕ} {P : Type} {minLocal minLeaf : ℝ} {childDst : Fin (142081+2) ↪ Fin (T+N)}
     {host : Option (P ⊕ K) → Pr (Option (P ⊕ K)) (T+N) Q prime U}
-    (make : CopyFanoutsOn blocks registers directory counters split source temp buffer D R childDst host) :
+    (make : CopyFanoutsOn blocks registers directory counters split source temp buffer minLocal minLeaf childDst host) :
     let caller := Fin.castAddEmb N (n := T)
     let regs := registers.trans caller
     let fields := caller ∘ directory
@@ -129,7 +129,7 @@ theorem installedCopySweep {U K : Type} {T : ℕ} (blocks : ℕ)
     (∀ i, [parent (header i.2),dst i,copyTmp,copySaved].Nodup) →
     let machine := fun j => embProg place id (body j)
     ∃ codeWithHeaders : Pr F Z Q prime U,
-    ∀ (p : CutoffNodeInput), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
+    ∀ D R : ℝ, minLocal ≤ D → minLeaf ≤ R → ∀ (p : CutoffNodeInput), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
       p.root.beforeH = blocks*prime^(64*p.root.width) →
       (∀ k j, bank k ≠ moveSeedHeaders r fields cut j) →
       let child := fun j : J => scheduledChild prime p.node (copyChildPosition (stage,phase,j))
@@ -225,7 +225,7 @@ theorem installedCopySweep {U K : Type} {T : ℕ} (blocks : ℕ)
     (compactOwner (fullFan (i.castAdd 2)) copyTmp copySaved).seq tail) (.act .done : Pr F Z Q prime U)
   refine ⟨((loader.seq (embProg arena id program)).seq
     release).seq pack,?_⟩
-  intro p pos rows label headers child active recurse W M inst V tree overhead helper x u S stockLimit live ownerStock controls tmpLeft empty compact
+  intro D R localRoom leafRoom p pos rows label headers child active recurse W M inst V tree overhead helper x u S stockLimit live ownerStock controls tmpLeft empty compact
   obtain ⟨parentReady,modulus,spectator,unit,atom,ht,hs,cutWord⟩ := controls
   let parent := embStk parentPorts S
   let shared := embStk (fan.trans arena) S
@@ -259,7 +259,7 @@ theorem installedCopySweep {U K : Type} {T : ℕ} (blocks : ℕ)
   have runWindows := windows (p.w+1) ((prime^(p.w+1))^112*p.B) p.stageFactor bill (by
     intro j x u S live frame compact
     obtain ⟨workerView,pre,post,empty,_⟩ := seeds j
-    obtain ⟨z,F,n,y,exec,user,paid,out,stock,_,effect⟩ := execute j p pos rows label headers (active j) (recurse j)
+    obtain ⟨z,F,n,y,exec,user,paid,out,stock,_,effect⟩ := execute j D R localRoom leafRoom p pos rows label headers (active j) (recurse j)
       record (fun _ => blank) 0 (fun _ => 0) x u S (localSeed j) empty (workerView ▸ stored) (workerView ▸ free) (workerView ▸ ctrl) pre post live frame compact
     exact ⟨z,F,n,y,exec,user,by simpa only [bill,tree,overhead,Nat.add_assoc] using paid,out,stock.le,effect⟩)
   let extra := fun i : Fin (B+H) => ∃ k, (place (header k)).natAdd B = i

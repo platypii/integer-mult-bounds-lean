@@ -64,7 +64,7 @@ private theorem chartCost_bound (rate : ℝ) (p : CutoffNodeInput) :
 def WideStageOn {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9)
     (registers : Fin 39 ↪ Fin T) (directory : Fin 6 → Fin T) (counters : Fin 9 ↪ Fin T)
     (split : Fin (intervalSplitTapes+1) ↪ Fin T) (temp buffer : Fin T)
-    {N Q : ℕ} {P : Type} (D R : ℝ) (dst : Fin (142081+2) ↪ Fin (T+N))
+    {N Q : ℕ} {P : Type} (minLocal minLeaf : ℝ) (dst : Fin (142081+2) ↪ Fin (T+N))
     (host : Option (P ⊕ K) → Pr (Option (P ⊕ K)) (T+N) Q prime U) : Prop :=
     let caller := Fin.castAddEmb N (n := T)
     let regs := registers.trans caller
@@ -80,7 +80,7 @@ def WideStageOn {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9)
     let full := fan.trans place
     (∃ C : ℝ, ∀ p, (work p : ℝ) ≤ C*((p.cells : ℝ)*((p.w+1 : ℕ) : ℝ)^M8.Machine.BudgetBound.tau)) ∧
     (∀ i j, fan i ≠ parent j) ∧ (∀ i j, fan i ≠ external j) ∧ (∀ i j, external i ≠ parent j) ∧
-    ∀ (p : CutoffNodeInput), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
+    ∀ D R : ℝ, minLocal ≤ D → minLeaf ≤ R → ∀ (p : CutoffNodeInput), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
       p.root.beforeH = blocks*prime^(64*p.root.width) →
       (∀ k j, bank k ≠ moveSeedHeaders r fields cut j) →
       let child := fun phase j => stagePhaseChild stage phase (invocationPart j)
@@ -114,10 +114,10 @@ theorem installedWideStage {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9)
     (split : Fin (intervalSplitTapes+1) ↪ Fin T) (source temp buffer : Fin T)
     (unique : (parentMoveReset ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers) directory (registers 38) counters temp buffer).Nodup)
     (sourceOff : source ∉ parentMoveReset ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers) directory (registers 38) counters temp buffer)
-    {N Q : ℕ} {P : Type} {D R : ℝ} {dst : Fin (142081+2) ↪ Fin (T+N)}
+    {N Q : ℕ} {P : Type} {minLocal minLeaf : ℝ} {dst : Fin (142081+2) ↪ Fin (T+N)}
     {host : Option (P ⊕ K) → Pr (Option (P ⊕ K)) (T+N) Q prime U}
-    (copy : CopyFanoutsOn blocks registers directory counters split source temp buffer D R dst host)
-    (scalar : ∀ phase b, ScalarMoveBlocksOn blocks stage phase b registers directory counters split source temp buffer D R dst host) :
+    (copy : CopyFanoutsOn blocks registers directory counters split source temp buffer minLocal minLeaf dst host)
+    (scalar : ∀ phase b, ScalarMoveBlocksOn blocks stage phase b registers directory counters split source temp buffer minLocal minLeaf dst host) :
     let caller := Fin.castAddEmb N (n := T)
     let regs := registers.trans caller
     let fields := caller ∘ directory
@@ -126,7 +126,7 @@ theorem installedWideStage {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9)
     let r := (Fin.castLEEmb (by decide : 38 ≤ 39)).trans regs
     let cut := regs 38
     (∀ j k, bank j ≠ regs k) → (∀ j, caller source ≠ bank j) → columnCapacity ≤ Q →
-    WideStageOn blocks stage registers directory counters split temp buffer D R dst host := by
+    WideStageOn blocks stage registers directory counters split temp buffer minLocal minLeaf dst host := by
   classical
   intro caller regs fields count bank r cut bankOff payloadOff capacity
   unfold WideStageOn
@@ -169,7 +169,7 @@ theorem installedWideStage {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9)
   · intro i h
     rw [← wordAt (0,0) i,← parentAt (0,0) h]
     exact (embed _).injective.ne (wp _ i h)
-  intro p pos rows label hdr child wide recur V time bounded x u initial live stock headers free ctrl scratch vacant
+  intro D R localRoom leafRoom p pos rows label hdr child wide recur V time bounded x u initial live stock headers free ctrl scratch vacant
   have active (i : Fin nodeChildren5.length) : p.cutoff < (scheduledChild prime p.node i).width := by
     change p.cutoff < nodeChildren5[i.val]*(p.node.width/64)
     rw [p.width,Nat.mul_div_cancel_left _ (by decide)]
@@ -202,7 +202,7 @@ theorem installedWideStage {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9)
         (fun h => by rw [← wordAt j h]; exact (embed j).injective.ne (hw h))
       exact ⟨l.trans ll,r.trans rr⟩
     obtain ⟨q,D,t,y,exec,user,paid,⟨out,weight⟩,off,e⟩ :=
-      run j p pos rows label hdr (fun h i => active (child j h i)) (recur j) a (embDn (embed j) v) localS
+      run j D R localRoom leafRoom p pos rows label hdr (fun h i => active (child j h i)) (recur j) a (embDn (embed j) v) localS
         (by simpa only [localS,HelperFan,ownersView,CutoffNodeInput.stageWidth] using ready)
         (fun i => by simpa only [localS,embStk,Function.comp_apply,fanAt] using compact i) input
         (by simpa only [localS,embStk,Function.comp_apply,wordAt] using (saved _ (awayWord 4)).1.trans scratch) fresh
@@ -300,15 +300,14 @@ theorem installedWideStages {U K : Type} {T : ℕ} (blocks : ℕ)
   obtain ⟨N,P,minLocal,minLeaf,install⟩ := build room
   refine ⟨N,P,minLocal,minLeaf,?_⟩
   intro caller regs fields count bank payload tmp buf r cut Label Prog fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity columnCap wide workers
-  obtain ⟨dst,host,labels,rates⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity wide workers
+  obtain ⟨dst,host,labels,program,rates⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity wide workers
   refine ⟨dst,host,labels,?_⟩
   intro D R localRoom leafRoom
   obtain ⟨closure,children,copy,scalar⟩ := rates D R localRoom leafRoom
   refine ⟨closure,?_,fun stage => ?_⟩
-  · obtain ⟨program,run⟩ := children
-    intro stage j
+  · intro stage j
     exact installedIdlePack blocks registers directory counters split source temp buffer sourceOff D R dst host
-      program run swapCapacity stage idleCopies[j.val].2 (idleDirectoryIndex (stage,j)) (idleDirectoryIndex_rank stage j) payloadBank
+      program (fun d l hd hl => (rates d l (localRoom.trans hd) (leafRoom.trans hl)).2.1) swapCapacity stage idleCopies[j.val].2 (idleDirectoryIndex (stage,j)) (idleDirectoryIndex_rank stage j) payloadBank
   · exact installedWideStage blocks stage registers directory counters split source temp buffer unique sourceOff
       copy (scalar stage) bankOff payloadBank columnCap
 

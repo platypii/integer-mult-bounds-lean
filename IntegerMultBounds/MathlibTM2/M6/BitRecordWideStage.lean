@@ -69,6 +69,7 @@ theorem WideStageOn.fromRecord {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fi
           ∀ j, G.L (base (parent j)) = S.L (base (parent j)) ∧ G.R (base (parent j)) = S.R (base (parent j)) := by
   intro caller regs fields count bank r cut
   obtain ⟨Z,fan,external,parent,F,body,inner,work,bound,fp,fe,ep,execute⟩ := installed
+  specialize execute D R (le_refl _) (le_refl _)
   let pad := Fin.castAddEmb LeafCore.small (n := Z+273)
   let place := (Fin.castAddEmb 273 (n := Z)).trans pad
   obtain ⟨code,rate,go⟩ := runWithWideStageControls parent external ep r fields cut count (caller temp) (caller buffer)

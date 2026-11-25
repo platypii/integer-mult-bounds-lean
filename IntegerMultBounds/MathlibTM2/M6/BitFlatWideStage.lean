@@ -52,7 +52,7 @@ theorem flatWideStage {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9)
     let live := inner.trans embed
     let machine := fun f => embProg embed id (table f)
     ∃ (code : Pr F H Q prime U) (rate coreRate : ℕ) (enterRate leaveRate : ℝ),
-    ∀ (p : CutoffNodeInput), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
+    ∀ localRate leafRate : ℝ, D ≤ localRate → R ≤ leafRate → ∀ (p : CutoffNodeInput), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
       p.root.beforeH = blocks*prime^(64*p.root.width) →
       (∀ k j, bank k ≠ moveSeedHeaders r fields cut j) →
       let child := fun phase j => stagePhaseChild stage phase (invocationPart j)
@@ -60,10 +60,10 @@ theorem flatWideStage {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9)
       (∀ phase j i, 4096*p.cutoff < 49*(nodeChildren5[(child phase j i).val]*(p.w+1)) →
         ScheduledChildCall (HeaderRowRun host (.call none) (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
           dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N))))
-          D R p (child phase j i)) →
+          localRate leafRate p (child phase j i)) →
       let V := p.cells
       let time := fun i : ℕ => if h : i < nodeChildren5.length then
-        cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node ⟨i,h⟩) else 0
+        cutoffTreeBudget localRate leafRate p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node ⟨i,h⟩) else 0
       let price := work p+
         ((List.range' (stageChildStart stage) (stageRuns.flatMap (fun _ => Geometry.Moves.localPaid)).length).map time).sum
       ∀ (x : Fin 142081 → Fin V → ZMod 2) (u : HS H Q prime U) (S : Stacks H prime),
@@ -111,7 +111,7 @@ theorem flatWideStage {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9)
   obtain ⟨enterRate,leaveRate,code,applyChart⟩ := (compactFlatChartWorker stage).choose_spec.choose_spec.choose_spec table worker embed inner load unload flat
     ((le_max_right ..).trans cap) la ua ul fa lf uf
   refine ⟨code,rate,coreRate,enterRate,leaveRate,?_⟩
-  intro p pos rows align off child wide recurse V time price x u S seed initial base headers scratch hl vacant
+  intro localRate leafRate localRoom leafRoom p pos rows align off child wide recurse V time price x u S seed initial base headers scratch hl vacant
     ht hs eFree rFree auxFree rep weight flatL flatR flatB startFree finishFree
   obtain ⟨archived,flatWords,innerWords,phase⟩ := headers
   have ctrl : StagePhaseControls p r fields cut count (caller temp) (caller buffer) parent external (embStk place initial) :=
@@ -125,7 +125,7 @@ theorem flatWideStage {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9)
   have other l (away : ∀ i, l ≠ mid i) := frame (ext l) (fun i => ext.injective.ne (away _).symm)
   have words i := other (chart i) (ca i)
   obtain ⟨z,G,t,y,exec,user,bill,out,bounded,_,kept,action⟩ :=
-    stageRun p pos rows align off wide recurse initial (by simpa only [p.stageTail,initial,seed,embStk,Function.comp_apply,pad] using archived) scratch ctrl hl vacant data v L ready compact
+    stageRun localRate leafRate localRoom leafRoom p pos rows align off wide recurse initial (by simpa only [p.stageTail,initial,seed,embStk,Function.comp_apply,pad] using archived) scratch ctrl hl vacant data v L ready compact
       (fun j outside => frame (outer j) (fun i => outer.injective.ne (outside i)))
       (fun i => (words _).2.trans (innerWords i)) ((words 4).2.trans ht) ((words 5).2.trans hs)
       (fun i ne => ⟨(other _ (ea i)).1.trans (eFree i ne).1,(other _ (ea i)).2.trans (eFree i ne).2⟩)

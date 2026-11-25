@@ -159,9 +159,9 @@ private theorem preparedScalarPhase {U K : Type} {T : ℕ} (blocks : ℕ) (stage
     (registers : Fin 39 ↪ Fin T) (directory : Fin 6 → Fin T) (counters : Fin 9 ↪ Fin T)
     (split : Fin (intervalSplitTapes+1) ↪ Fin T) (source temp buffer : Fin T)
     (unique : (parentMoveReset ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers) directory (registers 38) counters temp buffer).Nodup)
-    {N Q : ℕ} {P : Type} {D R : ℝ} {dst : Fin (142081+2) ↪ Fin (T+N)}
+    {N Q : ℕ} {P : Type} {minLocal minLeaf : ℝ} {dst : Fin (142081+2) ↪ Fin (T+N)}
     {host : Option (P ⊕ K) → Pr (Option (P ⊕ K)) (T+N) Q prime U}
-    (make : ScalarMoveBlocksOn blocks stage phase afterCopy registers directory counters split source temp buffer D R dst host) :
+    (make : ScalarMoveBlocksOn blocks stage phase afterCopy registers directory counters split source temp buffer minLocal minLeaf dst host) :
     let caller := Fin.castAddEmb N (n := T)
     let regs := registers.trans caller
     let fields := caller ∘ directory
@@ -186,7 +186,7 @@ private theorem preparedScalarPhase {U K : Type} {T : ℕ} (blocks : ℕ) (stage
     (∀ i, target i = location i.1 ((place (parentMoveHeaders r fields cut i.2)).natAdd B)) ∧
     (∀ i h, fan h ≠ target i) ∧
     (∀ i j k, location j (ports k) ≠ target i) ∧
-    ∀ (p : CutoffNodeInput), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
+    ∀ D R : ℝ, minLocal ≤ D → minLeaf ≤ R → ∀ (p : CutoffNodeInput), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
       p.root.beforeH = blocks*prime^(64*p.root.width) →
       (∀ k j, bank k ≠ moveSeedHeaders r fields cut j) →
       let child := fun j : J => phaseChildPositions.choose (stage,phase,selectedPhaseIndex afterCopy j)
@@ -284,7 +284,7 @@ private theorem preparedScalarPhase {U K : Type} {T : ℕ} (blocks : ℕ) (stage
       change k.val = B+_ at val
       omega
     · exact (apartBanks i.1 _ (priv i.1 i.2)).2 j h _ eq
-  intro p pos rows label headers child active recurse valid W M inst ready clean V stock bill record dest q initial seed shared words vacant controls
+  intro D R localRoom leafRoom p pos rows label headers child active recurse valid W M inst ready clean V stock bill record dest q initial seed shared words vacant controls
   choose window view before after scratch hLeft hRight using fun j => seedWindow j (p.w+1) W seed
   let localSeed j := embStk (Fin.castAddEmb 2) (window j)
   obtain ⟨prepared,sharedView,localView,scratchView,sweep⟩ := prepare localSeed shared
@@ -324,7 +324,7 @@ private theorem preparedScalarPhase {U K : Type} {T : ℕ} (blocks : ℕ) (stage
     fresh _ (privateBank j k off)
   have seedAt k : (localSeed j).L (embed j k) = seed.L k ∧ (localSeed j).R (embed j k) = seed.R k :=
     ⟨congrFun (congrArg Stacks.L (view j)) k,congrFun (congrArg Stacks.R (view j)) k⟩
-  obtain ⟨z,F,t,run,user,paid,out⟩ := execute j p pos rows label headers (active j) wide record dest q initial x u S seed
+  obtain ⟨z,F,t,run,user,paid,out⟩ := execute j D R localRoom leafRoom p pos rows label headers (active j) wide record dest q initial x u S seed
     (fun k off => ⟨(saved k off).1.trans (seedAt k).1,(saved k off).2.trans (seedAt k).2⟩)
     words vacant controls live (fun l ne h => by
       obtain ⟨hl,hr⟩ := fresh _ (privateA j l ne)
@@ -346,9 +346,9 @@ theorem installedScalarPhase {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 
     (split : Fin (intervalSplitTapes+1) ↪ Fin T) (source temp buffer : Fin T)
     (unique : (parentMoveReset ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers) directory (registers 38) counters temp buffer).Nodup)
     (sourceOff : source ∉ parentMoveReset ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers) directory (registers 38) counters temp buffer)
-    {N Q : ℕ} {P : Type} {D R : ℝ} {dst : Fin (142081+2) ↪ Fin (T+N)}
+    {N Q : ℕ} {P : Type} {minLocal minLeaf : ℝ} {dst : Fin (142081+2) ↪ Fin (T+N)}
     {host : Option (P ⊕ K) → Pr (Option (P ⊕ K)) (T+N) Q prime U}
-    (blocksOn : ScalarMoveBlocksOn blocks stage phase afterCopy registers directory counters split source temp buffer D R dst host) :
+    (blocksOn : ScalarMoveBlocksOn blocks stage phase afterCopy registers directory counters split source temp buffer minLocal minLeaf dst host) :
     let caller := Fin.castAddEmb N (n := T)
     let regs := registers.trans caller
     let fields := caller ∘ directory
@@ -379,7 +379,7 @@ theorem installedScalarPhase {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 
     (∀ i, [parent (header i.2),arena (target i),external 4,external 5].Nodup) →
     let placed := fun j => embProg arena id (machine j)
     ∃ program : Pr R' Z Q prime U,
-    ∀ (p : CutoffNodeInput), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
+    ∀ D R : ℝ, minLocal ≤ D → minLeaf ≤ R → ∀ (p : CutoffNodeInput), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
       p.root.beforeH = blocks*prime^(64*p.root.width) →
       (∀ k j, bank k ≠ moveSeedHeaders r fields cut j) →
       let child := fun j : J => phaseChildPositions.choose (stage,phase,selectedPhaseIndex afterCopy j)
@@ -417,7 +417,7 @@ theorem installedScalarPhase {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 
   obtain ⟨init,load⟩ := initializeWindowBanks placed outer parentPorts writer fan r fields cut count tmp buf target privateTarget apart regsOk
   obtain ⟨release,releaseRun⟩ := releaseWindowBank placed arena fan
   refine ⟨(init.seq (embProg arena id code)).seq release,?_⟩
-  intro p pos rows label headers child active recurse W M V stock tree overhead x u S live bounded controls empty
+  intro D R localRoom leafRoom p pos rows label headers child active recurse W M V stock tree overhead x u S live bounded controls empty
   obtain ⟨parentReady,modulus,spectator,unit,atom,ht,hs,cutWord⟩ := controls
   let reset := parentMoveReset r fields cut count tmp buf
   have resetMap : (parentMoveReset ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers) directory
@@ -446,7 +446,7 @@ theorem installedScalarPhase {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 
         exact (headers k 2).symm | exact (headers k 3).symm | exact (headers k 6).symm)
     (fun k j => by fin_cases j <;> exact (separate _ k).symm)
   let extra := fun i : Fin (B+H) => ∃ k, (place (header k)).natAdd B = i
-  obtain ⟨prepared,image,view,write,contents,matching,sweep⟩ := prepare p pos rows label headers active recurse
+  obtain ⟨prepared,image,view,write,contents,matching,sweep⟩ := prepare D R localRoom leafRoom p pos rows label headers active recurse
     record (fun _ => blank) 0 (fun _ => 0) workerSeed shared stored free ctrl
   have matchImage := matching extra onRecord rfl unused
   have compatible l (off : ∀ h, fan h ≠ l) := matchImage l off

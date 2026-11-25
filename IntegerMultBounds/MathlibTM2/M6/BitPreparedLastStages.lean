@@ -34,13 +34,13 @@ theorem InstalledWideProgram.append {U K : Type} {T : ℕ} (blocks : ℕ)
   · obtain ⟨C,h⟩ := lb
     obtain ⟨E,k⟩ := mb
     exact ⟨C+E,fun p => by simpa only [Nat.cast_add,add_mul] using add_le_add (h p) (k p)⟩
-  intro p pos rows align off child wide rec V time idx idleRec
+  intro localRate leafRate localRoom leafRoom p pos rows align off child wide rec V time idx idleRec
   rw [List.map_append,List.sum_append,Nat.add_add_add_comm]
   apply join
   · intro P P' S S' same words h
     exact ⟨h.1.restore (fun j _ => same j),fun i => (words i).2.trans (h.2 i)⟩
-  · exact left p pos rows align off wide rec idleRec
-  · exact right p pos rows align off wide rec idleRec
+  · exact left localRate leafRate localRoom leafRoom p pos rows align off wide rec idleRec
+  · exact right localRate leafRate localRoom leafRoom p pos rows align off wide rec idleRec
 
 private theorem stageCharge (time : ℕ → ℕ) (stage : Fin 9) :
     ([Piece.stage stage].map (wideChildBill time)).sum =
@@ -75,9 +75,9 @@ theorem preparedLastStages {U K : Type} {T : ℕ} (blocks : ℕ)
       rw [Nat.cast_mul,Nat.cast_mul] at digit
       rw [Nat.cast_add,Nat.cast_mul,add_mul]
       exact add_le_add (h p) (digit.trans (mul_le_mul_of_nonneg_left volume (by positivity)))
-    intro p pos rows align off child wide rec V time idx idleRec x u S live stock headers free
+    intro localRate leafRate localRoom leafRoom p pos rows align off child wide rec V time idx idleRec x u S live stock headers free
     obtain ⟨z,F,t,y,exec,user,paid,done,weight,cp,sp,_,_,_,act⟩ :=
-      run p pos rows align off (by omega) (rec 7) x u S live stock headers.1 headers.2 free
+      run localRate leafRate localRoom leafRoom p pos rows align off (by omega) (rec 7) x u S live stock headers.1 headers.2 free
     have digits := headers.1.stop
     change S.R (parent cut) = _ at digits
     rw [digits,length_binSyms] at paid
@@ -89,9 +89,9 @@ theorem preparedLastStages {U K : Type} {T : ℕ} (blocks : ℕ)
     intro cap caller regs fields count bank r cut reset unique so bo sb
     obtain ⟨H,fan,parent,src,_,F,body,code,L,lb,fs,ps,fp,_,_,run⟩ := build cap unique so bo sb
     refine ⟨H,fan,parent,src,F,body,code,L,lb,fs,ps,fp,?_⟩
-    intro p pos rows align off child wide rec V time idx idleRec x u S live stock headers free
+    intro localRate leafRate localRoom leafRoom p pos rows align off child wide rec V time idx idleRec x u S live stock headers free
     obtain ⟨z,G,t,y,exec,user,paid,done,weight,cp,sp,_,_,act⟩ :=
-      run p pos rows align off wide rec idleRec x u S live stock headers.1 headers.2 free
+      run localRate leafRate localRoom leafRoom p pos rows align off wide rec idleRec x u S live stock headers.1 headers.2 free
     exact ⟨z,G,t,y,exec,user,paid,done,weight,cp,sp,fun _ ⟨j,eq⟩ => eq ▸ act j⟩
   let join := InstalledWideProgram.append blocks registers directory counters split idleSource temp buffer D R dst host
   have next := join _ _ middle seventh
@@ -125,7 +125,7 @@ theorem InstalledWideProgram.bank {U K : Type} {T : ℕ} (blocks : ℕ)
         (by exact_mod_cast Nat.le_add_left 1 p.w) M8.Machine.BudgetBound.exponent_range.1.le)
     rw [Nat.cast_add,Nat.cast_mul,add_mul]
     exact add_le_add (h p) (mul_le_mul_of_nonneg_left volume (Nat.cast_nonneg _))
-  intro p pos rows align off child wide rec V time idx idleRec
+  intro localRate leafRate localRoom leafRoom p pos rows align off child wide rec V time idx idleRec
   have zero : wideChildBill time piece = 0 := by
     rcases kind with ⟨d,s,rfl⟩ | rfl <;> rfl
   simp only [List.map_append,List.map_cons,List.map_nil,List.sum_append,List.sum_cons,List.sum_nil,zero,Nat.add_zero]
@@ -134,7 +134,7 @@ theorem InstalledWideProgram.bank {U K : Type} {T : ℕ} (blocks : ℕ)
   · have := p.remainderSetup_le 1
     change 0 < p.cells
     omega
-  · exact run p pos rows align off wide rec idleRec
+  · exact run localRate leafRate localRoom leafRoom p pos rows align off wide rec idleRec
 
 theorem preparedWideNode {U K : Type} {T : ℕ} (blocks : ℕ)
     (registers : Fin 39 ↪ Fin T) (directory : Fin 6 → Fin T) (counters : Fin 9 ↪ Fin T)
@@ -151,9 +151,9 @@ theorem preparedWideNode {U K : Type} {T : ℕ} (blocks : ℕ)
     intro cap caller regs fields count bank r cut reset unique so bo sb
     obtain ⟨H,fan,parent,src,F,body,code,L,lb,fs,ps,fp,run⟩ := build cap unique so bo sb
     refine ⟨H,fan,parent,src,F,body,code,L,lb,fs,ps,fp,?_⟩
-    intro p pos rows align off child wide rec V time idx idleRec x u S live stock headers free
+    intro localRate leafRate localRoom leafRoom p pos rows align off child wide rec V time idx idleRec x u S live stock headers free
     obtain ⟨z,G,t,y,exec,user,paid,done,weight,cp,sp,act⟩ :=
-      run p pos rows align off wide rec idleRec x u S live stock headers free
+      run localRate leafRate localRoom leafRoom p pos rows align off wide rec idleRec x u S live stock headers free
     have pieces : nodeProgram.take 25 = nodeProgram.take 24 ++ [.remainder 9] := rfl
     rw [pieces,List.map_append,List.sum_append,show ([Piece.remainder 9].map (wideChildBill time)).sum = 0 from rfl,Nat.add_zero]
     refine ⟨z,G,t,y,exec,user,paid,done,weight,cp,sp,?_⟩

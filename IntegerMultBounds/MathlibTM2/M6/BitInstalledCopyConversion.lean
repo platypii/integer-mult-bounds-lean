@@ -54,7 +54,7 @@ noncomputable def basisOccurrence : CopyIndex ⊕ MoveIndex → BasisOccurrence
 def BasisIntervalsOn {U K : Type} {T : ℕ} (blocks : ℕ)
     (registers : Fin 39 ↪ Fin T) (directory : Fin 6 → Fin T) (counters : Fin 9 ↪ Fin T)
     (split : Fin (intervalSplitTapes+1) ↪ Fin T) (source temp buffer : Fin T)
-    {N Q : ℕ} {P : Type} (D R : ℝ) (dst : Fin (142081+2) ↪ Fin (T+N))
+    {N Q : ℕ} {P : Type} (minLocal minLeaf : ℝ) (dst : Fin (142081+2) ↪ Fin (T+N))
     (host : Option (P ⊕ K) → Pr (Option (P ⊕ K)) (T+N) Q prime U) : Prop :=
     let caller := Fin.castAddEmb N (n := T)
     let regs := registers.trans caller
@@ -86,7 +86,7 @@ def BasisIntervalsOn {U K : Type} {T : ℕ} (blocks : ℕ)
     (∀ k, k ≠ segmentSource A → ∀ j, fan j ≠ a k) ∧
     (∀ k, k ≠ segmentSource B' → ∀ j, fan j ≠ b k) ∧ CopyBasisSeedLayout embed fan A B' a b ∧ (
     ∃ (code : Pr Label L Q prime U) (setup swaps rate basisRate : ℕ),
-    ∀ (p : CutoffNodeInput), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
+    ∀ D R : ℝ, minLocal ≤ D → minLeaf ≤ R → ∀ (p : CutoffNodeInput), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
       p.root.beforeH = blocks*prime^(64*p.root.width) →
       (∀ k j, bank k ≠ moveSeedHeaders r fields cut j) →
       let i := spec.child stage phase
@@ -157,12 +157,12 @@ theorem installedBasisInterval {U K : Type} {T : ℕ} (blocks : ℕ)
     rowSwapBlock.states ≤ Q →
     ∀ (wide : Prog) (workers : K → Prog), ∃ (dst : Fin (142081+2) ↪ Fin (T+N)) (host : Label → Prog),
     (∀ k, host (some (.inr k)) = workers k) ∧
-    ∀ D R : ℝ, minLocal ≤ D → minLeaf ≤ R →
+    BasisIntervalsOn blocks registers directory counters split source temp buffer minLocal minLeaf dst host ∧
+    ∃ code, ∀ D R : ℝ, minLocal ≤ D → minLeaf ≤ R →
     HeaderRowClosure host none wide (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
       dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))
       blocks D R ∧
-    (∃ code, RestoredChildPrograms blocks registers directory counters split source temp buffer D R dst host code) ∧
-    BasisIntervalsOn blocks registers directory counters split source temp buffer D R dst host := by
+    RestoredChildPrograms blocks registers directory counters split source temp buffer D R dst host code := by
   obtain ⟨q,build⟩ := installedRestoredMove (U := U) (K := K) blocks registers directory counters split source temp buffer unique sourceOff
   classical
   let J := CopyIndex ⊕ MoveIndex
@@ -177,10 +177,7 @@ theorem installedBasisInterval {U K : Type} {T : ℕ} (blocks : ℕ)
   refine ⟨N,P,minLocal,minLeaf,?_⟩
   intro caller regs fields count bank payload tmp buf r cut place Label Prog fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity wide workers
   obtain ⟨dst,host,children,labels,rates⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity wide workers
-  refine ⟨dst,host,labels,?_⟩
-  intro D R localRoom leafRoom
-  obtain ⟨closure,run⟩ := rates D R localRoom leafRoom
-  refine ⟨closure,⟨children,run⟩,?_⟩
+  refine ⟨dst,host,labels,?_,children,rates⟩
   unfold BasisIntervalsOn
   intro _caller _regs _fields _count _bank _payload _tmp _buf _r _cut _place _Label
   intro H worker ports owner share table stage phase j spec src
@@ -192,13 +189,13 @@ theorem installedBasisInterval {U K : Type} {T : ℕ} (blocks : ℕ)
   obtain ⟨qa,qb⟩ := max_le_iff.mp fits
   obtain ⟨code,basisRate,convert⟩ := wrap table program qa qb
   refine ⟨code,setup,swaps,rate,basisRate,?_⟩
-  intro p pos rows label off index active recurse valid W M inst ready clean price V work record dest q initial x u S seed seedFrame stored free privateReady live pre post
+  intro D R localRoom leafRoom p pos rows label off index active recurse valid W M inst ready clean price V work record dest q initial x u S seed seedFrame stored free privateReady live pre post
   let lane := phaseIntervalChild spec.lo spec.hi (p.w+1) W
   let size := phaseIntervalChild_volume spec.ordered spec.fits (p.w+1) W
   have rank : nodeChildren5[index.val] = spec.hi-spec.lo := spec.rank stage phase
   obtain ⟨op,atIndex⟩ := BandMoveAt.atIndex (eligible := fun _ => True) p blocks pos rows label index active trivial
   obtain ⟨transfer,childRun⟩ := RestoredChildPrograms.payload blocks registers directory counters split source temp buffer
-    sourceOff D R dst host children run index p op atIndex pos rows label payloadBank off (fun above => recurse (rank ▸ above))
+    sourceOff D R dst host children (rates D R localRoom leafRoom).2 index p op atIndex pos rows label payloadBank off (fun above => recurse (rank ▸ above))
   have width : op.record.width = lane.width := by
     change op.child.node.width = (spec.hi-spec.lo)*(p.w+1)
     rw [op.node,atIndex]

@@ -37,14 +37,12 @@ theorem installedWideNode {U K : Type} {T : ℕ} (blocks : ℕ)
     [payload,tmp,count 0].Nodup → [payload,tmp,bank (Fin.succ 0)].Nodup →
     ∀ (wide : Prog) (workers : K → Prog), ∃ (dst : Fin (142081+2) ↪ Fin (T+N)) (host : Label → Prog),
     (∀ k, host (some (.inr k)) = workers k) ∧
-    ∀ D R : ℝ, minLocal ≤ D → minLeaf ≤ R →
+    ∃ (H : ℕ) (F : Type) (machine : F → Pr F (H+(12+(80+273))) Q prime U)
+      (program : Pr F (H+(12+(80+273))) Q prime U) (fan out : Fin (142081+2) ↪ Fin H)
+      (minWide : ℝ), ∀ D R : ℝ, max minLocal minWide ≤ D → minLeaf ≤ R →
     HeaderRowClosure host none wide (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
       dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))
       blocks D R ∧
-    ∃ (H : ℕ) (F : Type) (machine : F → Pr F (H+(12+(80+273))) Q prime U)
-      (program : Pr F (H+(12+(80+273))) Q prime U) (fan out : Fin (142081+2) ↪ Fin H)
-      (entry : ℕ) (cost : CutoffNodeInput → ℕ) (C : ℝ),
-      (∀ p, (cost p : ℝ) ≤ C*((p.cells : ℝ)*((p.w+1 : ℕ) : ℝ)^M8.Machine.BudgetBound.tau)) ∧
       ∀ (p : CutoffNodeInput), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
         p.root.beforeH = blocks*prime^(64*p.root.width) →
         (∀ k j, bank k ≠ moveSeedHeaders r fields cut j) → 64*p.cutoff < 49*(p.w+1) →
@@ -56,13 +54,16 @@ theorem installedWideNode {U K : Type} {T : ℕ} (blocks : ℕ)
         let extra := Fin.natAddEmb H (m := 12+(80+273))
         let record := (Fin.castAddEmb (80+273) (n := 12)).trans extra
         let archive := (Fin.natAddEmb 12 (m := 80+273)).trans extra
-        ∀ x u S, ParentStageWords (fun i => work (fan (i.castAdd 2))) (fan.trans work) p.cells x S →
-          (∀ i, S.R (record i) = nodeSeedWords p i) → (∀ i, S.L (archive i) = [] ∧ S.R (archive i) = []) →
-          (∀ j, (∀ i, fan i ≠ j) → S.L (work j) = [] ∧ S.R (work j) = []) →
-          ∃ z F' steps y, Exec machine program (mk u S) steps (mk z F') ∧
-            CleanupBound S F' steps (entry*p.cells+(cost p+(∑ i : Fin nodeChildren5.length,
-              cutoffTreeBudget D R p.cutoff fuel (scheduledChild prime p.node i))+(142081*(10*p.cells+10)+1))) ∧
-            z.user = u.user ∧ ParentStageWords (fun i => work (out (i.castAdd 2))) (out.trans work) p.cells y F' ∧
+        ∀ {A : Type} {Z : ℕ} (place : Fin (H+(12+(80+273))) ↪ Fin Z) (label : F → A)
+          (outer : A → Pr A Z Q prime U) (entry : A),
+          (∀ f, outer (label f) = embProg place label (machine f)) → outer entry = embProg place label program →
+          ∀ x u S, ParentStageWords (fun i => place (work (fan (i.castAdd 2)))) ((fan.trans work).trans place) p.cells x S →
+          (∀ i, S.R (place (record i)) = nodeSeedWords p i) → (∀ i, S.L (place (archive i)) = [] ∧ S.R (place (archive i)) = []) →
+          (∀ j, (∀ i, fan i ≠ j) → S.L (place (work j)) = [] ∧ S.R (place (work j)) = []) →
+          ∃ z F' steps y, Exec outer (.call entry) (mk u S) steps (mk z F') ∧
+            CleanupBound S F' steps (⌊(D-1)*((volume prime p.node : ℝ)*(p.node.width : ℝ)^M8.Machine.BudgetBound.tau)⌋₊+
+              ∑ i : Fin nodeChildren5.length, cutoffTreeBudget D R p.cutoff fuel (scheduledChild prime p.node i)) ∧
+            z.user = u.user ∧ ParentStageWords (fun i => place (work (out (i.castAdd 2)))) ((out.trans work).trans place) p.cells y F' ∧
             packedChildOutput (p.w+1) p.cells x y := by
   obtain ⟨states,build⟩ := installedWideStages (U := U) (K := K) blocks registers directory counters split source temp buffer unique sourceOff
   let q := 7+(CyclicRowCycle.states 142080+5)+4
@@ -79,10 +80,9 @@ theorem installedWideNode {U K : Type} {T : ℕ} (blocks : ℕ)
   obtain ⟨dst,host,labels,rates⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts ((le_max_left ..).trans caps)
     ((le_max_left ..).trans sc) ((le_max_right ..).trans sc) wide workers
   refine ⟨dst,host,labels,?_⟩
-  intro D R localRoom leafRoom
-  obtain ⟨closure,idle,active⟩ := rates D R localRoom leafRoom
+  obtain ⟨_,idle,active⟩ := rates minLocal minLeaf (le_refl _) (le_refl _)
   obtain ⟨H,fan,parent,src,F,machine,program,cost,⟨C,bound⟩,fs,ps,fp,run⟩ :=
-    preparedWideNode blocks registers directory counters split source temp buffer D R dst host active idle
+    preparedWideNode blocks registers directory counters split source temp buffer minLocal minLeaf dst host active idle
       ((le_max_left ..).trans rest) unique sourceOff bankOff payloadBank
   obtain ⟨code,pack⟩ := packedWideNodeFromControls machine program fan parent src fp fs ps r fields cut count tmp buf
   let place := SweepFile.Exit.chart 0 H
@@ -96,13 +96,26 @@ theorem installedWideNode {U K : Type} {T : ℕ} (blocks : ℕ)
     (fan.trans place) (returnedFan fan) (parent.trans place) (src.trans place)
     (fun i j => place.injective.ne (fp i j)) (fun i j => place.injective.ne (fs i j))
     (fun i j => place.injective.ne (ps i j)) r fields cut count tmp buf nd distinct ((le_max_right ..).trans capacity)
-  refine ⟨closure,_,F,fun f => embProg (Fin.castAddEmb (12+(80+273))) id (embProg place id (machine f)),worker,fan.trans place,returnedFan fan,entry,cost,C,bound,?_⟩
-  intro p pos rows align off wide children fuel
-  apply enter p _ (packedChildOutput (p.w+1) p.cells)
+  refine ⟨_,F,fun f => embProg (Fin.castAddEmb (12+(80+273))) id (embProg place id (machine f)),worker,fan.trans place,returnedFan fan,max 0 C+((entry+21 : ℕ) : ℝ)+1,?_⟩
+  intro D R enough leafRoom
+  obtain ⟨localRoom,wideRoom⟩ := max_le_iff.mp enough
+  refine ⟨(rates D R localRoom leafRoom).1,?_⟩
+  intro p pos rows align off wide children fuel work extra record archive A Z loc label outer proc installed named x u S words saved vacant fresh
+  apply Exists.elim (enter p (cost p+(∑ i : Fin nodeChildren5.length, cutoffTreeBudget D R p.cutoff fuel (scheduledChild prime p.node i))+(142081*(10*p.cells+10)+1)) (packedChildOutput (p.w+1) p.cells) ?_ x (embDn loc u) (embStk loc S)
+    (words.next loc _ (fun _ => rfl) (fun _ => rfl)) saved vacant fresh)
+  · intro v h
+    obtain ⟨B,n,y,ran,costed,same,out,act⟩ := h
+    obtain ⟨z,G,lifted,_,user,view,frame⟩ := exec_emb loc.injective installed ran u rfl S rfl
+    rw [← view] at costed out
+    have limit := wideRecordPrice_le p entry (cost p) (∑ i : Fin nodeChildren5.length, cutoffTreeBudget D R p.cutoff fuel (scheduledChild prime p.node i)) C D (bound p) wideRoom
+    refine ⟨z,G,n+2,y,Exec.call (named ▸ lifted),?_,user.trans same,⟨out.left,out.right,out.controls⟩,act⟩
+    intro js nd
+    have charged := (costed.place loc frame) js nd
+    omega
   intro x u S words ready loaded free
   let time := fun i : ℕ => if h : i < nodeChildren5.length then
     cutoffTreeBudget D R p.cutoff fuel (scheduledChild prime p.node ⟨i,h⟩) else 0
-  have exec := run p pos rows align off wide (fun _ _ _ _ _ => children _) (fun _ _ _ => children _)
+  have exec := run D R localRoom leafRoom p pos rows align off wide (fun _ _ _ _ _ => children _) (fun _ _ _ => children _)
   have result := pack p _ ready _ exec
   have bill : (nodeProgram.map (wideChildBill time)).sum =
       ∑ i : Fin nodeChildren5.length, cutoffTreeBudget D R p.cutoff fuel (scheduledChild prime p.node i) := by

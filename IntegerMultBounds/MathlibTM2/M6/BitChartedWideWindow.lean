@@ -38,7 +38,7 @@ def ChartedWideProgram {U K : Type} {T : ℕ} (blocks : ℕ)
       (∃ C : ℝ, ∀ p, (cost p : ℝ) ≤ C*((p.cells : ℝ)*((p.w+1 : ℕ) : ℝ)^M8.Machine.BudgetBound.tau)) ∧
       (∀ i j, live i ≠ source j) ∧ (∀ i j, control i ≠ source j) ∧
       (∀ i j, live i ≠ control j) ∧ (∀ i j, live i ≠ chart j) ∧ (∀ i j, control i ≠ chart j) ∧
-    ∀ (p : CutoffNodeInput), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
+    ∀ localRate leafRate : ℝ, D ≤ localRate → R ≤ leafRate → ∀ (p : CutoffNodeInput), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
       p.root.beforeH = blocks*prime^(64*p.root.width) →
       (∀ k j, bank k ≠ moveSeedHeaders r fields cut j) →
       let child := fun stage phase j => stagePhaseChild stage phase (invocationPart j)
@@ -46,14 +46,14 @@ def ChartedWideProgram {U K : Type} {T : ℕ} (blocks : ℕ)
       (∀ stage phase j i, 4096*p.cutoff < 49*(nodeChildren5[(child stage phase j i).val]*(p.w+1)) →
         ScheduledChildCall (HeaderRowRun host (.call none) (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
           dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N))))
-          D R p (child stage phase j i)) →
+          localRate leafRate p (child stage phase j i)) →
       let V := p.cells
       let time := fun i : ℕ => if h : i < nodeChildren5.length then
-        cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node ⟨i,h⟩) else 0
+        cutoffTreeBudget localRate leafRate p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node ⟨i,h⟩) else 0
       let idx (window : Fin 9) (j : Fin idleCopies.length) := idleDirectoryIndex (window,j)
       (∀ window j, 4096*p.cutoff < 49*(nodeChildren5[(idx window j).val]*(p.w+1)) →
         ScheduledChildCall (HeaderRowRun host (.call none) (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
-          dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))) D R p (idx window j)) →
+          dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))) localRate leafRate p (idx window j)) →
       ∀ (x : Fin 142081 → Fin V → ZMod 2) u S, HelperFan live x S →
         (∀ i : Fin 142081, let j := live (i.castAdd 2); cleanupWeight (S.L j) (S.R j) ≤ 2*V+4) →
         MoveControls p r fields cut count (caller temp) (caller buffer) (embStk control S) →
@@ -115,24 +115,24 @@ theorem ChartedWideProgram.appendWindow {U K : Type} {T : ℕ} (blocks : ℕ)
     apply add_le_add _ (idleBound p)
     rw [Nat.cast_add,Nat.cast_mul,add_mul A]
     exact add_le_add (bounded p) (mul_le_mul_of_nonneg_left (le_mul_of_one_le_right (Nat.cast_nonneg _) power) (Nat.cast_nonneg _))
-  intro p pos rows align off child wide rec V time idx idleRec x u S rep weight ctrl words empty
+  intro localRate leafRate localRoom leafRoom p pos rows align off child wide rec V time idx idleRec x u S rep weight ctrl words empty
   let price := (pieces.map (wideChildBill time)).sum
-  let idleChild := fun j => cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node (idx window j))
+  let idleChild := fun j => cutoffTreeBudget localRate leafRate p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node (idx window j))
   let W := p.idleWidth*142080
   let M := prime^(p.w+1)
   let idlePrice (j : Fin idleCopies.length) := 300*p.cells+((18*M.size+8*W.size+8*(p.w+1)+11*(p.w+1).size+53)+
-        (cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node (idx window j))+
+        (cutoffTreeBudget localRate leafRate p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node (idx window j))+
           2000001100*p.cells+4*(N+intervalSplitTapes+1)+2+4*(2*p.cells+4)+
           rate j*(1+(setup j+swaps j*swapVolumeRate p.w)*p.cells))+4*(B-1)+1)+4*(B+((T+N)+10))+1+14*p.cells+19
   obtain ⟨v,E,m,a,start,same,paid,owners,stock,keepC,keepS,chart,chartScratch,act⟩ :=
-    stages p pos rows align off wide rec idleRec x (embDn front u) (embStk front S) rep weight ctrl words
+    stages localRate leafRate localRoom leafRoom p pos rows align off wide rec idleRec x (embDn front u) (embStk front S) rep weight ctrl words
       (fun l f c s => empty _ (fun i => front.injective.ne (f i)) (fun i => front.injective.ne (c i)) (fun i => front.injective.ne (s i)))
   let saved : Set (Fin C) := Set.range control ∪ Set.range seed
   have kept l (h : l ∈ saved) : E.L l = S.L (front l) ∧ E.R l = S.R (front l) := by
     rcases h with ⟨j,rfl⟩ | ⟨j,rfl⟩
     · exact keepC j
     · exact keepS j
-  obtain ⟨y,L,z,t,exec,bill,user,quiet,out,compact,chartOut,tempsOut,action⟩ := run p pos rows align off wide (idleRec window) x u S
+  obtain ⟨y,L,z,t,exec,bill,user,quiet,out,compact,chartOut,tempsOut,action⟩ := run localRate leafRate localRoom leafRoom p pos rows align off wide (idleRec window) x u S
     (cost p+price)
     (runPieces pieces) saved
     ⟨v,E,m,a,start,same,paid,owners,stock,kept,fun j _ => keepC j,chart,chartScratch,act⟩
@@ -194,9 +194,9 @@ theorem lastWideWindows {U K : Type} {T : ℕ} (blocks : ℕ)
       rw [Nat.cast_mul,Nat.cast_mul] at digit
       rw [Nat.cast_add,Nat.cast_mul,add_mul]
       exact add_le_add (h p) (digit.trans (mul_le_mul_of_nonneg_left volume (by positivity)))
-    intro p pos rows align off child wide rec V time idx idleRec x u S live stock ctrl words free
+    intro localRate leafRate localRoom leafRoom p pos rows align off child wide rec V time idx idleRec x u S live stock ctrl words free
     obtain ⟨z,F,t,y,exec,user,paid,done,weight,cp,sp,_,chartOut,tempsOut,act⟩ :=
-      run p pos rows align off (by omega) (rec 8) x u S live stock ctrl words free
+      run localRate leafRate localRoom leafRoom p pos rows align off (by omega) (rec 8) x u S live stock ctrl words free
     have digits := ctrl.stop
     change S.R (parent cut) = _ at digits
     rw [digits,length_binSyms] at paid

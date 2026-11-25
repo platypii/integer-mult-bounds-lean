@@ -36,7 +36,7 @@ theorem preparedWideStage {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9)
       (∃ C : ℝ, ∀ p, (cost p : ℝ) ≤ C*((p.cells : ℝ)*((p.w+1 : ℕ) : ℝ)^M8.Machine.BudgetBound.tau)) ∧
       (∀ i j, live i ≠ source j) ∧ (∀ i j, control i ≠ source j) ∧ (∀ i j, source i ≠ flat j) ∧
       (∀ i j, live i ≠ control j) ∧ (∀ i j, live i ≠ flat j) ∧ (∀ i j, control i ≠ flat j) ∧
-    ∀ (p : CutoffNodeInput), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
+    ∀ localRate leafRate : ℝ, D ≤ localRate → R ≤ leafRate → ∀ (p : CutoffNodeInput), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
       p.root.beforeH = blocks*prime^(64*p.root.width) →
       (∀ k j, bank k ≠ moveSeedHeaders r fields cut j) →
       let child := fun phase j => stagePhaseChild stage phase (invocationPart j)
@@ -44,10 +44,10 @@ theorem preparedWideStage {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9)
       (∀ phase j i, 4096*p.cutoff < 49*(nodeChildren5[(child phase j i).val]*(p.w+1)) →
         ScheduledChildCall (HeaderRowRun host (.call none) (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
           dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N))))
-          D R p (child phase j i)) →
+          localRate leafRate p (child phase j i)) →
       let V := p.cells
       let time := fun i : ℕ => if h : i < nodeChildren5.length then
-        cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node ⟨i,h⟩) else 0
+        cutoffTreeBudget localRate leafRate p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node ⟨i,h⟩) else 0
       let price :=
         ((List.range' (stageChildStart stage) (stageRuns.flatMap (fun _ => Geometry.Moves.localPaid)).length).map time).sum
       ∀ (x : Fin 142081 → Fin V → ZMod 2) u S, HelperFan live x S →
@@ -132,7 +132,7 @@ theorem preparedWideStage {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9)
     generalize ⌈leaveRate*p.cells*((p.w+1 : ℕ) : ℝ)^M8.Machine.BudgetBound.tau⌉₊ = y
     generalize p.cells = v at *
     nlinarith only [Nat.zero_le ((setupRate+rate+12000000+4*H+1)*v*coreRate),Nat.mul_le_mul_left (4*H) (show 1 ≤ v from pos),pos]
-  intro p pos rows align off child wide recurse V time price x u S rep weight controls words empty
+  intro localRate leafRate localRoom leafRoom p pos rows align off child wide recurse V time price x u S rep weight controls words empty
   have ar i j : archive i ≠ base j := group.injective.ne ((archiveSetupPlacement_frame i).1 j)
   have flatFree j := empty (high.chart j) (fun i => (high.chartWork j _).symm)
     (fun i => (high.chartWork j _).symm) (fun i => high.leaveChart _ _)
@@ -180,7 +180,7 @@ theorem preparedWideStage {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9)
   have saved4 := frame (dims 4) (fun i => ar i _) (fun i => high.chartWork _ _)
     (fun i => front.injective.ne (low.chartWork _ _))
     (fun i => dims.injective.ne (by fin_cases i <;> decide)) (dims.injective.ne (by decide))
-  obtain ⟨z,G,m,y,finish,last,bill,out,bounded,parentKept,extKept,action⟩ := run p pos rows align off wide recurse x v D headers
+  obtain ⟨z,G,m,y,finish,last,bill,out,bounded,parentKept,extKept,action⟩ := run localRate leafRate localRoom leafRoom p pos rows align off wide recurse x v D headers
     (fun j => by
       have h := onLeaf j
       have k := empty _ (fun i => leafOff j _) (fun i => leafOff j _) (fun i => sourceOff i _)

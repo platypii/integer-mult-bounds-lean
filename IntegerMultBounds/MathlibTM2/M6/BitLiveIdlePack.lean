@@ -49,18 +49,18 @@ theorem liveIdlePack {U K : Type} {T : ℕ} (blocks : ℕ)
       (registers 38) counters temp buffer
     reset.Nodup → source ∉ reset → (∀ j k, bank j ≠ regs k) → (∀ j, payload ≠ bank j) →
     ∃ (code : Pr Label Z Q prime U) (setup swaps rate : ℕ),
-    ∀ (p : CutoffNodeInput), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
+    ∀ localRate leafRate : ℝ, D ≤ localRate → R ≤ leafRate → ∀ (p : CutoffNodeInput), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
       p.root.beforeH = blocks*prime^(64*p.root.width) →
       (∀ k j, bank k ≠ moveSeedHeaders r fields cut j) →
       64*p.cutoff < 49*(p.w+1) →
       (4096*p.cutoff < 49*(nodeChildren5[index.val]*(p.w+1)) →
         ScheduledChildCall (HeaderRowRun host (.call none) (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
           dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N))))
-          D R p index) →
+          localRate leafRate p index) →
       let W := p.idleWidth*142080
       let M := prime^(p.w+1)
       let _ : NeZero M := ⟨pow_ne_zero _ Shared50ModularControl.prime_prime.ne_zero⟩
-      let price := cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node index)+
+      let price := cutoffTreeBudget localRate leafRate p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node index)+
         2000001100*p.cells+4*(N+intervalSplitTapes+1)+2
       ∀ (x : Fin (M^128*W) → ZMod 2) u S,
         RecordPayload (physical owner) (fun _ => blank) 0 x S →
@@ -106,7 +106,7 @@ theorem liveIdlePack {U K : Type} {T : ℕ} (blocks : ℕ)
   let bankPort := scheduledRecordPorts physical
   let compact : Pr Label Z Q prime U := compactOwner (physical owner) (bankPort 0) (bankPort 1)
   refine ⟨.seq (.seq (.seq copy code) release) compact,setup,swaps,rate,?_⟩
-  intro p pos rows label splitOff wide recurse W M inst price x u S live words empty ht hs controls
+  intro localRate leafRate localRoom leafRoom p pos rows label splitOff wide recurse W M inst price x u S live words empty ht hs controls
   have splitHeader j i : bank j ≠ header i := by
     fin_cases i
     · exact bankOff j 0
@@ -154,7 +154,7 @@ theorem liveIdlePack {U K : Type} {T : ℕ} (blocks : ℕ)
     change l.val = T+N+j.val at h
     omega
   have chartFrame j := same (chart j) (fun _ => apart _ _)
-  obtain ⟨z,D,m,y,exec,zu,bill,out,_,_,read,ext⟩ := run p pos rows label splitOff wide recurse x v A ownerLive
+  obtain ⟨z,D,m,y,exec,zu,bill,out,_,_,read,ext⟩ := run localRate leafRate localRoom leafRoom p pos rows label splitOff wide recurse x v A ownerLive
     (fun i => (chartFrame _).2.trans (words i)) (fun j ne => by
       have k := same _ (record j)
       have blank := empty _ (ports.injective.ne (fun eq => ne (congrArg Fin.val eq)))
