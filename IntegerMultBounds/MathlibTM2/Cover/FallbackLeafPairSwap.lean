@@ -87,6 +87,41 @@ theorem coordinateFrame_runs {T n : ℕ} (roles : Tapes T prime) (v : Descriptor
         simpa only [same,Family.hlen] using h)
     exact Blocks.runs_mono (Blocks.seq_runs (fun _ => rfl) (fun _ => rfl) restore advance) (by omega)
 
+/-- A single core call exchanges independently chosen head and tail digits
+in place, with arbitrary spectator dimensions between and around them. -/
+theorem digitPairSwap_runs [M8.Machine.Net] {T r w : ℕ} (v : Descriptor) (width : v.width = r)
+    (hp : v.Positive) (i j : Fin r) (io : Fin T) (roles : Tapes T prime)
+    (x : Fin (volume prime {v with width := w*v.width}) → ZMod 2) (hh : roles.head io = 0)
+    (hx : roles.tape io = sourceWord x) (f : ℤ → Fin (prime+4)) (p : ℤ)
+    (node scalar : Tapes 1 prime) (ctr : Fin CommonBank.K → Option ℕ) (st : Tapes 2 prime) :
+    let parent := {v with width := w*v.width}
+    let view := {(RecursiveInterchangeLayout.child (prime^w) 1 1 v i j) with width := w}
+    ∃ y : Fin (volume prime parent) → ZMod 2,
+      GraphContract.Runs (LeafCore.core io)
+        (CommonBank.bank roles (Routines.hdr view) f p node scalar ctr st)
+        (CommonBank.bank (SharedPlacementAlphabet.setTape roles io (sourceWord y) 0)
+          (Routines.hdr view) f p node scalar ctr st)
+        (LeafCore.coreCost (volume prime parent) w) ∧
+      ∀ a < v.beforeRows, ∀ row < v.rows, ∀ before < v.beforeH, ∀ mid < v.between, ∀ post < v.afterD,
+        ∀ h t : Fin r → ZMod (prime^w),
+        ext y (RecursiveInterchangeLayout.index (prime^w) v a row before
+          (rank (Function.update h i (t j))).val mid (rank (Function.update t j (h i))).val post) =
+          ext x (RecursiveInterchangeLayout.index (prime^w) v a row before (rank h).val mid (rank t).val post) := by
+  intro parent view
+  have size : volume prime view = volume prime parent := by
+    have same := RecursiveInterchangeLayout.child_volume_div (prime^w) 1 1 v i j
+      (by simpa using width) (by decide) (one_dvd _)
+    simpa [view,parent,volume,RecursiveInterchangeLayout.child,pow_mul] using same
+  obtain ⟨y,run,swap⟩ := LabelExchange.realizes_view size (show parent.Positive from hp)
+    io roles x hh hx f p node scalar ctr st
+  refine ⟨y,run,?_⟩
+  intro a ha row hr before hb mid hm post he h t
+  apply digitPair_apply v width prime w rfl i j Prod.swap (ext x) (ext y)
+    h t a row before mid post hb hm he
+  intro pre hpre middle hmid after hpost z s
+  exact swap a ha row (by simpa [view,RecursiveInterchangeLayout.child] using hr)
+    pre hpre s.val s.val_lt middle hmid z.val z.val_lt after hpost
+
 theorem leafPairSwap_runs [M8.Machine.Net] {T r w : ℕ} (v : Descriptor) (width : v.width = r)
     (hp : v.Positive) (i : Fin r) (io : Fin T) (roles : Tapes T prime)
     (x : Fin (volume prime {v with width := w*v.width}) → ZMod 2) (hh : roles.head io = 0)
