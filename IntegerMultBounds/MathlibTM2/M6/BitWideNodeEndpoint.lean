@@ -104,6 +104,37 @@ noncomputable def wideWorkerSeed {T b : ℕ} (parent : Fin b ↪ Fin T) (source 
   ⟨[],[],Function.extend parent C.L (fun _ => []),
     Function.extend parent C.R (Function.extend source (fun i => sweepSeedWords p i.succ) (fun _ => []))⟩
 
+/-- A loaded worker agrees with its flat entry image on every tape outside the live fan. -/
+theorem wideWorkerSeed_loaded {T b : ℕ} (fan : Fin (142081+2) ↪ Fin T) (parent : Fin b ↪ Fin T)
+    (source : Fin 9 ↪ Fin T) (p : CutoffNodeInput) (S : Stacks (SweepFile.Exit.size 0 T) prime) :
+    let place := SweepFile.Exit.chart 0 T
+    let controls := embStk (parent.trans place) S
+    (∀ i, S.L (place (source i)) = [] ∧ S.R (place (source i)) = sweepSeedWords p i.succ) →
+    (∀ j, (∀ i, place (fan i) ≠ j) → (∀ i, place (parent i) ≠ j) → (∀ i, place (source i) ≠ j) →
+      S.L j = [] ∧ S.R j = []) →
+    ∀ j, (∀ i, place (fan i) ≠ j) →
+      let seed := flatStageSeed (wideWorkerSeed parent source p controls)
+      S.L j = seed.L j ∧ S.R j = seed.R j := by
+  classical
+  intro place controls loaded free j outside
+  dsimp only [place] at *
+  by_cases placed : ∃ k, SweepFile.Exit.chart 0 T k = j
+  · obtain ⟨k,rfl⟩ := placed
+    simp only [flatStageSeed,wideWorkerSeed,(SweepFile.Exit.chart 0 T).injective.extend_apply]
+    by_cases inherited : ∃ i, parent i = k
+    · obtain ⟨i,rfl⟩ := inherited
+      simp only [parent.injective.extend_apply]
+      exact ⟨rfl,rfl⟩
+    · rw [Function.extend_apply' _ _ _ inherited,Function.extend_apply' _ _ _ inherited]
+      by_cases saved : ∃ i, source i = k
+      · obtain ⟨i,rfl⟩ := saved
+        simpa only [source.injective.extend_apply] using loaded i
+      · rw [Function.extend_apply' _ _ _ saved]
+        exact free _ outside (fun i => place.injective.ne (not_exists.mp inherited i))
+          (fun i => place.injective.ne (not_exists.mp saved i))
+  · simpa only [flatStageSeed,Function.extend_apply' _ _ _ placed] using
+      free j outside (fun i => not_exists.mp placed _) (fun i => not_exists.mp placed _)
+
 /-- Place the initialized parent registers and nine source words on the worker's
 physical tapes. All remaining private tapes start empty. -/
 theorem packedWideNodeFromControls {T Q b : ℕ} {P U : Type} (body : P → Pr P T Q prime U)

@@ -1,7 +1,7 @@
 module
 
 public import IntegerMultBounds.MathlibTM2.M6.BitWideNodeEndpoint
-public import IntegerMultBounds.MathlibTM2.M6.BitParentControlSeed
+public import IntegerMultBounds.MathlibTM2.M6.BitWideRecordEntry
 @[expose] public section
 namespace IntegerMultBounds.MathlibTM2.M6.BitNode
 open IntegerMultBounds.Machine IntegerMultBounds.Networks Stack Host Cover.Fallback M8.RevMachine
@@ -41,29 +41,35 @@ theorem installedWideNode {U K : Type} {T : ℕ} (blocks : ℕ)
     HeaderRowClosure host none wide (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
       dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))
       blocks D R ∧
-    ∃ (H : ℕ) (F : Type) (machine : F → Pr F (SweepFile.Exit.size 0 H) Q prime U)
-      (program : Pr F (SweepFile.Exit.size 0 H) Q prime U) (fan : Fin (142081+2) ↪ Fin H)
-      (parent : Fin (T+N) ↪ Fin H) (sourceWords : Fin 9 ↪ Fin H)
-      (cost : CutoffNodeInput → ℕ) (C : ℝ),
+    ∃ (H : ℕ) (F : Type) (machine : F → Pr F (H+(12+(80+273))) Q prime U)
+      (program : Pr F (H+(12+(80+273))) Q prime U) (fan out : Fin (142081+2) ↪ Fin H)
+      (entry : ℕ) (cost : CutoffNodeInput → ℕ) (C : ℝ),
       (∀ p, (cost p : ℝ) ≤ C*((p.cells : ℝ)*((p.w+1 : ℕ) : ℝ)^M8.Machine.BudgetBound.tau)) ∧
-      (∀ i j, fan i ≠ parent j) ∧ (∀ i j, fan i ≠ sourceWords j) ∧ (∀ i j, parent i ≠ sourceWords j) ∧
-      ∀ (p : CutoffNodeInput) (S : Stacks (T+N) prime), MoveControls p r fields cut count tmp buf S → p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
+      ∀ (p : CutoffNodeInput), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
         p.root.beforeH = blocks*prime^(64*p.root.width) →
         (∀ k j, bank k ≠ moveSeedHeaders r fields cut j) → 64*p.cutoff < 49*(p.w+1) →
         (∀ i, ScheduledChildCall (HeaderRowRun host (.call none)
           (((withHelperPort (intervalOwners 142080)).trans split).trans caller) dst
           (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))) D R p i) →
         let fuel := p.depth-(p.path.length+1)
-        PackedPieceHandoffWithCharge cleanupWeight p.cells (packedChildOutput (p.w+1) p.cells)
-          machine program (fan.trans (SweepFile.Exit.chart 0 H)) (returnedFan fan)
-          (flatStageSeed (wideWorkerSeed parent sourceWords p S))
-          (cost p+(∑ i : Fin nodeChildren5.length, cutoffTreeBudget D R p.cutoff fuel (scheduledChild prime p.node i))+
-            (142081*(10*p.cells+10)+1)) := by
+        let work := Fin.castAddEmb (12+(80+273)) (n := H)
+        let extra := Fin.natAddEmb H (m := 12+(80+273))
+        let record := (Fin.castAddEmb (80+273) (n := 12)).trans extra
+        let archive := (Fin.natAddEmb 12 (m := 80+273)).trans extra
+        ∀ x u S, ParentStageWords (fun i => work (fan (i.castAdd 2))) (fan.trans work) p.cells x S →
+          (∀ i, S.R (record i) = nodeSeedWords p i) → (∀ i, S.L (archive i) = [] ∧ S.R (archive i) = []) →
+          (∀ j, (∀ i, fan i ≠ j) → S.L (work j) = [] ∧ S.R (work j) = []) →
+          ∃ z F' steps y, Exec machine program (mk u S) steps (mk z F') ∧
+            CleanupBound S F' steps (entry*p.cells+(cost p+(∑ i : Fin nodeChildren5.length,
+              cutoffTreeBudget D R p.cutoff fuel (scheduledChild prime p.node i))+(142081*(10*p.cells+10)+1))) ∧
+            z.user = u.user ∧ ParentStageWords (fun i => work (out (i.castAdd 2))) (out.trans work) p.cells y F' ∧
+            packedChildOutput (p.w+1) p.cells x y := by
   obtain ⟨states,build⟩ := installedWideStages (U := U) (K := K) blocks registers directory counters split source temp buffer unique sourceOff
   let q := 7+(CyclicRowCycle.states 142080+5)+4
   let need := max states (max wideNodeStates (max (q+q) (max rowSwapBlock.states columnCapacity)))
-  refine ⟨need,?_⟩
-  intro Q room
+  refine ⟨max need ((fun {q : ℕ} (_ : Program 38 q prime) => q) (RecursiveRowsNodeHeaders.program 142080)),?_⟩
+  intro Q capacity
+  have room : need ≤ Q := (le_max_left ..).trans capacity
   have rest := (le_max_right ..).trans (show need ≤ Q from room)
   have caps := (le_max_right ..).trans rest
   have sc := (le_max_right ..).trans caps
@@ -80,17 +86,29 @@ theorem installedWideNode {U K : Type} {T : ℕ} (blocks : ℕ)
       ((le_max_left ..).trans rest) unique sourceOff bankOff payloadBank
   obtain ⟨code,pack⟩ := packedWideNodeFromControls machine program fan parent src fp fs ps r fields cut count tmp buf
   let place := SweepFile.Exit.chart 0 H
-  refine ⟨closure,H,F,fun f => embProg place id (machine f),code,fan,parent,src,cost,C,bound,fp,fs,ps,?_⟩
-  intro p S ready pos rows align off wide children fuel
+  have nd : (parentMoveReset r fields cut count tmp buf).Nodup := by
+    have mapped : (parentMoveReset ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers) directory
+        (registers 38) counters temp buffer).map caller = parentMoveReset r fields cut count tmp buf := by
+      simp only [parentMoveReset,parentMoveScratch,List.map_append,List.map_ofFn,List.map_cons,List.map_nil]
+      rfl
+    exact mapped ▸ unique.map caller.injective
+  obtain ⟨worker,entry,enter⟩ := runWideRecord (fun f => embProg place id (machine f)) code
+    (fan.trans place) (returnedFan fan) (parent.trans place) (src.trans place)
+    (fun i j => place.injective.ne (fp i j)) (fun i j => place.injective.ne (fs i j))
+    (fun i j => place.injective.ne (ps i j)) r fields cut count tmp buf nd distinct ((le_max_right ..).trans capacity)
+  refine ⟨closure,_,F,fun f => embProg (Fin.castAddEmb (12+(80+273))) id (embProg place id (machine f)),worker,fan.trans place,returnedFan fan,entry,cost,C,bound,?_⟩
+  intro p pos rows align off wide children fuel
+  apply enter p _ (packedChildOutput (p.w+1) p.cells)
+  intro x u S words ready loaded free
   let time := fun i : ℕ => if h : i < nodeChildren5.length then
     cutoffTreeBudget D R p.cutoff fuel (scheduledChild prime p.node ⟨i,h⟩) else 0
   have exec := run p pos rows align off wide (fun _ _ _ _ _ => children _) (fun _ _ _ => children _)
-  have result := pack p S ready _ exec
+  have result := pack p _ ready _ exec
   have bill : (nodeProgram.map (wideChildBill time)).sum =
       ∑ i : Fin nodeChildren5.length, cutoffTreeBudget D R p.cutoff fuel (scheduledChild prime p.node i) := by
     rw [wideChildBill_sum]
     exact Finset.sum_congr rfl (fun i _ => dite_eq_left i.isLt)
   rw [← bill]
-  exact result
+  exact result x u S words (wideWorkerSeed_loaded fan parent src p S loaded free)
 
 end IntegerMultBounds.MathlibTM2.M6.BitNode
