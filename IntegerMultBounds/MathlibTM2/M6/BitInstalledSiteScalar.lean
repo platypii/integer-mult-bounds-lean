@@ -16,6 +16,50 @@ noncomputable def scalarWindowWork {T aN bN rN baseN outN fanN : ℕ}
   exact (List.finRange T).filter (fun k => decide (k ∉ Set.range fan ∧
     (k ∈ Set.range a ∨ k ∈ Set.range b ∨ k ∈ Set.range ports ∨ k ∈ Set.range base ∨ k ∈ Set.range out)))
 
+/-- Agreement on the private window suffices for the installed scalar program,
+even when earlier MOVEs have changed the shared owner. -/
+theorem SiteBasisLayout.windowEntry {T A B a b ports base out fan owner}
+    (layout : SiteBasisLayout (T := T) A B a b ports base out fan owner)
+    (w W : ℕ) [NeZero (prime^w)] (S D : Stacks T prime)
+    (keep : ∀ k ∈ scalarWindowWork a b ports base out fan, D.L k = S.L k ∧ D.R k = S.R k)
+    (pre : CopyBasisWorkspace w W A a S) (post : CopyBasisWorkspace w W B b S)
+    (empty : ∀ k : Fin (rowSwapBlock.tapes+35), 35 ≤ k.val → S.L (ports k) = [] ∧ S.R (ports k) = []) :
+    CopyBasisWorkspace w W A a D ∧ CopyBasisWorkspace w W B b D ∧
+    (∀ k : Fin 35, k ≠ 24 → D.L ((scheduledRecordPorts ports) k) = S.L ((scheduledRecordPorts ports) k) ∧
+      D.R ((scheduledRecordPorts ports) k) = S.R ((scheduledRecordPorts ports) k)) ∧
+    ∀ k : Fin (rowSwapBlock.tapes+35), 35 ≤ k.val → D.L (ports k) = [] ∧ D.R (ports k) = [] := by
+  have privateTape {n : ℕ} (bank : Fin n ↪ Fin T) (src : Fin n)
+      (shared : bank src = fan (owner.castAdd 2))
+      (off : ∀ i, i ≠ owner.castAdd 2 → fan i ∉ Set.range bank)
+      (inside : ∀ i, bank i ∈ Set.range a ∨ bank i ∈ Set.range b ∨ bank i ∈ Set.range ports) i (ne : i ≠ src) :
+      D.L (bank i) = S.L (bank i) ∧ D.R (bank i) = S.R (bank i) := by
+    have miss : bank i ∉ Set.range fan := by
+      rintro ⟨j,eq⟩
+      by_cases hit : j = owner.castAdd 2
+      · subst j
+        exact ne (bank.injective (eq.symm.trans shared.symm))
+      · exact off j hit ⟨i,eq.symm⟩
+    apply keep
+    simp only [scalarWindowWork,List.mem_filter,List.mem_finRange,true_and,decide_eq_true_eq]
+    exact ⟨miss,(inside i).imp_right (fun h => h.imp_right Or.inl)⟩
+  have recPort := privateTape ports 24 (layout.recordSlot.symm.trans layout.fanSlot)
+    (fun j hj => (layout.fanOff j hj).2.2.1) (fun i => Or.inr (Or.inr ⟨i,rfl⟩))
+  refine ⟨?_,?_,?_,?_⟩
+  · intro i ne h
+    obtain ⟨hl,hr⟩ := privateTape a _ layout.fanSlot (fun j hj => (layout.fanOff j hj).1)
+      (fun i => Or.inl ⟨i,rfl⟩) i ne
+    simpa only [hl,hr] using pre i ne h
+  · intro i ne h
+    obtain ⟨hl,hr⟩ := privateTape b _ (layout.shared.symm.trans layout.fanSlot)
+      (fun j hj => (layout.fanOff j hj).2.1) (fun i => Or.inr (Or.inl ⟨i,rfl⟩)) i ne
+    simpa only [hl,hr] using post i ne h
+  · intro k ne
+    apply recPort
+    exact fun eq => ne (Fin.ext (congrArg (fun x : Fin (rowSwapBlock.tapes+35) => x.val) eq))
+  · intro k hk
+    obtain ⟨hl,hr⟩ := recPort k (fun eq => by subst k; exact (by decide : ¬ 35 ≤ (24 : Fin (rowSwapBlock.tapes+35)).val) hk)
+    exact ⟨hl.trans (empty k hk).1,hr.trans (empty k hk).2⟩
+
 /-- Physical return of a completed scalar window. Any subsequent window
 shares the compacted fan and starts from its own private tapes. -/
 structure ScalarWindowReturn {T V : ℕ} (fan : Fin (142081+2) ↪ Fin T) (work : List (Fin T))

@@ -285,50 +285,6 @@ theorem writeScalarHeaders {n L T Q : ℕ} {P U : Type} (host : P → Pr P T Q p
 
 -- The existential seed construction is available in 905d02fa.
 
-/-- Agreement on the private window suffices for the installed scalar program,
-even when earlier MOVEs have changed the shared owner. -/
-theorem SiteBasisLayout.windowEntry {T A B a b ports base out fan owner}
-    (layout : SiteBasisLayout (T := T) A B a b ports base out fan owner)
-    (w W : ℕ) [NeZero (prime^w)] (S D : Stacks T prime)
-    (keep : ∀ k ∈ scalarWindowWork a b ports base out fan, D.L k = S.L k ∧ D.R k = S.R k)
-    (pre : CopyBasisWorkspace w W A a S) (post : CopyBasisWorkspace w W B b S)
-    (empty : ∀ k : Fin (rowSwapBlock.tapes+35), 35 ≤ k.val → S.L (ports k) = [] ∧ S.R (ports k) = []) :
-    CopyBasisWorkspace w W A a D ∧ CopyBasisWorkspace w W B b D ∧
-    (∀ k : Fin 35, k ≠ 24 → D.L ((scheduledRecordPorts ports) k) = S.L ((scheduledRecordPorts ports) k) ∧
-      D.R ((scheduledRecordPorts ports) k) = S.R ((scheduledRecordPorts ports) k)) ∧
-    ∀ k : Fin (rowSwapBlock.tapes+35), 35 ≤ k.val → D.L (ports k) = [] ∧ D.R (ports k) = [] := by
-  have privateTape {n : ℕ} (bank : Fin n ↪ Fin T) (src : Fin n)
-      (shared : bank src = fan (owner.castAdd 2))
-      (off : ∀ i, i ≠ owner.castAdd 2 → fan i ∉ Set.range bank)
-      (inside : ∀ i, bank i ∈ Set.range a ∨ bank i ∈ Set.range b ∨ bank i ∈ Set.range ports) i (ne : i ≠ src) :
-      D.L (bank i) = S.L (bank i) ∧ D.R (bank i) = S.R (bank i) := by
-    have miss : bank i ∉ Set.range fan := by
-      rintro ⟨j,eq⟩
-      by_cases hit : j = owner.castAdd 2
-      · subst j
-        exact ne (bank.injective (eq.symm.trans shared.symm))
-      · exact off j hit ⟨i,eq.symm⟩
-    apply keep
-    simp only [scalarWindowWork,List.mem_filter,List.mem_finRange,true_and,decide_eq_true_eq]
-    exact ⟨miss,(inside i).imp_right (fun h => h.imp_right Or.inl)⟩
-  have recPort := privateTape ports 24 (layout.recordSlot.symm.trans layout.fanSlot)
-    (fun j hj => (layout.fanOff j hj).2.2.1) (fun i => Or.inr (Or.inr ⟨i,rfl⟩))
-  refine ⟨?_,?_,?_,?_⟩
-  · intro i ne h
-    obtain ⟨hl,hr⟩ := privateTape a _ layout.fanSlot (fun j hj => (layout.fanOff j hj).1)
-      (fun i => Or.inl ⟨i,rfl⟩) i ne
-    simpa only [hl,hr] using pre i ne h
-  · intro i ne h
-    obtain ⟨hl,hr⟩ := privateTape b _ (layout.shared.symm.trans layout.fanSlot)
-      (fun j hj => (layout.fanOff j hj).2.1) (fun i => Or.inr (Or.inl ⟨i,rfl⟩)) i ne
-    simpa only [hl,hr] using post i ne h
-  · intro k ne
-    apply recPort
-    exact fun eq => ne (Fin.ext (congrArg (fun x : Fin (rowSwapBlock.tapes+35) => x.val) eq))
-  · intro k hk
-    obtain ⟨hl,hr⟩ := recPort k (fun eq => by subst k; exact (by decide : ¬ 35 ≤ (24 : Fin (rowSwapBlock.tapes+35)).val) hk)
-    exact ⟨hl.trans (empty k hk).1,hr.trans (empty k hk).2⟩
-
 /-- Compose the installed MOVE programs for a selected phase, charging each
 recursive child and each window's local work once. -/
 theorem installedScalarPhaseRun (stage : Fin 9) (phase : StageRun) (afterCopy : Bool) :
@@ -492,11 +448,13 @@ theorem closeCopyControls {P U : Type} {T Q V : ℕ} (host : P → Pr P T Q prim
     (paid : CleanupBound S D n price) (input : HelperFan fan x S) (output : HelperFan localFan y D)
     (words : ∀ i : Fin 142081, D.L (localFan (i.castAdd 2)) = [] ∧
       D.R (localFan (i.castAdd 2)) = List.ofFn (fun j => SparseRoleCircuit.encode (y i j)))
-    (frame : ∀ k, k ∉ Set.range localFan → D.L k = S.L k ∧ D.R k = S.R k) :
+    (work : List (Fin T)) (unusedFan : ∀ i, fan i ∉ work)
+    (cleared : ∀ k ∈ work, D.L k = [] ∧ D.R k = [])
+    (frame : ∀ k, k ∉ Set.range localFan → k ∉ work → D.L k = S.L k ∧ D.R k = S.R k) :
     let controls := (List.finRange 2).map (fun i => localFan (i.natAdd 142081))
     ∃ z F t, Exec host (copy.seq (clearWorkTapes controls)) (mk u S) t (mk z F) ∧ z.user = u.user ∧
       CleanupBound S F t (price+tapeCharge cleanupWeight controls S+1) ∧
-      ScalarWindowReturn fan controls y 0 S F := by
+      ScalarWindowReturn fan (work++controls) y 0 S F := by
   intro controls
   have nd : controls.Nodup := (List.nodup_finRange 2).map ((localFan.injective).comp (Fin.natAdd_injective ..))
   have safe k : fan k ∉ controls := by
@@ -521,9 +479,9 @@ theorem closeCopyControls {P U : Type} {T Q V : ℕ} (host : P → Pr P T Q prim
   let F := {D with L := fun k => if k ∈ controls then [] else D.L k,
                    R := fun k => if k ∈ controls then [] else D.R k}
   have blank k (h : k ∈ controls) : F.L k = [] ∧ F.R k = [] := by simp [F,h]
-  have keep k := frame _ (counter k)
+  have keep k := frame _ (counter k) (unusedFan _)
   refine ⟨z,F,_,exec.seq clear,zu.trans user,cleanupBound_clearBank controls nd paid (Nat.le_refl _) blank
-    (fun k => by by_cases h : k ∈ controls <;> simp [F,h]),?_,?_,?_,blank,?_⟩
+    (fun k => by by_cases h : k ∈ controls <;> simp [F,h]),?_,?_,?_,?_,?_⟩
   · intro i h
     induction i using Fin.addCases with
     | left j =>
@@ -535,8 +493,13 @@ theorem closeCopyControls {P U : Type} {T Q V : ℕ} (host : P → Pr P T Q prim
     simpa only [F,ite_eq_right (safe _),shared] using words i
   · intro i
     simp [F,safe,(keep i).1,(keep i).2]
+  · intro k hk
+    by_cases h : k ∈ controls
+    · exact blank k h
+    · simpa [F,h] using cleared k ((List.mem_append.mp hk).resolve_right h)
   · intro k off unused
-    simpa [F,unused] using frame k (outside k off unused)
+    have h : k ∉ controls := fun hk => unused (List.mem_append_right _ hk)
+    simpa [F,h] using frame k (outside k off h) (fun hk => unused (List.mem_append_left _ hk))
 
 /-- Prepare the private COPY controls from the preceding scalar fan, execute
 the sweep and clear both controls. The preparation pays the clearing reserve. -/
@@ -545,27 +508,28 @@ theorem runCopyControls {P U : Type} {T Q : ℕ} (host : P → Pr P T Q prime U)
     (shared : ∀ i : Fin 142081, localFan (i.castAdd 2) = fan (i.castAdd 2))
     (privateControl : ∀ i : Fin 2, localFan (i.natAdd 142081) ∉ Set.range fan)
     (ports : [fan ((1 : Fin 2).natAdd 142081),localFan ((1 : Fin 2).natAdd 142081),tmp,saved].Nodup) :
-    ∃ code, ∀ V (x : Fin 142081 → Fin V → ZMod 2) u (S : Stacks T prime) price
+    ∃ code, ∀ (work : List (Fin T)) V (x : Fin 142081 → Fin V → ZMod 2) u (S : Stacks T prime) price
       (effect : (Fin 142081 → Fin V → ZMod 2) → Prop),
     let controls := (List.finRange 2).map (fun i => localFan (i.natAdd 142081))
     let dst := localFan ((1 : Fin 2).natAdd 142081)
     let marked := {S with L := fun k => if k ∈ controls then [separator] else S.L k}
     let D := {marked with R := Function.update S.R dst (binSyms V.size V)}
-    HelperFan fan x S →
+    (∀ i, fan i ∉ work) → HelperFan fan x S →
     (∀ i : Fin 2, S.L (localFan (i.natAdd 142081)) = [] ∧ S.R (localFan (i.natAdd 142081)) = []) →
     S.R tmp = [] → S.R saved = [] →
     (∀ v, HelperFan localFan x D → ∃ z F n y, Exec host copy (mk v D) n (mk z F) ∧ z.user = v.user ∧
       CleanupBound D F n price ∧ HelperFan localFan y F ∧
       (∀ i : Fin 142081, F.L (localFan (i.castAdd 2)) = [] ∧
         F.R (localFan (i.castAdd 2)) = List.ofFn (fun j => SparseRoleCircuit.encode (y i j))) ∧
-      (∀ k, k ∉ Set.range localFan → F.L k = D.L k ∧ F.R k = D.R k) ∧ effect y) →
+      (∀ k ∈ work, F.L k = [] ∧ F.R k = []) ∧
+      (∀ k, k ∉ Set.range localFan → k ∉ work → F.L k = D.L k ∧ F.R k = D.R k) ∧ effect y) →
     ∃ z F n y, Exec host code (mk u S) n (mk z F) ∧ z.user = u.user ∧
-      CleanupBound S F n (price+10*V.size+34) ∧ ScalarWindowReturn fan controls y 0 S F ∧ effect y := by
+      CleanupBound S F n (price+10*V.size+34) ∧ ScalarWindowReturn fan (work++controls) y 0 S F ∧ effect y := by
   obtain ⟨prep,prepare⟩ := preparePrivateCounters host localFan _ tmp saved ports
   let ctr := (Fin.natAddEmb 142081 (m := 2)).trans localFan
   let order := List.finRange 2
   refine ⟨(markArchivePorts ctr order).seq (prep.seq (copy.seq (clearWorkTapes (order.map ctr)))),?_⟩
-  intro V x u S price effect controls dst marked D input fresh ht hs sweep
+  intro work V x u S price effect controls dst marked D unusedFan input fresh ht hs sweep
   have mem i : ctr i ∈ controls := List.mem_map.mpr ⟨i,List.mem_finRange i,rfl⟩
   have off k : fan k ∉ controls := by
     intro hit
@@ -597,9 +561,9 @@ theorem runCopyControls {P U : Type} {T Q : ℕ} (host : P → Pr P T Q prime U)
     | right j =>
       simpa only [PointwiseRoleGate.bank,Tapes.append,Fin.addCases_right,CountedLoopReuseAlphabet.controls,
         ite_self,embStk,Function.comp_apply] using ctrl j h
-  obtain ⟨q,G,m,y,run,user,bill,rep,words,frame,act⟩ := sweep v live
+  obtain ⟨q,G,m,y,run,user,bill,rep,words,cleared,frame,act⟩ := sweep v live
   obtain ⟨z,F,t,finish,last,paid,done⟩ := closeCopyControls host copy fan localFan shared privateControl
-    x y v q D G m price run user bill orig rep words frame
+    x y v q D G m price run user bill orig rep words work unusedFan cleared frame
   refine ⟨z,F,_,y,mark.seq (setup.seq finish),last.trans same,?_,?_,act⟩
   · intro js nd
     have a := reserve js nd
@@ -617,8 +581,9 @@ theorem runCopyControls {P U : Type} {T Q : ℕ} (host : P → Pr P T Q prime U)
     · intro i
       simpa only [D,marked,ite_eq_right (off _),Function.update_of_ne (miss _)] using done.counters i
     · intro k off unused
-      have ne : k ≠ dst := fun eq => unused (eq ▸ List.mem_map.mpr ⟨1,List.mem_finRange 1,rfl⟩)
-      simpa only [D,marked,ite_eq_right unused,Function.update_of_ne ne] using done.frame k off unused
+      have hc : k ∉ controls := fun hk => unused (List.mem_append_right _ hk)
+      have ne : k ≠ dst := fun eq => hc (eq ▸ List.mem_map.mpr ⟨1,List.mem_finRange 1,rfl⟩)
+      simpa only [D,marked,ite_eq_right hc,Function.update_of_ne ne] using done.frame k off unused
 
 /-- Redirect only the two controls of an installed COPY sweep. Its procedure
 labels survive placement, so a larger dispatcher can host the same calls. -/
@@ -630,20 +595,21 @@ theorem placeCopyControls {P U : Type} {T Q : ℕ} (src : Fin (142081+2) ↪ Fin
     (∀ k, (∀ i, src i ≠ k) → place k = k.castAdd 4) ∧
     ∀ {K : Type} (label : P → K) (host : K → Pr K (T+4) Q prime U),
     (∀ f, host (label f) = embProg place label (body f)) →
-    ∃ code, ∀ V (x : Fin 142081 → Fin V → ZMod 2) u (S : Stacks (T+4) prime) price
+    ∃ code, ∀ (work : List (Fin T)) V (x : Fin 142081 → Fin V → ZMod 2) u (S : Stacks (T+4) prime) price
       (effect : (Fin 142081 → Fin V → ZMod 2) → Prop),
     let controls := (List.finRange 2).map (fun i => extra (i.castAdd 2))
     let marked := {S with L := fun k => if k ∈ controls then [separator] else S.L k}
     let D := {marked with R := Function.update S.R (extra 1) (binSyms V.size V)}
-    HelperFan fan x S → (∀ i, S.L (extra i) = [] ∧ S.R (extra i) = []) →
+    (∀ i, fan i ∉ work.map place) → HelperFan fan x S → (∀ i, S.L (extra i) = [] ∧ S.R (extra i) = []) →
     (∀ v, HelperFan src x (embStk place D) → ∃ z F n y,
       Exec body copy (mk v (embStk place D)) n (mk z F) ∧ z.user = v.user ∧
       CleanupBound (embStk place D) F n price ∧ HelperFan src y F ∧
       (∀ i : Fin 142081, F.L (src (i.castAdd 2)) = [] ∧
         F.R (src (i.castAdd 2)) = List.ofFn (fun j => SparseRoleCircuit.encode (y i j))) ∧
-      (∀ k, k ∉ Set.range src → F.L k = (embStk place D).L k ∧ F.R k = (embStk place D).R k) ∧ effect y) →
+      (∀ k ∈ work, F.L k = [] ∧ F.R k = []) ∧
+      (∀ k, k ∉ Set.range src → k ∉ work → F.L k = (embStk place D).L k ∧ F.R k = (embStk place D).R k) ∧ effect y) →
     ∃ z F n y, Exec host code (mk u S) n (mk z F) ∧ z.user = u.user ∧
-      CleanupBound S F n (price+10*V.size+34) ∧ ScalarWindowReturn fan controls y 0 S F ∧ effect y := by
+      CleanupBound S F n (price+10*V.size+34) ∧ ScalarWindowReturn fan (work.map place++controls) y 0 S F ∧ effect y := by
   intro fan extra
   obtain ⟨place,owners,counters,off,ports⟩ := privateCounterPlacement src
   refine ⟨place,off,?_⟩
@@ -658,22 +624,67 @@ theorem placeCopyControls {P U : Type} {T Q : ℕ} (src : Fin (142081+2) ↪ Fin
     omega
   obtain ⟨code,run⟩ := runCopyControls host (embProg place label copy) fan localFan (extra 2) (extra 3) owners away ports
   refine ⟨code,?_⟩
-  intro V x u S price effect controls marked D live fresh sweep
-  have ready := run V x u S price effect
+  intro work V x u S price effect controls marked D unusedFan live fresh sweep
+  have ready := run (work.map place) V x u S price effect
   simp only [ctr] at ready
-  apply ready live (fun i => fresh _) (fresh 2).2 (fresh 3).2
+  apply ready unusedFan live (fun i => fresh _) (fresh 2).2 (fresh 3).2
   intro v input
   have project (E : Stacks (T+4) prime) : embStk src (embStk place E) = embStk localFan E := rfl
-  obtain ⟨q,G,n,y,exec,user,paid,rep,words,frame,act⟩ := sweep (embDn place v)
+  obtain ⟨q,G,n,y,exec,user,paid,rep,words,cleared,frame,act⟩ := sweep (embDn place v)
     (by simpa only [HelperFan,project,D,marked,controls,show (1 : Fin 2).castAdd 2 = 1 by decide] using input)
   obtain ⟨z,F,placed,_,zu,view,rest⟩ := exec_emb (body' := host) (ι := label) place.injective installed exec v rfl D rfl
   subst G
-  refine ⟨z,F,n,y,placed,zu.trans user,CleanupBound.place place rest paid,?_,words,?_,act⟩
+  refine ⟨z,F,n,y,placed,zu.trans user,CleanupBound.place place rest paid,?_,words,?_,?_,act⟩
   · simpa only [HelperFan,project] using rep
-  · intro k unused
+  · intro k hk
+    obtain ⟨l,hl,rfl⟩ := List.mem_map.mp hk
+    exact cleared l hl
+  · intro k unused hw
     by_cases hit : k ∈ Set.range place
     · obtain ⟨l,rfl⟩ := hit
-      exact frame l (fun ⟨i,eq⟩ => unused ⟨i,congrArg place eq⟩)
+      exact frame l (fun ⟨i,eq⟩ => unused ⟨i,congrArg place eq⟩) (fun hl => hw (List.mem_map.mpr ⟨l,hl,rfl⟩))
     · exact rest k (fun i eq => hit ⟨i,eq⟩)
+
+/-- Run the nine COPY lifecycles in schedule order on the shared table. Each
+window starts with compact owners and the original bound on both counters. -/
+theorem copyPhaseRun {P U : Type} {T Q w B K : ℕ} (stage : Fin 9) (phase : StageRun)
+    (host : P → Pr P T Q prime U) (fan : Fin (142081+2) ↪ Fin T) :
+    let V := (prime^w)^16*(B*prime^(64*(w*64))*K)
+    let X := Fin 142081 → Fin V → ZMod 2
+    let order := List.finRange Copy.lifecycles.length
+    ∀ (code : CopyIndex → Pr P T Q prime U) (work : CopyIndex → List (Fin T)) (price : CopyIndex → ℕ),
+    (∀ i k, k ∈ work i → k ∉ Set.range fan) →
+    ∀ (x : X) u S, ScalarWindowReturn fan [] x 0 S S →
+    (∀ pre i tail, order = pre++i::tail → ∀ (data : X) v D, ScalarWindowReturn fan (pre.flatMap work) data 0 S D →
+      ∃ z F n y, Exec host (code i) (mk v D) n (mk z F) ∧ z.user = v.user ∧ CleanupBound D F n (price i) ∧
+        ScalarWindowReturn fan (work i) y 0 D F ∧ CopyFanoutEffect stage phase.1 phase.2 Copy.lifecycles[i.val]
+          (List.getElem_mem ..) w B K data y) →
+    ∃ z F n y, Exec host (order.foldr (fun i tail => (code i).seq tail) (.act .done)) (mk u S) n (mk z F) ∧
+      z.user = u.user ∧ CleanupBound S F n ((List.ofFn price).sum+1) ∧ ScalarWindowReturn fan (order.flatMap work) y 0 S F ∧
+      InvocationComponentEffect stage phase w B K 1 x y := by
+  intro V X order code work price off x u S initial step
+  let trace (ls : List CopyIndex) (x y : X) := ls.foldr (fun i next a =>
+    ∃ b, CopyFanoutEffect stage phase.1 phase.2 Copy.lifecycles[i.val] (List.getElem_mem ..) w B K a b ∧ next b)
+    (fun a => a = y) x
+  have run (ls pre : List CopyIndex) (split : order = pre++ls) (data : X) v D
+      (ready : ScalarWindowReturn fan (pre.flatMap work) data 0 S D) :
+      ∃ z F n y, Exec host (ls.foldr (fun i tail => (code i).seq tail) (.act .done)) (mk v D) n (mk z F) ∧
+        z.user = v.user ∧ CleanupBound D F n ((ls.map price).sum+1) ∧
+        ScalarWindowReturn fan (order.flatMap work) y 0 S F ∧ trace ls data y := by
+    induction ls generalizing pre data v D with
+    | nil =>
+      simp only [List.append_nil] at split
+      exact ⟨v,D,1,data,Exec.act ..,rfl,fun _ _ => by simp; omega,split ▸ ready,rfl⟩
+    | cons i ls ih =>
+      obtain ⟨q,E,m,b,exec,user,paid,ret,effect⟩ := step pre i ls split data v D ready
+      have next := ready.seq ret (fun k hk => by
+        obtain ⟨j,_,hj⟩ := List.mem_flatMap.mp hk
+        exact off j k hj)
+      obtain ⟨z,F,n,y,finish,last,bill,done,rest⟩ := ih (pre++[i]) (by simpa using split) b q E
+        (by simpa [List.flatMap_append] using next)
+      exact ⟨z,F,_,y,exec.seq finish,last.trans user,by simpa [Nat.add_assoc] using paid.seq bill,done,⟨b,effect,rest⟩⟩
+  obtain ⟨z,F,n,y,exec,user,paid,done,effect⟩ := run order [] (by simp) x u S initial
+  exact ⟨z,F,n,y,exec,user,by simpa only [List.ofFn_eq_map] using paid,done,
+    copyWindowTrace stage phase.1 phase.2 x y effect⟩
 
 end IntegerMultBounds.MathlibTM2.M6.BitNode
