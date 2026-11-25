@@ -144,7 +144,7 @@ theorem flatDispatchedStage [M8.Machine.Net] (n : Fin 9) :
   have pos : 0 < W := Nat.mul_pos (c.label ▸ c.stagePositive.2.2.1)
     (Nat.mul_pos (Nat.mul_pos (Nat.mul_pos c.stagePositive.1 c.stagePositive.2.1) c.stagePositive.2.2.2.1)
       c.stagePositive.2.2.2.2)
-  obtain ⟨v,G,m,start,vu,setupCost,outerWords,innerWords,temps,frame⟩ := prepare c u S archiveInput outerEmpty innerEmpty
+  obtain ⟨v,G,m,start,vu,setupCost,_,outerWords,innerWords,temps,frame⟩ := prepare c u S archiveInput outerEmpty innerEmpty
   have onMid j (outside : ∀ i : Fin 4, ext (caller (i.castAdd 2)) ≠ j) :=
     frame (place j) (fun i => archMid i _) (fun i => clockOff _ _) (fun i => place.injective.ne (outside i))
   have onWorker j := onMid (outer j) (fun i => ext.injective.ne (ca _ j))

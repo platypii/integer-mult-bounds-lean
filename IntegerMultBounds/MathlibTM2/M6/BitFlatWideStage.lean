@@ -2,6 +2,7 @@ module
 
 public import IntegerMultBounds.MathlibTM2.M6.BitCorrectedWideStage
 public import IntegerMultBounds.MathlibTM2.M6.BitCompactFlatChart
+public import IntegerMultBounds.MathlibTM2.M6.BitWideStageHeaders
 
 @[expose] public section
 namespace IntegerMultBounds.MathlibTM2.M6.BitNode
@@ -62,25 +63,23 @@ theorem flatWideStage {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9)
         cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node ⟨i,h⟩) else 0
       let price := work p+
         ((List.range' (stageChildStart stage) (stageRuns.flatMap (fun _ => Geometry.Moves.localPaid)).length).map time).sum
-      ∀ (initial : Stacks ((Z+273)+LeafCore.small) prime),
-        (∀ i j, initial.R (pad (borrowedHeaders Z i j)) = (Routines.hdr
-          (helperAdjacentView (p.w+1) 1 (p.B*prime^(64*((p.w+1)*64))*p.stageFactor) i) j).map bitSymbol) →
+      ∀ (x : Fin 142081 → Fin V → ZMod 2) (u : HS H Q prime U) (S : Stacks H prime),
+        let seed := embStk embed S
+        let initial := embStk outer seed
+        let base := place.trans (outer.trans embed)
+        WideStageHeaders p (fun i j => embed (outer (pad (borrowedHeaders Z i j)))) flat
+          (chart.trans ((Fin.castAddEmb (24+K)).trans embed)) (external.trans base) (parent.trans base)
+          r fields cut count (caller temp) (caller buffer) S →
         (∀ j : Fin LeafCore.small, initial.L (j.natAdd (Z+273)) = [] ∧ initial.R (j.natAdd (Z+273)) = []) →
-        StagePhaseControls p r fields cut count (caller temp) (caller buffer) parent external (embStk place initial) →
         initial.L (place (external 4)) = [] →
         (∀ j, (∀ i, fan i ≠ j) → (∀ i, parent i ≠ j) → (∀ i, external i ≠ j) →
           initial.L (place j) = [] ∧ initial.R (place j) = []) →
-        ∀ (seed : Stacks (A+(24+K)) prime),
-        (∀ j, (∀ i, full i ≠ j) → seed.L (outer j) = initial.L j ∧ seed.R (outer j) = initial.R j) →
-        (∀ i : Fin 4, seed.R ((chart (i.castAdd 2)).castAdd _) = stageChartWords (p.w+1) (p.idleWidth*142080) true i) →
         seed.R ((chart 4).castAdd _) = [] → seed.R ((chart 5).castAdd _) = [] →
         (∀ i, i.val ≠ 24 → seed.L ((entry i).castAdd _) = [] ∧ seed.R ((entry i).castAdd _) = []) →
         (∀ i, i.val ≠ 24 → seed.L ((ret i).castAdd _) = [] ∧ seed.R ((ret i).castAdd _) = []) →
         (∀ j : Fin (24+K), seed.L (j.natAdd A) = [] ∧ seed.R (j.natAdd A) = []) →
-        ∀ (x : Fin 142081 → Fin V → ZMod 2) u S, HelperFan live x S →
+        HelperFan live x S →
         (∀ i : Fin 142081, let j := live (i.castAdd 2); cleanupWeight (S.L j) (S.R j) ≤ 2*V+4) →
-        (∀ j, (∀ i, inner i ≠ j) → S.L (embed j) = seed.L j ∧ S.R (embed j) = seed.R j) →
-        (∀ i : Fin 4, S.R (flat (i.castAdd 2)) = stageChartWords (p.w+1) (p.idleWidth*142080) false i) →
         S.L (flat 4) = [] → S.R (flat 4) = [] → S.R (flat 5) = [] →
         (∀ i, S.L (load i) = [] ∧ S.R (load i) = []) → (∀ i, S.L (unload i) = [] ∧ S.R (unload i) = []) →
         ∃ z G t y, Exec machine code (mk u S) t (mk z G) ∧ z.user = u.user ∧
@@ -89,6 +88,7 @@ theorem flatWideStage {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9)
             ⌈leaveRate*V*((p.w+1 : ℕ) : ℝ)^M8.Machine.BudgetBound.tau⌉₊+2*(142081*(2*V+4+14*V+19)+1)) ∧
           HelperFan live y G ∧
           (∀ i : Fin 142081, let j := live (i.castAdd 2); cleanupWeight (G.L j) (G.R j) ≤ 2*V+4) ∧
+          (∀ j, let l := embed (outer (place (parent j))); G.L l = S.L l ∧ G.R l = S.R l) ∧
           (∀ l, (∀ i, embed i ≠ l) → (∀ i, load i ≠ l) → G.L l = S.L l ∧ G.R l = S.R l) ∧
           ∀ j : Fin (p.idleWidth*142080),
             let address := fun v => flatWindowEquiv (p.w+1) (p.idleWidth*142080) (windowState (p.w+1) v,j)
@@ -106,20 +106,22 @@ theorem flatWideStage {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9)
   obtain ⟨enterRate,leaveRate,code,applyChart⟩ := charts table worker embed inner load unload flat
     ((le_max_right ..).trans cap) la ua ul fa lf uf
   refine ⟨code,rate,coreRate,enterRate,leaveRate,?_⟩
-  intro p pos rows align off child wide recurse V time price initial archived scratch ctrl hl vacant seed
-    seedStock innerWords ht hs eFree rFree auxFree x u S rep weight same flatWords flatL flatR flatB startFree finishFree
+  intro p pos rows align off child wide recurse V time price x u S seed initial base headers scratch hl vacant
+    ht hs eFree rFree auxFree rep weight flatL flatR flatB startFree finishFree
+  obtain ⟨archived,flatWords,innerWords,phase⟩ := headers
+  have ctrl : StagePhaseControls p r fields cut count (caller temp) (caller buffer) parent external (embStk place initial) :=
+    ⟨phase.controls,phase.modulus,phase.spectator,phase.unit,phase.atom,phase.temp,phase.saved,phase.cutoff⟩
   apply applyChart p.w (p.idleWidth*142080) (Nat.mul_pos p.idlePositive (by decide)) p.stageCells.symm
-    (rate*V+coreRate*LeafCore.coreCost V (p.w+1)+price) seed _ x u S rep weight same
+    (rate*V+coreRate*LeafCore.coreCost V (p.w+1)+price) seed (fun j => outer (place (parent j)))
+    (fun i j => outer.injective.ne (place.injective.ne (fp i j))) _ x u S rep weight (fun _ _ => ⟨rfl,rfl⟩)
     (flatWords 0) (flatWords 1) (flatWords 2) (flatWords 3) flatL flatR flatB startFree finishFree
   intro data v L ready compact frame
   let ext := Fin.castAddEmb (24+K) (n := A)
   have other l (away : ∀ i, l ≠ mid i) := frame (ext l) (fun i => ext.injective.ne (away _).symm)
   have words i := other (chart i) (ca i)
-  obtain ⟨z,G,t,y,exec,user,bill,out,bounded,_,_,action⟩ :=
-    stageRun p pos rows align off wide recurse initial archived scratch ctrl hl vacant data v L ready compact
-      (fun j outside => by
-        have h := frame (outer j) (fun i => outer.injective.ne (outside i))
-        exact ⟨h.1.trans (seedStock j outside).1,h.2.trans (seedStock j outside).2⟩)
+  obtain ⟨z,G,t,y,exec,user,bill,out,bounded,_,kept,action⟩ :=
+    stageRun p pos rows align off wide recurse initial (by simpa only [p.stageTail,initial,seed,embStk,Function.comp_apply,pad] using archived) scratch ctrl hl vacant data v L ready compact
+      (fun j outside => frame (outer j) (fun i => outer.injective.ne (outside i)))
       (fun i => (words _).2.trans (innerWords i)) ((words 4).2.trans ht) ((words 5).2.trans hs)
       (fun i ne => ⟨(other _ (ea i)).1.trans (eFree i ne).1,(other _ (ea i)).2.trans (eFree i ne).2⟩)
       (fun i ne => ⟨(other _ (ra i)).1.trans (rFree i ne).1,(other _ (ra i)).2.trans (rFree i ne).2⟩)
@@ -129,7 +131,8 @@ theorem flatWideStage {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9)
           change (mid (full i)).val = A+j.val at v
           omega)
         exact ⟨h.1.trans (auxFree j).1,h.2.trans (auxFree j).2⟩)
-  refine ⟨z,G,t,y,exec,by simpa only [V,p.stageCells] using bill,user,out,bounded,?_⟩
+  refine ⟨z,G,t,y,exec,by simpa only [V,p.stageCells] using bill,user,out,bounded,fun j => kept (mid (place (parent j)))
+    (fun i => mid.injective.ne (place.injective.ne (fp i j))) (fun i => ea i _) (fun i => ra i _),?_⟩
   have lift := correctedSweepRead stage p.sweepVolume data y action
   have transport (W : ℕ) (width : p.B*prime^(64*((p.w+1)*64))*p.stageFactor = W)
       (size : (prime^(p.w+1))^128*W = (prime^(p.w+1))^16*p.stageWidth) :

@@ -20,7 +20,7 @@ theorem stageChartSources_read {T w W : ℕ} (hdr : Fin 127 → Fin 6 → Fin T)
     simp [stageChartSources,stageChartWords,ready,Routines.hdr,RecursiveDimensionBank.values,
       helperAdjacentView,canonicalBits_symbols]
 
-private theorem stageChartLoadCost (w W : ℕ) (pos : 0 < W) (inner : Bool) :
+theorem stageChartLoadCost (w W : ℕ) (pos : 0 < W) (inner : Bool) :
     let V := (prime^w)^128*W
     seedLoadBill (stageChartWords w W inner) ≤ 57*V := by
   intro V
@@ -110,6 +110,8 @@ theorem parentStageChartCallers {P U : Type} {H Q : ℕ} (body : P → Pr P H Q 
       (∀ i, S.R (outer i) = []) → (∀ i, S.R (inner i) = []) →
       ∃ z F t, Exec body code (mk u S) t (mk z F) ∧ z.user = u.user ∧
         CleanupBound S F t (rate*((prime^w)^16*c.stageWidth)) ∧
+        (∀ i j, F.R (archive (borrowedHeaders 80 i j)) =
+          (Routines.hdr (helperAdjacentView w 1 W i) j).map bitSymbol) ∧
         (∀ i, F.R (outer (i.castAdd 2)) = stageChartWords w W false i) ∧
         (∀ i, F.R (inner (i.castAdd 2)) = stageChartWords w W true i) ∧
         (∀ i : Fin 2, F.R (outer (i.natAdd 4)) = [] ∧ F.R (inner (i.natAdd 4)) = []) ∧
@@ -138,10 +140,9 @@ theorem parentStageChartCallers {P U : Type} {H Q : ℕ} (body : P → Pr P H Q 
       c.stagePositive.2.2.2.2)
   have beforeO i := off (outer i) (fun j => (outerOff i j).symm)
   have beforeI i := off (inner i) (fun j => (innerOff i j).symm)
-  obtain ⟨z,R,m,finish,last,charge,out,inside,frame⟩ := fill w W positive v' E (by
-    rw [← proj,width] at ready
-    exact ready) (fun i => (beforeO i).2.trans (clearO i)) (fun i => (beforeI i).2.trans (clearI i))
-  refine ⟨z,{E with R := R},n+m,start.seq finish,last.trans (vu.trans user),?_,out,inside,?_,?_⟩
+  rw [← proj,width] at ready
+  obtain ⟨z,R,m,finish,last,charge,out,inside,frame⟩ := fill w W positive v' E ready (fun i => (beforeO i).2.trans (clearO i)) (fun i => (beforeI i).2.trans (clearI i))
+  refine ⟨z,{E with R := R},n+m,start.seq finish,last.trans (vu.trans user),?_,?_,out,inside,?_,?_⟩
   · have paid : CleanupBound S E n (C*n) := bound body _ _ _ _ _ start
     have total := paid.seq charge
     rw [width] at time
@@ -154,6 +155,8 @@ theorem parentStageChartCallers {P U : Type} {H Q : ℕ} (body : P → Pr P H Q 
     apply Nat.add_le_add_left
     rw [vol,Nat.add_mul]
     exact Nat.add_le_add_right (by simpa only [Nat.mul_assoc] using Nat.mul_le_mul_left C h) _
+  · intro i j
+    exact (frame _ (fun k => outerOff _ _) (fun k => innerOff _ _)).trans (ready i j)
   · intro i
     have disj (j : Fin 4) : j.castAdd 2 ≠ i.natAdd 4 := by
       intro eq

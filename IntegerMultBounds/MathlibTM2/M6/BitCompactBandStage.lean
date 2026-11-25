@@ -297,7 +297,7 @@ theorem prepareCompactDimensions {P U : Type} {H Q : ℕ} (body : P → Pr P H Q
     (fun i => dimsOff _) (fun i j => apart i _)
   refine ⟨code,rate,?_⟩
   intro c u S ready clear blank cutoff
-  obtain ⟨z,F,t,exec,user,paid,flat,owned,scratch,frame⟩ := prepare c u S ready clear blank
+  obtain ⟨z,F,t,exec,user,paid,_,flat,owned,scratch,frame⟩ := prepare c u S ready clear blank
   rw [c.stageCells] at paid
   refine ⟨z,F,t,exec,user,paid,?_,?_,fun i => (scratch i).1,fun j a b d => frame j a (fun i => b _) (fun i => d _)⟩
   · let W := c.B*prime^(64*((c.w+1)*64))*c.stageFactor

@@ -26,13 +26,15 @@ theorem compactFlatChartWorker [M8.Machine.Net] (n : Fin 9) :
       ∃ (A B : ℝ) (code : Pr P T Q prime U), ∀ w W, 0 < W →
         let M := prime^(w+1)
         ∀ {V : ℕ} (size : M^128*W = V),
-        ∀ (price : ℕ) (initial : Stacks t prime),
+        ∀ (price : ℕ) (initial : Stacks t prime) {c : ℕ} (control : Fin c → Fin t),
+        (∀ i j, localFan i ≠ control j) →
         (∀ (x : Fin 142081 → Fin V → ZMod 2) u D, HelperFan localFan x D →
           (∀ i : Fin 142081, let j := localFan (i.castAdd 2); cleanupWeight (D.L j) (D.R j) ≤ 2*V+4) →
           (∀ j, (∀ i, localFan i ≠ j) → D.L j = initial.L j ∧ D.R j = initial.R j) →
           ∃ z F k y, Exec body worker (mk u D) k (mk z F) ∧ CleanupBound D F k price ∧
             z.user = u.user ∧ HelperFan localFan y F ∧
-            (∀ i : Fin 142081, let j := localFan (i.castAdd 2); cleanupWeight (F.L j) (F.R j) ≤ 2*V+4) ∧ ∀ j : Fin W,
+            (∀ i : Fin 142081, let j := localFan (i.castAdd 2); cleanupWeight (F.L j) (F.R j) ≤ 2*V+4) ∧
+            (∀ j, F.L (control j) = D.L (control j) ∧ F.R (control j) = D.R (control j)) ∧ ∀ j : Fin W,
             sweepRoles n 0 j (sweepView (w := w+1) size y) =
               (Piece.stage n).run (sweepRoles n 0 j (sweepView (w := w+1) size x))) →
         ∀ (x : Fin 142081 → Fin (M^128*W) → ZMod 2) u S, HelperFan fan x S →
@@ -48,6 +50,7 @@ theorem compactFlatChartWorker [M8.Machine.Net] (n : Fin 9) :
               ⌈B*((M^128*W : ℕ) : ℝ)*((w+1 : ℕ) : ℝ)^M8.Machine.BudgetBound.tau⌉₊+2*(142081*(2*(M^128*W)+4+14*(M^128*W)+19)+1)) ∧
             HelperFan fan y F ∧
             (∀ i : Fin 142081, let j := fan (i.castAdd 2); cleanupWeight (F.L j) (F.R j) ≤ 2*(M^128*W)+4) ∧
+            (∀ j, F.L (place (control j)) = S.L (place (control j)) ∧ F.R (place (control j)) = S.R (place (control j))) ∧
             (∀ j, (∀ i, place i ≠ j) → (∀ i, entry i ≠ j) → F.L j = S.L j ∧ F.R j = S.R j) ∧ ∀ j : Fin W,
               let address := fun z => flatWindowEquiv (w+1) W (windowState (w+1) z,j)
               readRoles address y = (Piece.stage n).run (readRoles address x) := by
@@ -90,7 +93,7 @@ theorem compactFlatChartWorker [M8.Machine.Net] (n : Fin 9) :
       simp [cleanupWeight]
     exact ⟨z,F,m,exec,user,by simpa only [ids,List.length_finRange] using total,rep,weight,fun j h => frame j (fun i _ => h i)⟩
   refine ⟨A,B,((load.seq compact).seq (embProg place id worker)).seq (unload.seq compact),?_⟩
-  intro w W pos M V size price initial execute x u S live compactIn fresh modulus spectators unit prec left tmp saved free vacant
+  intro w W pos M V size price initial c control apart execute x u S live compactIn fresh modulus spectators unit prec left tmp saved free vacant
   subst V
   obtain ⟨v,D,i,p,start,user,first,ready,forward,_,record,_,frame⟩ :=
     enter w W pos u S x live modulus spectators unit prec tmp saved free
@@ -98,14 +101,14 @@ theorem compactFlatChartWorker [M8.Machine.Net] (n : Fin 9) :
   obtain ⟨v',E,i',compactA,uA,paidA,repA,wA,offA⟩ := materialize p v S D i _ first ready compactIn
     ((callerFrame 4).1.trans left) ((callerFrame 4).2.trans tmp) ((callerFrame 5).2.trans saved)
   have quiet j (outside : ∀ i, place i ≠ j) := offA j (fun i => outside _)
-  obtain ⟨q,L,j,b,call,paid,same,repB,wB,act⟩ := execute p (embDn place v') (embStk place E) repA wA (by
+  obtain ⟨q,L,j,b,call,paid,same,repB,wB,controlFrame,act⟩ := execute p (embDn place v') (embStk place E) repA wA (by
     intro k outside
     have before := frame (place k) (fun r => place.injective.ne (outside _)) (fun _ => entryOff _ _)
     have after := offA (place k) (fun i => place.injective.ne (outside _))
     exact ⟨after.1.trans (before.1.trans (fresh k outside).1),after.2.trans (before.2.trans (fresh k outside).2)⟩)
   obtain ⟨z,G,middle,_,zu,view,off⟩ := exec_emb (body' := host) (ι := id) place.injective
     (fun _ => rfl) call v' rfl E rfl
-  rw [← view] at paid repB wB
+  rw [← view] at paid repB wB controlFrame
   have preserved l (outside : ∀ i, place i ≠ l) (apart : ∀ i, entry i ≠ l) :
       G.L l = S.L l ∧ G.R l = S.R l := by
     have f := frame l (fun _ => outside _) apart
@@ -127,11 +130,21 @@ theorem compactFlatChartWorker [M8.Machine.Net] (n : Fin 9) :
     ((endChart 4).1.trans ((ch 4).1.trans left)) ((endChart 4).2.trans ((ch 4).2.trans tmp))
     ((endChart 5).2.trans ((ch 5).2.trans saved))
   refine ⟨z',F,_,y,((start.seq compactA).seq middle).seq (finish.seq compactB),
-    uB.trans (last.trans (zu.trans (same.trans (uA.trans user)))),?_,done,weight,?_,?_⟩
+    uB.trans (last.trans (zu.trans (same.trans (uA.trans user)))),?_,done,weight,?_,?_,?_⟩
   · have total := (paidA.seq (CleanupBound.place place off paid)).seq paidB
     have sum (a b c d : ℕ) : a+c+b+2*(d+1) = (a+d+1+c)+(b+d+1) := by omega
     rw [sum]
     exact total
+  · intro j
+    let l := place (control j)
+    have disj i : fan i ≠ l := place.injective.ne (apart i j)
+    have a := frame l (fun i => disj _) (fun i => entryOff i _)
+    have b := offA l (fun i => disj _)
+    have c := controlFrame j
+    have d := lastFrame l (fun i => disj _)
+    have e := offB l (fun i => disj _)
+    exact ⟨e.1.trans (d.1.trans (c.1.trans (b.1.trans a.1))),
+      e.2.trans (d.2.trans (c.2.trans (b.2.trans a.2)))⟩
   · intro l outside apart
     have b := offB l (fun i => outside _)
     have h := lastFrame l (fun i => outside _)
