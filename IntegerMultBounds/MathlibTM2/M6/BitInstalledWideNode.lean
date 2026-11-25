@@ -174,6 +174,17 @@ theorem installedWideNode {U K : Type} {T : ℕ} (blocks : ℕ)
   rw [← bill]
   exact result x u S words (wideWorkerSeed_loaded fan parent src p S loaded free)
 
+private theorem outsidePrefix {b t : ℕ} (base : Fin b ↪ Fin t) (index : ∀ i, (base i).val = i.val) :
+    (fun j => j ∉ Set.range base) = (fun j => b ≤ j.val) := by
+  funext j
+  apply propext
+  constructor
+  · intro off
+    by_contra! lt
+    exact off ⟨⟨j.val,lt⟩,Fin.ext (index _)⟩
+  · rintro ge ⟨i,rfl⟩
+    exact Nat.not_le_of_gt i.isLt ((index i) ▸ ge)
+
 /-- Both branches of this dispatcher return the same packed rows at one tree rate.
 The remaining transport obligation concerns only scheduled recursive calls. -/
 theorem installedRecursiveRows {U K : Type} {T B : ℕ} (blocks : ℕ)
@@ -209,7 +220,7 @@ theorem installedRecursiveRows {U K : Type} {T B : ℕ} (blocks : ℕ)
       let valid := fun p : CutoffNodeInput => p.root.Positive ∧ 142080^(p.depth+1) ∣ p.root.rows ∧
         p.root.beforeH = blocks*prime^(64*p.root.width) ∧ p.cutoff < p.node.width
       let actual := HeaderRowRun outer (.call entry) (inputFan.trans base) out (base ∘ inputFields)
-        (compare.trans base) (fun j => B ≤ j.val)
+        (compare.trans base) (fun j => j ∉ Set.range base)
       let child := HeaderRowRun host (.call none) (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
         dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))
       (∀ k j, bank k ≠ moveSeedHeaders r fields cut j) →
@@ -250,6 +261,8 @@ theorem installedRecursiveRows {U K : Type} {T B : ℕ} (blocks : ℕ)
   obtain ⟨_,step⟩ := rates D R (le_max_left ..) ((le_max_left ..).trans (le_max_left ..))
   refine ⟨dst,host,labels,_,L,outer,none,base,out,D,R,?_⟩
   intro valid actual child off price
+  dsimp only [actual]
+  rw [outsidePrefix base (fun _ => rfl)]
   let runs := fun code => HeaderRowRun outer code (inputFan.trans base) out (base ∘ inputFields)
     (compare.trans base) (fun j => B ≤ j.val)
   have baseRun (p : CutoffNodeInput) (ok : valid p) (fits : 49*(p.w+1) ≤ 64*p.cutoff) :
@@ -283,5 +296,117 @@ theorem installedRecursiveRows {U K : Type} {T B : ℕ} (blocks : ℕ)
     apply headerRowDispatch outer none _ _ _ _ _ branch stop dispatch D R roomD blocks baseRun
     intro p ok large children
     exact wideRun p ok large (fun i above => transport p ok large i above (children i))
+
+abbrev rowT := 57+(intervalSplitTapes+1)
+abbrev rowSmall := Fin.castAddEmb (intervalSplitTapes+1) (n := 57)
+abbrev rowRegisters := (Fin.castLEEmb (by decide : 39 ≤ 57)).trans rowSmall
+abbrev rowDirectory := ((Fin.natAddEmb 39 (m := 6)).trans (Fin.castLEEmb (by decide : 45 ≤ 57))).trans rowSmall
+abbrev rowCounters := ((Fin.natAddEmb 45 (m := 9)).trans (Fin.castLEEmb (by decide : 54 ≤ 57))).trans rowSmall
+abbrev rowSplit := Fin.natAddEmb 57 (m := intervalSplitTapes+1)
+abbrev rowSource := rowSmall 56
+abbrev rowTemp := rowSmall 54
+abbrev rowBuffer := rowSmall 55
+
+abbrev rowFan := (withHelperPort (intervalOwners 142080)).trans rowSplit
+abbrev rowHeaders := moveSeedHeaders ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans rowRegisters)
+  rowDirectory (rowRegisters 38)
+abbrev rowCompare := moveComparePorts.trans rowRegisters
+
+/-- The same caller-visible tapes and blank workspace at each recursive entry. -/
+abbrev MoveRowCall {P U : Type} {T Q : ℕ} (host : P → Pr P T Q prime U) (entry : P)
+    (base : Fin rowT ↪ Fin T) (out : Fin (142081+2) ↪ Fin T) :=
+  HeaderRowRun host (.call entry) (rowFan.trans base) out (base ∘ rowHeaders)
+    (rowCompare.trans base) (fun j => j ∉ Set.range base)
+
+private theorem suffixRange (b n : ℕ) :
+    (fun j => j ∉ Set.range (Fin.castAddEmb n (n := b))) = Set.range (Fin.natAddEmb b (m := n)) := by
+  rw [outsidePrefix _ (fun _ => rfl)]
+  funext j
+  apply propext
+  constructor
+  · intro ge
+    refine ⟨⟨j.val-b,by omega⟩,Fin.ext ?_⟩
+    change b+(j.val-b) = j.val
+    omega
+  · rintro ⟨i,rfl⟩
+    exact Nat.le_add_right _ _
+
+/-- Install the row dispatcher with disjoint concrete MOVE registers and split tapes. -/
+theorem concreteRecursiveRows {U K : Type} (blocks : ℕ) :
+    ∃ states : ℕ, ∀ {Q : ℕ}, states ≤ Q →
+    ∃ (N : ℕ) (P : Type),
+    let caller := Fin.castAddEmb N (n := rowT)
+    let Label := Option (P ⊕ K)
+    let Prog := Pr Label (rowT+N) Q prime U
+    ∀ (wide : Prog) (workers : K → Prog), ∃ (dst : Fin (142081+2) ↪ Fin (rowT+N)) (host : Label → Prog),
+    (∀ k, host (some (.inr k)) = workers k) ∧
+    ∃ (Z : ℕ) (A : Type) (outer : A → Pr A Z Q prime U) (entry : A)
+      (base : Fin rowT ↪ Fin Z) (out : Fin (142081+2) ↪ Fin Z) (D R : ℝ),
+      let valid := fun p : CutoffNodeInput => p.root.Positive ∧ 142080^(p.depth+1) ∣ p.root.rows ∧
+        p.root.beforeH = blocks*prime^(64*p.root.width) ∧ p.cutoff < p.node.width
+      let actual := MoveRowCall outer entry base out
+      let child := MoveRowCall host none caller dst
+      let price := fun p : CutoffNodeInput => cutoffTreeBudget D R p.cutoff (p.depth-p.path.length) p.node
+      (∀ p, valid p → ∀ lam : ℝ, M8.Machine.BudgetBound.tau ≤ lam → 1-Layer.SelectedMoments.bitSaving < lam →
+        (price p : ℝ) ≤
+          (2*D/(1-((42 : ℝ)/64)^(lam-(1-Layer.SelectedMoments.bitSaving)))*(p.node.width : ℝ)^lam+
+            R*(p.node.width : ℝ)^(1-Layer.SelectedMoments.bitSaving)*
+              (p.cutoff : ℝ)^(1-(1-Layer.SelectedMoments.bitSaving)))*volume prime p.node) ∧
+      (∀ p, valid p → 49*(42*(p.w+1)) ≤ 4096*p.cutoff → actual p (price p)) ∧
+      ((∀ p, valid p → 64*p.cutoff < 49*(p.w+1) → ∀ i : Fin nodeChildren5.length, 4096*p.cutoff < 49*(nodeChildren5[i.val]*(p.w+1)) →
+        ScheduledChildCall actual D R p i → ScheduledChildCall child D R p i) →
+        ∀ p, valid p → actual p (price p)) := by
+  let r₀ := Fin.castLEEmb (by decide : 38 ≤ 57)
+  let f₀ := (Fin.natAddEmb 39 (m := 6)).trans (Fin.castLEEmb (by decide : 45 ≤ 57))
+  let c₀ := (Fin.natAddEmb 45 (m := 9)).trans (Fin.castLEEmb (by decide : 54 ≤ 57))
+  let reset := parentMoveReset r₀ f₀ 38 c₀ 54 55
+  have mapped : reset.map rowSmall = parentMoveReset ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans rowRegisters)
+      rowDirectory (rowRegisters 38) rowCounters rowTemp rowBuffer := by
+    simp only [reset,parentMoveReset,parentMoveScratch,List.map_append,List.map_ofFn,List.map_cons,List.map_nil]
+    rfl
+  have disjoint (i j) : rowSplit i ≠ rowSmall j := by
+    intro eq
+    have h := congrArg Fin.val eq
+    change 57+i.val = j.val at h
+    omega
+  obtain ⟨states,build⟩ := installedRecursiveRows (U := U) (K := K) blocks rowFan rowHeaders rowCompare
+    rowRegisters rowDirectory rowCounters rowSplit rowSource rowTemp rowBuffer (mapped ▸ (show reset.Nodup by decide).map rowSmall.injective)
+    (by rw [← mapped]; simpa [rowSource] using (show (56 : Fin 57) ∉ reset by decide))
+  refine ⟨states,?_⟩
+  intro Q capacity
+  obtain ⟨N,P,build⟩ := build capacity
+  refine ⟨N,P,?_⟩
+  intro caller Label Prog wide workers
+  let regs := rowRegisters.trans caller
+  let fields := caller ∘ rowDirectory
+  let r := (Fin.castLEEmb (by decide : 38 ≤ 39)).trans regs
+  let cut := regs 38
+  let bank := rowSplit.trans caller
+  let embed := rowSmall.trans caller
+  have away i j : bank i ≠ embed j := caller.injective.ne (disjoint i j)
+  obtain ⟨dst,host,labels,Z,A,outer,entry,base,out,D,R,run⟩ := build
+    (fun j k => embed.injective.ne ((show ∀ j k, f₀ j ≠ r₀ k by decide) j k))
+    (fun k => embed.injective.ne ((show ∀ k : Fin 39, c₀ 2 ≠ k.castLE (by decide : 39 ≤ 57) by decide) k))
+    (fun j => embed.injective.ne ((show ∀ j, f₀ j ≠ c₀ 2 by decide) j))
+    (fun j k => away j _) (fun j => away j _) (fun j => away j _) (fun j => away j _)
+    (embed.injective.ne (by decide : (54 : Fin 57) ≠ 55))
+    (fun k => ⟨embed.injective.ne ((show ∀ k : Fin 39, (54 : Fin 57) ≠ k.castLE (by decide) by decide) k),
+      embed.injective.ne ((show ∀ k : Fin 39, (55 : Fin 57) ≠ k.castLE (by decide) by decide) k)⟩)
+    (embed.injective.ne (by decide : (54 : Fin 57) ≠ c₀ 2)) (embed.injective.ne (by decide : (55 : Fin 57) ≠ c₀ 2))
+    (fun j => (away j _).symm) (embed.injective.ne (by decide : (56 : Fin 57) ≠ c₀ 2))
+    (fun k => embed.injective.ne ((show ∀ k : Fin 39, (56 : Fin 57) ≠ k.castLE (by decide) by decide) k))
+    ((show ([56,54,c₀ 0] : List (Fin 57)).Nodup by decide).map embed.injective)
+    ((show ([rowSource,rowTemp,rowSplit (Fin.succ 0)] : List (Fin rowT)).Nodup by decide).map caller.injective) wide workers
+  have headers : moveSeedHeaders r fields cut = caller ∘ rowHeaders := by
+    funext j
+    fin_cases j <;> rfl
+  refine ⟨dst,host,labels,Z,A,outer,entry,base,out,D,R,?_⟩
+  dsimp only [MoveRowCall]
+  rw [← headers,suffixRange rowT N]
+  apply run
+  intro k j
+  have mappedHeader : moveSeedHeaders r fields cut j = embed (moveSeedHeaders r₀ f₀ 38 j) := by
+    fin_cases j <;> rfl
+  exact mappedHeader ▸ away k _
 
 end IntegerMultBounds.MathlibTM2.M6.BitNode
