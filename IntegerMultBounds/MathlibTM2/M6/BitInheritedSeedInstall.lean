@@ -14,8 +14,9 @@ words while the owner payload stays on its tape. Only the temporary header bank 
 theorem installInheritedWorkerSeed {Config U : Type} {N Q : ℕ} (lo hi : ℕ)
     (ordered : lo ≤ hi) (fits : hi ≤ 64) (v : Config → Descriptor) (w : Config → ℕ)
     (width : ∀ c, (v c).width = 64*w c) (live : ∀ c, 0 < volume prime (v c))
-    (cut : Config → List (Fin (prime+4))) (L : ℕ) (cutFits : ∀ c, (cut c).length ≤ L*volume prime (v c)) :
-    let lane := fun c => inheritedInterval (v c) (lo*w c) ((hi-lo)*w c) ((64-hi)*w c)
+    (cut : Config → List (Fin (prime+4))) (L : ℕ) (cutFits : ∀ c, (cut c).length ≤ L*volume prime (v c))
+    (pair : Option (Fin 64 × Fin 64) := none) :
+    let lane := fun c => headerView (v c) lo hi (w c) pair
     ∃ rate : ℕ, ∀ {P : Type} {T : ℕ} (body : P → Pr P T Q prime U) (r : Fin 28 ↪ Fin T)
       (bank : Fin (72+N) ↪ Fin T) (spare : Fin T), (∀ i j, bank i ≠ r j) →
       (∀ i, bank i ≠ spare) → (∀ j, spare ≠ r j) →
@@ -30,8 +31,14 @@ theorem installInheritedWorkerSeed {Config U : Type} {N Q : ℕ} (lo hi : ℕ)
         ∀ k, k ≠ spare → (∀ j, r j ≠ k) → (∀ i, bank i ≠ k) → F.L k = S.L k ∧ F.R k = S.R k := by
   intro lane
   have size c : volume prime (lane c) = volume prime (v c) := by
-    apply inheritedInterval_volume
-    rw [← Nat.add_mul,← Nat.add_mul,show lo+(hi-lo)+(64-hi) = 64 by omega,width c]
+    cases pair with
+    | none =>
+      apply inheritedInterval_volume
+      rw [← Nat.add_mul,← Nat.add_mul,show lo+(hi-lo)+(64-hi) = 64 by omega,width c]
+    | some ij =>
+      have same := child_volume_div (prime^(w c)) 1 1 {(v c) with width := 64} ij.1 ij.2
+        rfl (by decide) (one_dvd _)
+      simpa [lane, headerView, volume, RecursiveInterchangeLayout.child, ← pow_mul, width c, Nat.mul_comm 64 (w c)] using same
   have bill c := inheritedHeaderBill (lane c) (by rw [size]; exact live c) (cut c)
   obtain ⟨copy,loader⟩ := inheritedWorkerLoader N lane cut (fun c => volume prime (v c)) live (139+8*L)
     (fun c => by
@@ -41,7 +48,7 @@ theorem installInheritedWorkerSeed {Config U : Type} {N Q : ℕ} (lo hi : ℕ)
       have pos := live c
       rw [Nat.add_mul,Nat.mul_assoc]
       omega)
-  obtain ⟨prep,compile⟩ := chargedInheritedHeaderSources (U := U) (Q := Q) lo hi ordered fits
+  obtain ⟨prep,compile⟩ := chargedInheritedHeaderSources (U := U) (Q := Q) lo hi ordered fits pair
   refine ⟨prep+copy,?_⟩
   intro P T body r bank spare apart outside freeSpare slot
   let target := bank.trans (Equiv.swap (bank slot) spare).toEmbedding

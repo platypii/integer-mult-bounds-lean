@@ -8,14 +8,15 @@ open IntegerMultBounds.Machine IntegerMultBounds.Networks Stack Host Cover.Fallb
 open RecursiveInterchangeLayout
 open Shared50ModularControl (prime)
 
-/-- Start the recursive interval from its parent's headers on the owner's
+/-- Start an interval or digit-pair exchange from the parent's headers on the owner's
 live tape. Setup and cleanup add a linear charge to the single child call. -/
 theorem inheritedOwnerCall {Config P U : Type} {N Q : ℕ} (lo hi : ℕ)
     (ordered : lo ≤ hi) (fits : hi ≤ 64) (v : Config → Descriptor) (w : Config → ℕ)
     (width : ∀ c, (v c).width = 64*w c) (live : ∀ c, 0 < volume prime (v c))
     (cut : Config → List (Fin (prime+4))) (L : ℕ) (cutFits : ∀ c, (cut c).length ≤ L*volume prime (v c))
-    (body : P → Pr P (72+N) Q prime U) (entry : P) (budget : Config → ℕ) :
-    let lane := fun c => inheritedInterval (v c) (lo*w c) ((hi-lo)*w c) ((64-hi)*w c)
+    (body : P → Pr P (72+N) Q prime U) (entry : P) (budget : Config → ℕ)
+    (pair : Option (Fin 64 × Fin 64) := none) :
+    let lane := fun c => headerView (v c) lo hi (w c) pair
     let wide := fun c => {lane c with afterD := (lane c).afterD*142080}
     (∀ c, IntervalWorkerExec body entry (lane c) 0 0 (budget c) (cut c)) →
     ∃ rate : ℕ, ∀ {T : ℕ} (r : Fin 28 ↪ Fin T) (bank : Fin (72+N) ↪ Fin T) (spare : Fin T),
@@ -32,7 +33,7 @@ theorem inheritedOwnerCall {Config P U : Type} {N Q : ℕ} (lo hi : ℕ)
           (Shared50RecursiveNodeRows.transpose (one_dvd (wide c).rows) word) F := by
   intro lane wide workers
   obtain ⟨rate,compile⟩ := installInheritedWorkerSeed (U := U) (Q := Q) (N := N)
-    lo hi ordered fits v w width live cut L cutFits
+    lo hi ordered fits v w width live cut L cutFits pair
   refine ⟨rate,?_⟩
   intro T r bank spare apart outside free host slot
   obtain ⟨setup,install⟩ := compile host r bank spare apart outside free

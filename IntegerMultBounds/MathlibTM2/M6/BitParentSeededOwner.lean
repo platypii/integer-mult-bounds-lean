@@ -46,7 +46,7 @@ theorem parentSeededOwner {Config P U : Type} {N Q : ℕ} (lo hi : ℕ)
     intro h; have bad := congrArg Fin.val h; change 29+i.val = 28 at bad; omega
   have freeSpare j : spare ≠ r j := by
     intro h; have bad := congrArg Fin.val h; change 28 = j.val at bad; omega
-  obtain ⟨rate,compile⟩ := inheritedOwnerCall lo hi ordered fits v w width live cut L cutFits body entry budget workers
+  obtain ⟨rate,compile⟩ := inheritedOwnerCall lo hi ordered fits v w width live cut L cutFits body entry budget none workers
   obtain ⟨code,run⟩ := compile r bank spare apart outside freeSpare
   refine ⟨rate,code,?_⟩
   intro c word u S left right ready
