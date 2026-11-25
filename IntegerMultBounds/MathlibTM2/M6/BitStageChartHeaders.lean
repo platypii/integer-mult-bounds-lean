@@ -1,19 +1,13 @@
 module
 
 public import IntegerMultBounds.MathlibTM2.M6.BitDispatchedCorrectedStage
+public import IntegerMultBounds.MathlibTM2.M6.BitStageChartWords
 
 @[expose] public section
 namespace IntegerMultBounds.MathlibTM2.M6.BitNode
 open IntegerMultBounds.Machine IntegerMultBounds.Networks Stack Host Cover.Fallback M8.RevMachine
 open Cover RecursiveInterchangeLayout
 open Shared50ModularControl (prime)
-
-/-- The outer chart views 128 coordinates and the inner correction views 16.
-Their caller banks differ only in the spectator word at position one. -/
-noncomputable def stageChartWords (w W : ℕ) (inner : Bool) : Fin 4 → List (Fin (prime+4)) :=
-  let M := prime^w
-  let count := if inner then M^112*W else W
-  ![binSyms M.size M,binSyms count.size count,binSyms 1 1,binSyms w.size w]
 
 def stageChartSources {T : ℕ} (hdr : Fin 127 → Fin 6 → Fin T) (inner : Bool) : Fin 4 → Fin T :=
   ![hdr 1 2, hdr (if inner then 14 else 126) 5,hdr 0 0,hdr 0 3]
