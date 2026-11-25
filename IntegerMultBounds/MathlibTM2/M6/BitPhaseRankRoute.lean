@@ -102,14 +102,13 @@ theorem phaseBasisBlock_runs (v : Descriptor) (width : v.width = 64) (w : ℕ)
   rw [phaseBasisBlock_index v width]
   exact read s j
 
-/-- Between the two basis changes the routed recursive transpose realizes
-the interval swap in the affine MOVE, with all idle coordinates fixed. -/
-theorem phaseRankMove_read (v : Descriptor) (width : v.width = 64) (w : ℕ)
-    (edge : ℕ × ℕ) (checked : Geometry.Moves.CheckedPair edge) (r : Fin 65)
+/-- The routed recursive transpose realizes the middle interval of the
+selected affine MOVE, fixing all idle coordinates. -/
+theorem phaseRankInterval_read (edge : ℕ × ℕ) (checked : Geometry.Moves.CheckedPair edge) (r : Fin 65)
     (paid : 0 < r.val) (rankEdge : r.val = Geometry.moveRank edge.1 edge.2) :
     let lo := min (Geometry.Dimensions.value edge.1) (Geometry.Dimensions.value edge.2)
     let hi := max (Geometry.Dimensions.value edge.1) (Geometry.Dimensions.value edge.2)
-    ∃ C : Matrix (Fin 8) (Fin 8) ℚ, CopyBasisPass C.adjugate ∧ CopyBasisPass C ∧
+    ∀ (v : Descriptor) (width : v.width = 64) (w : ℕ),
     let g := 64-r.val
     let lane := {rankDescriptor (prime^w) r.val g v with width := r.val*w}
     let V := volume prime lane
@@ -125,19 +124,12 @@ theorem phaseRankMove_read (v : Descriptor) (width : v.width = 64) (w : ℕ)
       (rank (fun k : Fin 64 => z (k.castAdd 64))).val mid (rank (fun k : Fin 64 => z (k.natAdd 64))).val post
     ∀ (idle : Fin 112 → ZMod (prime^w)),
     let cell := fun s => addr (Fin.append (AffineFieldCoordinates.embed s) idle)
-    ∀ (input loaded output : Fin V → ZMod 2),
-    let spec := List.map (AffineFieldProgram.mapOp (Swap.Modular.ratMod (prime^w)))
+    ∀ loaded : Fin V → ZMod 2,
     let unpacked := route.reverse.foldl act loaded
     let changed := Shared50RecursiveNodeRows.transpose (one_dvd lane.rows) unpacked
     let moved := route.foldl act changed
-    (∀ s, ext loaded (cell (AffineFieldProgram.run (spec (M8.Exchange.transformOps C.adjugate C.adjugate)) s)) =
-      ext input (cell s)) →
-    (∀ s, ext output (cell (AffineFieldProgram.run (spec (M8.Exchange.transformOps C C)) s)) =
-      ext moved (cell s)) →
-    ∀ s, ext output (cell (AffineFieldProgram.run (selectedWord w edge) s)) = ext input (cell s) := by
+    ∀ s, ext moved (cell (Swap.Shear.run (intervalSwaps lo hi) s)) = ext loaded (cell s) := by
   intro lo hi
-  obtain ⟨C,shape,rev,fwd⟩ := modular_move_profile.choose_spec.1 edge checked
-  refine ⟨C,rev,fwd,?_⟩
   have bounds := phaseInterval_bounds checked (rankEdge ▸ paid)
   have ordered : lo ≤ hi := bounds.1.le
   have bounded : hi ≤ 8 := bounds.2
@@ -146,8 +138,7 @@ theorem phaseRankMove_read (v : Descriptor) (width : v.width = 64) (w : ℕ)
     change Geometry.moveRank edge.1 edge.2 = _ - _ + (_ - _) at diff
     dsimp only [lo,hi]
     omega
-  intro g lane V route view size act a row before midIndex post addr idle cell input loaded output
-    spec unpacked changed moved enter leave
+  intro v width w g lane V route view size act a row before midIndex post addr idle cell loaded unpacked changed moved
   let split : 64 = r.val+g := (Nat.add_sub_of_le (Nat.le_of_lt_succ r.isLt)).symm
   suffices swap : ∀ (x y : Fin r.val → ZMod (prime^w)),
     ∀ (src dst : Fin 128 → ZMod (prime^w)) (pre mid suffix : List (ZMod (prime^w))),
@@ -158,17 +149,13 @@ theorem phaseRankMove_read (v : Descriptor) (width : v.width = 64) (w : ℕ)
             let changed := Shared50RecursiveNodeRows.transpose (one_dvd lane.rows) unpacked
             ext (route.foldl act changed) (addr dst) = ext word (addr src) by
     intro s
-    let start := AffineFieldProgram.run (spec (M8.Exchange.transformOps C.adjugate C.adjugate)) s
-    obtain ⟨pre,h,middle,d,suffix,hp,hh,hm,hd,hsrc,hdst⟩ := phaseInterval_digits ordered bounded start
+    obtain ⟨pre,h,middle,d,suffix,hp,hh,hm,hd,hsrc,hdst⟩ := phaseInterval_digits ordered bounded s
     let vector (xs : List (ZMod (prime^w))) (sz : xs.length = hi-lo) :=
       fun j : Fin r.val => xs.get (j.cast (rankWidth.trans sz.symm))
     have digits (xs : List (ZMod (prime^w))) (sz : xs.length = hi-lo) : List.ofFn (vector xs sz) = xs := by
       have castList {m n : ℕ} (eqn : m = n) (f : Fin n → ZMod (prime^w)) :
           List.ofFn (fun j : Fin m => f (j.cast eqn)) = List.ofFn f := by subst n; rfl
       simp only [vector,castList,List.ofFn_get]
-    simp only [selectedWord,selectedRaw,shape,rationalMoveWord_run]
-    rw [leave]
-    apply Eq.trans _ (enter s)
     apply swap (vector h hh) (vector d hd) _ _ pre middle (suffix++List.ofFn idle) hp hm _ _ loaded
     · simpa only [List.ofFn_fin_append,digits,List.append_assoc] using congrArg (· ++ List.ofFn idle) hsrc
     · simpa only [List.ofFn_fin_append,digits,List.append_assoc] using congrArg (· ++ List.ofFn idle) hdst
