@@ -10,6 +10,74 @@ open RecursiveInterchangeLayout
 
 /-- Execute in physical copy order. Shared headers and scratch remain exactly
 as they were at entry, so every branch can borrow the same workspace. -/
+theorem traverseIdleRecordsWithStock {P U : Type} {T Q w W : ℕ} (i : Fin 9) (body : P → Pr P T Q prime U)
+    (fan : Fin 142081 ↪ Fin T) (code : Fin idleCopies.length → Pr P T Q prime U)
+    (price : Fin idleCopies.length → ℕ) (S : Stacks T prime) (u : HS T Q prime U)
+    (x : Fin 142081 → Fin ((prime^w)^128*W) → ZMod 2)
+    (live : ∀ r, RecordPayload (fan r) (fun _ => blank) 0 (x r) S)
+    (stock : List (Fin (prime+4)) → List (Fin (prime+4)) → Prop)
+    (initial : ∀ r, stock (S.L (fan r)) (S.R (fan r)))
+    (each : ∀ j, let k := idleCopies[j.val]
+      ∀ word v D, RecordPayload (fan (idleTape i k)) (fun _ => blank) 0 word D →
+      stock (D.L (fan (idleTape i k))) (D.R (fan (idleTape i k))) →
+      (∀ t, (∀ r, fan r ≠ t) → D.L t = S.L t ∧ D.R t = S.R t) →
+      ∃ z F n y, Exec body (code j) (mk v D) n (mk z F) ∧ z.user = v.user ∧ CleanupBound D F n (price j) ∧
+        RecordPayload (fan (idleTape i k)) (fun _ => blank) 0 y F ∧ stock (F.L (fan (idleTape i k))) (F.R (fan (idleTape i k))) ∧ parentIntervalRead i k.2 w W word y ∧
+        ∀ t, t ≠ fan (idleTape i k) → F.L t = D.L t ∧ F.R t = D.R t) :
+    ∃ y F z n, Exec body (Prog.seqList (idleCopies.map (fun k => code (idleCopyIndex k)))) (mk u S) n (mk z F) ∧
+      CleanupBound S F n ((∑ j, price j)+1) ∧ z.user = u.user ∧
+      (∀ r, RecordPayload (fan r) (fun _ => blank) 0 (y r) F) ∧
+      (∀ r, stock (F.L (fan r)) (F.R (fan r))) ∧
+      (∀ j : Fin W, let addr := fun v => flatWindowEquiv w W (windowState w v,j)
+        readRoles addr y = (Piece.remainder i.val).run (readRoles addr x)) ∧
+      ∀ t, (∀ r, fan r ≠ t) → F.L t = S.L t ∧ F.R t = S.R t := by
+  classical
+  let invariant := fun (data : Fin 142081 → Fin ((prime^w)^128*W) → ZMod 2) (D : Stacks T prime) =>
+    (∀ r, RecordPayload (fan r) (fun _ => blank) 0 (data r) D) ∧
+    (∀ r, stock (D.L (fan r)) (D.R (fan r))) ∧
+    ∀ t, (∀ r, fan r ≠ t) → D.L t = S.L t ∧ D.R t = S.R t
+  obtain ⟨y,F,z,n,exec,paid,user,final,actions,off⟩ := idleCopiesWithPotential i body
+    (fun k => code (idleCopyIndex k)) (fun k => (price (idleCopyIndex k) : ℝ)) (fun _ _ _ => True)
+    (fun _ => invariant) (fun k => parentIntervalRead i k.2 w W)
+    (fun (js : {ls : List (Fin T) // ls.Nodup}) D => (tapeCharge cleanupWeight js.val D : ℝ)) (by
+      intro k past rest data D v _ state _
+      have run := each (idleCopyIndex k)
+      simp only [idleCopyIndex_get] at run
+      obtain ⟨z,F,n,a,exec,user,paid,out,bounded,read,frame⟩ := run _ v D (state.1 _) (state.2.1 _) state.2.2
+      refine ⟨Function.update data (idleTape i k) a,F,z,n,exec,?_,user,⟨?_,?_,?_⟩,fun _ _ _ => trivial,?_,
+        fun r ne => Function.update_of_ne ne ..⟩
+      · intro js
+        exact_mod_cast paid js.val js.property
+      · intro r
+        by_cases eq : r = idleTape i k
+        · subst r
+          simpa only [Function.update_self] using out
+        · rw [Function.update_of_ne eq]
+          have keep := frame _ (fan.injective.ne eq)
+          intro t
+          simp only [keep.1,keep.2]
+          exact state.1 r t
+      · intro r
+        by_cases eq : r = idleTape i k
+        · exact eq ▸ bounded
+        · have same := frame _ (fan.injective.ne eq)
+          rw [same.1,same.2]
+          exact state.2.1 r
+      · intro t away
+        have keep := frame _ (away _).symm
+        have old := state.2.2 t away
+        exact ⟨keep.1.trans old.1,keep.2.trans old.2⟩
+      · simpa only [Function.update_self] using read)
+    x S u ⟨live,initial,fun _ _ => ⟨rfl,rfl⟩⟩ (fun _ => trivial)
+  refine ⟨y,F,z,n,exec,?_,user,final.1,final.2.1,parentIdleWindow_read i w W x y actions off,final.2.2⟩
+  intro js nd
+  have h := paid ⟨js,nd⟩
+  change n+tapeCharge cleanupWeight js F ≤ tapeCharge cleanupWeight js S+((∑ j, price j)+1)
+  rw [← sumIndexed idleCopies idleCopyIndex idleCopyIndex_at price]
+  apply (Nat.cast_le (α := ℝ)).mp
+  simpa only [Nat.cast_add,Nat.cast_one,Nat.cast_list_sum,List.map_map,Function.comp_def,add_assoc] using h
+
+/-- Traverse the idle directory when the caller only needs the represented words. -/
 theorem traverseIdleRecords {P U : Type} {T Q w W : ℕ} (i : Fin 9) (body : P → Pr P T Q prime U)
     (fan : Fin 142081 ↪ Fin T) (code : Fin idleCopies.length → Pr P T Q prime U)
     (price : Fin idleCopies.length → ℕ) (S : Stacks T prime) (u : HS T Q prime U)
@@ -27,44 +95,12 @@ theorem traverseIdleRecords {P U : Type} {T Q w W : ℕ} (i : Fin 9) (body : P �
       (∀ j : Fin W, let addr := fun v => flatWindowEquiv w W (windowState w v,j)
         readRoles addr y = (Piece.remainder i.val).run (readRoles addr x)) ∧
       ∀ t, (∀ r, fan r ≠ t) → F.L t = S.L t ∧ F.R t = S.R t := by
-  classical
-  let invariant := fun (data : Fin 142081 → Fin ((prime^w)^128*W) → ZMod 2) (D : Stacks T prime) =>
-    (∀ r, RecordPayload (fan r) (fun _ => blank) 0 (data r) D) ∧
-    ∀ t, (∀ r, fan r ≠ t) → D.L t = S.L t ∧ D.R t = S.R t
-  obtain ⟨y,F,z,n,exec,paid,user,final,actions,off⟩ := idleCopiesWithPotential i body
-    (fun k => code (idleCopyIndex k)) (fun k => (price (idleCopyIndex k) : ℝ)) (fun _ _ _ => True)
-    (fun _ => invariant) (fun k => parentIntervalRead i k.2 w W)
-    (fun (js : {ls : List (Fin T) // ls.Nodup}) D => (tapeCharge cleanupWeight js.val D : ℝ)) (by
-      intro k past rest data D v _ state _
-      have run := each (idleCopyIndex k)
-      simp only [idleCopyIndex_get] at run
-      obtain ⟨z,F,n,a,exec,user,paid,out,read,frame⟩ := run _ v D (state.1 _) state.2
-      refine ⟨Function.update data (idleTape i k) a,F,z,n,exec,?_,user,⟨?_,?_⟩,fun _ _ _ => trivial,?_,
-        fun r ne => Function.update_of_ne ne ..⟩
-      · intro js
-        exact_mod_cast paid js.val js.property
-      · intro r
-        by_cases eq : r = idleTape i k
-        · subst r
-          simpa only [Function.update_self] using out
-        · rw [Function.update_of_ne eq]
-          have keep := frame _ (fan.injective.ne eq)
-          intro t
-          simp only [keep.1,keep.2]
-          exact state.1 r t
-      · intro t away
-        have keep := frame _ (away _).symm
-        have old := state.2 t away
-        exact ⟨keep.1.trans old.1,keep.2.trans old.2⟩
-      · simpa only [Function.update_self] using read)
-    x S u ⟨live,fun _ _ => ⟨rfl,rfl⟩⟩ (fun _ => trivial)
-  refine ⟨y,F,z,n,exec,?_,user,final.1,parentIdleWindow_read i w W x y actions off,final.2⟩
-  intro js nd
-  have h := paid ⟨js,nd⟩
-  change n+tapeCharge cleanupWeight js F ≤ tapeCharge cleanupWeight js S+((∑ j, price j)+1)
-  rw [← sumIndexed idleCopies idleCopyIndex idleCopyIndex_at price]
-  apply (Nat.cast_le (α := ℝ)).mp
-  simpa only [Nat.cast_add,Nat.cast_one,Nat.cast_list_sum,List.map_map,Function.comp_def,add_assoc] using h
+  obtain ⟨y,F,z,n,run,paid,user,out,_,read,frame⟩ := traverseIdleRecordsWithStock i body fan code price S u x live
+    (fun _ _ => True) (fun _ => trivial) (by
+      intro j k word v D represented _ exterior
+      obtain ⟨z,F,n,y,run,user,paid,out,read,frame⟩ := each j word v D represented exterior
+      exact ⟨z,F,n,y,run,user,paid,out,trivial,read,frame⟩)
+  exact ⟨y,F,z,n,run,paid,user,out,read,frame⟩
 
 /-- Prepare the shared window, then run every scheduled branch on the loaded
 parent fan. Only the selected branch contributes to each occurrence's bill. -/

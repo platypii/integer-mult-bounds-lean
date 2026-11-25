@@ -45,11 +45,9 @@ theorem liveIdlePack {U K : Type} {T : ℕ} (blocks : ℕ)
     let table := fun j => embProg share id (worker j)
     let outer := fun j => embProg arena id (table j)
     let physical := ports.trans arena
-    let header := parentMoveHeaders r fields cut
-    (parentMoveReset r fields cut count tmp buf).Nodup →
-    (∀ j ∈ parentMoveReset r fields cut count tmp buf, j ≠ payload) →
-    (∀ j i, bank j ≠ header i) → (∀ j, bank j ≠ payload) →
-    (∀ (j : Fin N) i, j.natAdd T ≠ header i) →
+    let reset := parentMoveReset ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers) directory
+      (registers 38) counters temp buffer
+    reset.Nodup → source ∉ reset → (∀ j k, bank j ≠ regs k) → (∀ j, payload ≠ bank j) →
     ∃ (code : Pr Label Z Q prime U) (setup swaps rate : ℕ),
     ∀ (p : CutoffNodeInput), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
       p.root.beforeH = blocks*prime^(64*p.root.width) →
@@ -71,13 +69,32 @@ theorem liveIdlePack {U K : Type} {T : ℕ} (blocks : ℕ)
         S.R (chart 4) = [] → S.R (chart 5) = [] → MoveControls p r fields cut count tmp buf (embStk parent S) →
         ∃ z F n y, Exec outer code (mk u S) n (mk z F) ∧ z.user = u.user ∧
           CleanupBound S F n (300*p.cells+((18*M.size+8*W.size+8*(p.w+1)+11*(p.w+1).size+53)+
-            (price+3*cleanupWeight (S.L (physical owner)) (S.R (physical owner))+
-              rate*(1+(setup+swaps*swapVolumeRate p.w)*p.cells))+4*(B-1)+1)+4*(B+H)+1) ∧
+            (price+4*cleanupWeight (S.L (physical owner)) (S.R (physical owner))+
+              rate*(1+(setup+swaps*swapVolumeRate p.w)*p.cells))+4*(B-1)+1)+4*(B+H)+1+14*p.cells+19) ∧
           RecordPayload (physical owner) (fun _ => blank) 0 y F ∧
+          cleanupWeight (F.L (physical owner)) (F.R (physical owner)) = 2*p.cells+4 ∧
           parentIntervalRead stage k (p.w+1) W x y ∧
           ∀ j, j ≠ physical owner → F.L j = S.L j ∧ F.R j = S.R j := by
   intro caller regs fields count bank payload tmp buf r cut place Label H worker ports owner share table outer physical
-    header distinct away splitHeader splitPayload suffixHeader
+    reset unique sourceOff bankOff payloadBank
+  let header := parentMoveHeaders r fields cut
+  have resetMap : reset.map caller = parentMoveReset r fields cut count tmp buf := by
+    simp only [reset,parentMoveReset,parentMoveScratch,List.map_append,List.map_ofFn,List.map_cons,List.map_nil]
+    rfl
+  have distinct := resetMap ▸ unique.map caller.injective
+  have away j (hj : j ∈ parentMoveReset r fields cut count tmp buf) : j ≠ payload := by
+    rintro rfl
+    rw [← resetMap] at hj
+    obtain ⟨l,hl,eq⟩ := List.mem_map.mp hj
+    exact sourceOff (caller.injective eq ▸ hl)
+  have suffixHeader (j : Fin N) i : j.natAdd T ≠ header i := by
+    have h : header i ∈ reset.map caller := resetMap ▸ List.mem_append_left _ (List.mem_ofFn.mpr ⟨i,rfl⟩)
+    obtain ⟨l,_,eq⟩ := List.mem_map.mp h
+    rw [← eq]
+    intro same
+    have v := congrArg Fin.val same
+    change T+j.val = l.val at v
+    omega
   let base := (place.trans share).trans arena
   obtain ⟨copy,seed⟩ := installIdleControls outer parent base r fields cut count tmp buf (chart 4) (chart 5)
     distinct (fun _ _ => outside _ _) (fun i => by
@@ -86,8 +103,20 @@ theorem liveIdlePack {U K : Type} {T : ℕ} (blocks : ℕ)
     D R dst host stage k index installed arena chart apart
   let fan : Fin 1 ↪ Fin (B+H) := ⟨fun _ => ports owner,fun _ _ _ => Subsingleton.elim _ _⟩
   obtain ⟨release,finish⟩ := releaseWindowBank outer arena fan
-  refine ⟨.seq (.seq copy code) release,setup,swaps,rate,?_⟩
+  let bankPort := scheduledRecordPorts physical
+  let compact : Pr Label Z Q prime U := compactOwner (physical owner) (bankPort 0) (bankPort 1)
+  refine ⟨.seq (.seq (.seq copy code) release) compact,setup,swaps,rate,?_⟩
   intro p pos rows label splitOff wide recurse W M inst price x u S live words empty ht hs controls
+  have splitHeader j i : bank j ≠ header i := by
+    fin_cases i
+    · exact bankOff j 0
+    · exact bankOff j 1
+    · exact bankOff j 2
+    · exact bankOff j 38
+    · exact splitOff j 1
+    · exact splitOff j 2
+    · exact splitOff j 3
+    · exact splitOff j 6
   have mem i : header i ∈ parentMoveReset r fields cut count tmp buf := List.mem_append_left _ (List.mem_ofFn.mpr ⟨i,rfl⟩)
   have shared : share (place payload) = ports owner := Record.payloadBank_shared _ _
   have priv j (ne : j ≠ payload) : share (place j) ≠ ports owner :=
@@ -131,7 +160,7 @@ theorem liveIdlePack {U K : Type} {T : ℕ} (blocks : ℕ)
       have blank := empty _ (ports.injective.ne (fun eq => ne (congrArg Fin.val eq)))
       exact ⟨k.1.trans blank.1,k.2.trans blank.2⟩)
     ((chartFrame _).2.trans ht) ((chartFrame _).2.trans hs)
-    ⟨ctrl,fun j => vacant _ (priv _ (splitPayload j)) (fun i => place.injective.ne (splitHeader j i).symm),
+    ⟨ctrl,fun j => vacant _ (priv _ (payloadBank j).symm) (fun i => place.injective.ne (splitHeader j i).symm),
       fun j => vacant _ (priv _ (extra j)) (fun i => place.injective.ne (suffixHeader j i).symm),
       fun j => vacant _ (fun eq => tail j payload (share.injective (eq.trans shared.symm)).symm) (fun i => tail j (header i))⟩
   rw [kept.1,kept.2] at bill
@@ -140,12 +169,36 @@ theorem liveIdlePack {U K : Type} {T : ℕ} (blocks : ℕ)
       have k := ext l (fun ⟨i,eq⟩ => off i eq)
       have h := same l (fun _ => off _)
       exact ⟨k.1.trans h.1,k.2.trans h.2⟩)
-  refine ⟨last,F,_,y,(start.seq exec).seq done,lastUser.trans (zu.trans user),total,?_,read,
-    fun j ne => rest j (fun _ => ne.symm)⟩
-  intro j
-  have h := ownerKept 0
-  change F.L (physical owner) = _ ∧ F.R (physical owner) = _ at h
-  rw [h.1,h.2]
-  exact out j
+  have word : WordAtZero y (F.L (physical owner)) (F.R (physical owner)) := by
+    have h := ownerKept 0
+    change F.L (physical owner) = D.L (physical owner) ∧ F.R (physical owner) = D.R (physical owner) at h
+    intro j
+    rw [h.1,h.2,← encodedOwnerCell]
+    simpa only [sub_zero] using out j
+  have clear (i : Fin 35) (ne : i ≠ 24) : F.L (bankPort i) = [] ∧ F.R (bankPort i) = [] := by
+    have off : bankPort i ≠ physical owner := bankPort.injective.ne ne
+    have h := rest _ (fun _ => off.symm)
+    have e := empty _ (fun eq => off (congrArg arena eq))
+    exact ⟨h.1.trans e.1,h.2.trans e.2⟩
+  have separate : [physical owner,bankPort 0,bankPort 1].Nodup := by
+    change [bankPort 24,bankPort 0,bankPort 1].Nodup
+    exact (show ([24,0,1] : List (Fin 35)).Nodup by decide).map bankPort.injective
+  obtain ⟨v',user',compactRun⟩ := compactOwner_exec outer _ _ _ separate y last F word
+    (clear 0 (by decide)).1 (clear 0 (by decide)).2 (clear 1 (by decide)).2
+  let xs := List.ofFn fun i => SparseRoleCircuit.encode (a := prime) (y i)
+  let G := {F with L := Function.update F.L (physical owner) [], R := Function.update F.R (physical owner) xs}
+  have hl : G.L (physical owner) = [] := Function.update_self ..
+  have hr : G.R (physical owner) = xs := Function.update_self ..
+  refine ⟨v',G,_,y,((start.seq exec).seq done).seq compactRun,user'.trans (lastUser.trans (zu.trans user)),?_,?_,?_,read,?_⟩
+  · have cost := compactCharge (physical owner) S F xs total
+    simp only [xs,List.length_ofFn] at cost
+    convert cost using 1
+    dsimp only [M,W,price,H,CutoffNodeInput.cells]
+    omega
+  · intro j
+    rw [hl,hr,sub_zero,encodedOwnerCell,readAt_nil_left,putWord_blank_zero]
+  · simp [hl,hr,xs,cleanupWeight,CutoffNodeInput.cells]
+  · intro j ne
+    simpa only [G,Function.update_of_ne ne] using rest j (fun _ => ne.symm)
 
 end IntegerMultBounds.MathlibTM2.M6.BitNode
