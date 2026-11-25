@@ -30,7 +30,6 @@ theorem wideStageWindow {U K L : Type} {T : ℕ} (blocks : ℕ)
     let front := Fin.castAddEmb G (n := C)
     let fan := owners.trans front
     let parent := control.trans front
-    let chart := words.trans front
     let caller := Fin.castAddEmb N (n := T)
     let regs := registers.trans caller
     let fields := caller ∘ directory
@@ -70,12 +69,11 @@ theorem wideStageWindow {U K L : Type} {T : ℕ} (blocks : ℕ)
           (∀ i, cleanupWeight (E.L (owners i)) (E.R (owners i)) ≤ 2*p.cells+4) ∧
           (∀ i ∈ saved, E.L i = S.L (front i) ∧ E.R i = S.R (front i)) ∧
           (∀ i ∈ parentMoveReset r fields cut count (caller temp) (caller buffer), E.L (control i) = S.L (parent i) ∧ E.R (control i) = S.R (parent i)) ∧
-          (∀ i, E.R (words i) = S.R (chart i)) ∧
+          (∀ i : Fin 4, E.R (words (i.castAdd 2)) = stageChartWords (p.w+1) W false i) ∧
+          (∀ i : Fin 2, E.R (words (i.natAdd 4)) = []) ∧
           ∀ j : Fin W, let addr := fun v => flatWindowEquiv (p.w+1) W (windowState (p.w+1) v,j)
             readRoles addr a = effect (readRoles addr x)) →
-        (∀ i : Fin 4, S.R (chart (i.castAdd 2)) = stageChartWords (p.w+1) W false i) →
         (∀ j : Fin G, S.L (j.natAdd C) = [] ∧ S.R (j.natAdd C) = []) →
-        S.R (chart 4) = [] → S.R (chart 5) = [] →
         MoveControls p r fields cut count (caller temp) (caller buffer) (embStk parent S) →
         ∃ (y : Fin 142081 → Fin (M^128*W) → ZMod 2) (F : Stacks (C+G) prime) (z : HS (C+G) Q prime U) (n : ℕ), Exec machine ((embProg front Sum.inl stageCode).seq (embProg id Sum.inr idle)) (mk u S) n (mk z F) ∧ CleanupBound S F n (fee+((∑ j,price j)+1)) ∧ z.user = u.user ∧
           (∀ l, (∀ i, fan i ≠ l) → (∀ j, front j = l → j ∈ saved) → F.L l = S.L l ∧ F.R l = S.R l) ∧
@@ -83,24 +81,24 @@ theorem wideStageWindow {U K L : Type} {T : ℕ} (blocks : ℕ)
           (∀ i, cleanupWeight (F.L (fan i)) (F.R (fan i)) ≤ 2*p.cells+4) ∧
           (∀ j : Fin W, let addr := fun v => flatWindowEquiv (p.w+1) W (windowState (p.w+1) v,j)
             readRoles addr y = (Piece.remainder stage.val).run (effect (readRoles addr x))) := by
-  intro owners H G front fan parent chart caller regs fields count bank r cut reset unique sourceOff bankOff sourceBank slot selected arena place share table body machine
+  intro owners H G front fan parent caller regs fields count bank r cut reset unique sourceOff bankOff sourceBank slot selected arena place share table body machine
   obtain ⟨idle,setup,swaps,rate,run⟩ := wideIdleWindow blocks registers directory counters split source temp buffer D R dst host stage installed
     owners control words oc ow cw unique sourceOff bankOff sourceBank
   refine ⟨idle,setup,swaps,rate,?_⟩
-  intro p pos rows align off wide idx recurse W M price x u S fee effect saved before ready fresh ht hs ctrl
-  obtain ⟨v,E,m,a,start,same,paid,rep,stock,kept,controls,headers,act⟩ := before
+  intro p pos rows align off wide idx recurse W M price x u S fee effect saved before fresh ctrl
+  obtain ⟨v,E,m,a,start,same,paid,rep,stock,kept,controls,headers,temps,act⟩ := before
   obtain ⟨q,A,first,_,user,view,away⟩ := exec_emb (body' := machine) (ι := Sum.inl) front.injective
     (fun _ => rfl) start u rfl S rfl
-  rw [← view] at rep stock kept controls headers paid
+  rw [← view] at rep stock kept controls headers temps paid
   have current := ctrl.restore (F := embStk parent A) controls
   obtain ⟨y,F,z,n,finish,cost,last,out,weight,read,frame⟩ := run p pos rows align off wide recurse a (embDn id q) A
-    (fun i => fanPayload rep i) stock (fun i => (headers _).trans (ready i)) (fun j => by
+    (fun i => fanPayload rep i) stock headers (fun j => by
       have h := away (j.natAdd C) (fun i eq => by
         have v := congrArg Fin.val eq
         change i.val = C+j.val at v
         omega)
       exact ⟨h.1.trans (fresh j).1,h.2.trans (fresh j).2⟩)
-    ((headers 4).trans ht) ((headers 5).trans hs) current
+    (temps 0) (temps 1) current
   obtain ⟨z',F',second,_,user',view',_⟩ := exec_emb (e := id) (body' := machine) (ι := Sum.inr)
     Function.injective_id (fun _ => rfl) finish q rfl A rfl
   change F' = F at view'
