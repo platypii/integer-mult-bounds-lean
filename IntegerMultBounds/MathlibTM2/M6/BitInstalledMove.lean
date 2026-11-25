@@ -183,7 +183,7 @@ theorem installedBandMove {U K : Type} {T : ℕ} (blocks : ℕ)
         simp [cleanupWeight,left,free]
       fin_cases j <;> first | exact le_rfl | exact small _) (cutoffTreeBudget D R c.cutoff (c.depth-c.path.length) c.node)).1 (fun _ => False)
     (fun _ hj => hj.elim) (by
-      intro data v F frame controls rows words clockAt cutAt clear
+      intro data v F frame _ controls rows words clockAt cutAt clear
       have ready := And.intro (b := MoveControlBound _ _ _ F) (a := ∀ j, privateTape j →
         F.L j = [] ∧ F.R j = []) (by
           rintro _ ⟨k,rfl⟩

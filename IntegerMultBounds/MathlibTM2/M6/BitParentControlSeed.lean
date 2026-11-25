@@ -37,6 +37,40 @@ theorem parentControlSeed {T : ℕ} (p : CutoffNodeInput) (r : Fin 38 ↪ Fin T)
   · intro j h₃ h₄
     fin_cases j <;> first | contradiction | exact value 4 | exact value 5 | exact value 6 | exact value 7
 
+/-- Saving caller tapes charges each live control header at most a linear
+amount. The caller supplies the bound for its other saved tapes. -/
+theorem MoveControls.savedStock {T H p r fields cut count tmp buf} {S : Stacks H prime}
+    (base : Fin T ↪ Fin H)
+    (controls : MoveControls p r fields cut count tmp buf (embStk base S))
+    (slots : List (Fin H)) (stock : ℕ)
+    (other : ∀ k ∈ slots, (∀ j, base (parentMoveHeaders r fields cut j) ≠ k) →
+      cleanupWeight (S.L k) (S.R k) ≤ stock) :
+    tapeCharge cleanupWeight slots S ≤ slots.length * max (600*p.cells) stock := by
+  let header := base ∘ parentMoveHeaders r fields cut
+  let fee := fun j => 8*(S.R (header j)).length+6
+  have bill := parentMoveHeaderBill p (embStk base S) r fields cut controls.clock controls.radix
+    controls.middle controls.stop controls.inherited
+  change 2*((∑ j, fee j)+1)+4*8+1 ≤ 600*p.cells at bill
+  induction slots with
+  | nil => simp [tapeCharge]
+  | cons k slots ih =>
+    have bound : cleanupWeight (S.L k) (S.R k) ≤ max (600*p.cells) stock := by
+      by_cases hit : ∃ j, header j = k
+      · obtain ⟨j,rfl⟩ := hit
+        have part : fee j ≤ ∑ i, fee i :=
+          Finset.single_le_sum (fun i _ => Nat.zero_le (fee i)) (Finset.mem_univ j)
+        apply le_trans _ (Nat.le_max_left _ _)
+        have left : S.L (header j) = [] := controls.left j
+        simp only [cleanupWeight,left,List.length_nil,Nat.mul_zero,Nat.zero_add]
+        dsimp [fee,header] at part bill ⊢
+        omega
+      · exact (other k List.mem_cons_self (fun j e => hit ⟨j,e⟩)).trans (Nat.le_max_right _ _)
+    have tail := ih (fun j hj => other j (List.mem_cons_of_mem _ hj))
+    change cleanupWeight (S.L k) (S.R k) + tapeCharge cleanupWeight slots S ≤
+      (slots.length+1)*max (600*p.cells) stock
+    rw [Nat.succ_mul, Nat.add_comm (slots.length * _)]
+    exact Nat.add_le_add bound tail
+
 /-- Install the eight live control words for every scheduled window.
 Only destination right stacks change. The same two scratch tapes serve all copies. -/
 theorem installWindowControlHeaders {T H Q windows : ℕ} {P U : Type} (body : P → Pr P H Q prime U)

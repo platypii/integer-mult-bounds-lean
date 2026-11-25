@@ -156,6 +156,7 @@ theorem scheduledMoveSplit {U : Type} {T Q : ℕ}
       (∀ keep : Fin T → Prop, (∀ j, keep j → privateTape j) →
         (∀ (rows : Fin 142081 → Fin c.cells → ZMod 2) a D,
           (∀ j, privateTape j → D.L j = S.L j ∧ D.R j = S.R j) →
+          (∀ js : List (Fin T), js.Nodup → tapeCharge cleanupWeight js D ≤ tapeCharge cleanupWeight js S+2000000000*p.cells) →
           MoveControlBound fan (moveReturnPorts.trans bank) c.cells D →
           ParentStageWords (fun j => fan (j.castAdd 2)) fan c.cells rows D →
           (∀ j, D.R (moveSeedHeaders r fields cut j) = nodeSeedWords c j) →
@@ -256,13 +257,37 @@ theorem scheduledMoveSplit {U : Type} {T Q : ℕ}
   have clockAt := (congrArg List.length (kept 0)).trans width
   have cutWord := (kept 1).trans cutAt
   have emptyAt (j : Fin 10) (hj : 2 ≤ j.val) := (kept j).trans (clear j hj)
+  let extra := 4*(301*p.cells+2)+4
+  have growth (js : List (Fin T)) (nd : js.Nodup) : 0+tapeCharge cleanupWeight js F ≤ tapeCharge cleanupWeight js D+(intervalSplitTapes+1)*extra :=
+     placedCleanup_cost_le bank D F cleanupWeight 0 ((intervalSplitTapes+1)*extra)
+    (fun j off => ⟨(rest j off).1,((rest j off).2).trans (unchanged _ (off _).symm)⟩) (by
+      intro is unique
+      have each (j : Fin (intervalSplitTapes+1)) (_ : j ∈ is) :
+          cleanupWeight (F.L (bank j)) (F.R (bank j)) ≤ extra := by
+        have bound := space j
+        rw [size] at bound
+        dsimp [cleanupWeight,extra]
+        omega
+      have total := List.sum_le_sum each
+      simp only [List.map_const',List.sum_replicate_nat] at total
+      have length : is.length ≤ intervalSplitTapes+1 := by simpa using unique.length_le_card
+      rw [Nat.zero_add]
+      exact (total.trans (Nat.mul_le_mul_right extra length)).trans (Nat.le_add_left ..)) js nd
+  have preparedStock (js : List (Fin T)) (nd : js.Nodup) :
+      tapeCharge cleanupWeight js F ≤ tapeCharge cleanupWeight js S+2000000000*p.cells := by
+    have h := headerCost js nd
+    have added := growth js nd
+    dsimp only [intervalSplitTapes,extra,cleanupWeight] at added
+    dsimp only [nodeHeaderSetupRate] at h
+    change _ + tapeCharge cleanupWeight js D ≤ tapeCharge cleanupWeight js S+_ at h
+    omega
   suffices finishCall : ∀ code budget (keep : Fin T → Prop) last G m,
       Exec host code (mk z F) m (mk last G) → last.user = z.user → CleanupBound F G m budget →
       (∃ out, ParentStageWords (fun j => dst (j.castAdd 2)) dst c.cells out G ∧ packedChildOutput (c.w+1) c.cells (Fin.lastCases (fun _ => 0) (fun row j => y (finProdFinEquiv (j,row)))) out) →
       (∀ j, keep j → G.L j = S.L j ∧ G.R j = S.R j) → execute code budget keep by
     refine ⟨?_,?_⟩
     · intro keep subset branch
-      obtain ⟨last,G,m,call,same,bill,out,frame⟩ := branch _ z F unchangedFrame
+      obtain ⟨last,G,m,call,same,bill,out,frame⟩ := branch _ z F unchangedFrame preparedStock
         (splitControlBound bank F unused space) rows allHeaders clockAt cutWord emptyAt
       apply finishCall _ _ _ last G m call same bill out
       intro j hj
@@ -359,22 +384,8 @@ theorem scheduledMoveSplit {U : Type} {T Q : ℕ}
       exact covered 2)
   have childCost := callCost js nd
   have charge := headerCost js nd
-  let extra := 4*(301*p.cells+2)+4
-  have growth := placedCleanup_cost_le bank D F cleanupWeight 0 ((intervalSplitTapes+1)*extra)
-    (fun j off => ⟨(rest j off).1,((rest j off).2).trans (unchanged _ (off _).symm)⟩) (by
-      intro is unique
-      have each (j : Fin (intervalSplitTapes+1)) (_ : j ∈ is) :
-          cleanupWeight (F.L (bank j)) (F.R (bank j)) ≤ extra := by
-        have bound := space j
-        rw [size] at bound
-        dsimp [cleanupWeight,extra]
-        omega
-      have total := List.sum_le_sum each
-      simp only [List.map_const',List.sum_replicate_nat] at total
-      have length : is.length ≤ intervalSplitTapes+1 := by simpa using unique.length_le_card
-      rw [Nat.zero_add]
-      exact (total.trans (Nat.mul_le_mul_right extra length)).trans (Nat.le_add_left ..)) js nd
-  dsimp only [intervalSplitTapes,extra,cleanupWeight] at growth
+  have added := growth js nd
+  dsimp only [intervalSplitTapes,extra,cleanupWeight] at added
   change _ + tapeCharge cleanupWeight js H ≤ tapeCharge cleanupWeight js S+_
   change t+tapeCharge cleanupWeight js H ≤ tapeCharge cleanupWeight js G+_ at mergeCost
   change m+tapeCharge cleanupWeight js G ≤ tapeCharge cleanupWeight js F+_ at childCost
