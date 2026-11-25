@@ -62,6 +62,117 @@ theorem inheritedIdleShape (v : Descriptor) (n w : ℕ) (width : v.width = 64*w)
     change volume prime (countedLane child n)*142080 = volume prime (countedLane v (n+1))
     rw [scaled,scaled,same,pow_succ,Nat.mul_assoc]
 
+/-- Descend through the concrete interval named by a physical window occurrence. -/
+noncomputable def idleStep (v : Descriptor) (k : Fin 9 × Fin idleCopies.length) : Descriptor :=
+  idleLane v (v.width/64) k.1 idleCopies[k.2.val].2
+
+/-- Physical idle paths follow the scheduled widths even before using any
+alignment or stopping hypothesis. -/
+theorem idlePath_width (v parent : Descriptor) (same : v.width = parent.width)
+    (path : List (Fin 9 × Fin idleCopies.length)) :
+    (path.foldl idleStep v).width =
+      ((path.map idleDirectoryIndex).foldl (scheduledChild prime) parent).width := by
+  induction path generalizing v parent with
+  | nil => exact same
+  | cons k rest ih =>
+    apply ih
+    let e := idleInterval k.1 idleCopies[k.2.val].2
+    change ((e.2+1)-(e.1+1))*(v.width/64) = nodeChildren5[(idleDirectoryIndex k).val]*(parent.width/64)
+    rw [Nat.add_sub_add_right,same]
+    exact congrArg (·*(parent.width/64)) (idleDirectoryIndex_rank k.1 k.2).symm
+
+/-- Every active physical idle prefix still has a reserved level and an
+integral atom width. At the last reserved level the cutoff selects the leaf. -/
+theorem idlePath_active (v : Descriptor) (depth cutoff : ℕ) (aligned : 64^depth ∣ v.width)
+    (stop : v.width*42^depth ≤ cutoff*64^depth) (path : List (Fin 9 × Fin idleCopies.length))
+    (active : cutoff < (path.foldl idleStep v).width) :
+    path.length < depth ∧ 64^(depth-path.length) ∣ (path.foldl idleStep v).width := by
+  let parent := countedLane v depth
+  let calls := path.map idleDirectoryIndex
+  have same := idlePath_width v parent rfl path
+  have len : calls.length = path.length := List.length_map _
+  have short := scheduledPath_length_lt prime parent depth cutoff stop calls (same ▸ active)
+  rw [len] at short
+  have depthEq : depth-path.length+calls.length = depth := by omega
+  have rows : 142080^depth ∣ parent.rows := dvd_mul_left _ _
+  have stock := scheduledPath_alignment prime parent calls (depth-path.length)
+    (depthEq.symm ▸ aligned) (depthEq.symm ▸ rows)
+  exact ⟨short,same.symm ▸ stock.1⟩
+
+/-- Root hypotheses supply the live-header and cutoff conditions on every
+active idle path. The reserved trailing factor is still present on tape. -/
+theorem idlePath_dispatch (v : Descriptor) (depth b cutoff : ℕ) (positive : v.Positive)
+    (levels : 0 < depth) (base : 0 < b) (width : v.width = 64^depth*b)
+    (stop : 42^depth*b ≤ cutoff) (path : List (Fin 9 × Fin idleCopies.length))
+    (active : cutoff < (path.foldl idleStep v).width) :
+    let child := path.foldl idleStep v
+    ∃ n, depth-path.length = n+1 ∧ (reservedLane child n).Positive ∧
+      child.width = 64*(child.width/64) ∧ child.width ≤ v.width ∧ v.width.size ≤ cutoff := by
+  intro child
+  have bound : v.width*42^depth ≤ cutoff*64^depth := by
+    rw [width]
+    simpa only [Nat.mul_comm,Nat.mul_assoc,Nat.mul_left_comm] using Nat.mul_le_mul_right (64^depth) stop
+  obtain ⟨short,stock⟩ := idlePath_active v depth cutoff ⟨b,width⟩ bound path active
+  obtain ⟨n,eq⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : depth-path.length ≠ 0)
+  rw [eq] at stock
+  have one : 64 ∣ child.width := (dvd_pow_self _ (Nat.succ_ne_zero n)).trans stock
+  have retain (ks : List (Fin 9 × Fin idleCopies.length)) (d : Descriptor) (hp : d.Positive) :
+      (ks.foldl idleStep d).Positive := by
+    induction ks generalizing d with
+    | nil => exact hp
+    | cons k rest ih =>
+      apply ih
+      exact ⟨hp.1,hp.2.1,Nat.mul_pos hp.2.2.1 (pow_pos Shared50ModularControl.prime_prime.pos _),
+        Nat.mul_pos (Nat.mul_pos (pow_pos Shared50ModularControl.prime_prime.pos _) hp.2.2.2.1)
+          (pow_pos Shared50ModularControl.prime_prime.pos _),
+        Nat.mul_pos (pow_pos Shared50ModularControl.prime_prime.pos _) hp.2.2.2.2⟩
+  have pos := retain path v positive
+  have scheduled := scheduledPath_width_le prime v (path.map idleDirectoryIndex)
+  rw [← idlePath_width v v rfl path,List.length_map] at scheduled
+  have shrink := scheduled.trans (Nat.mul_le_mul_left v.width
+    (Nat.pow_le_pow_left (by decide : 42 ≤ 64) path.length))
+  have upper := Nat.le_of_mul_le_mul_right shrink (pow_pos (by decide : 0 < 64) _)
+  have digits := alignedRootWidth_le v depth b cutoff levels base width stop
+  have nonzero : 0 < v.width := width ▸ Nat.mul_pos (pow_pos (by decide) _) base
+  exact ⟨n,eq,⟨pos.1,pos.2.1,pos.2.2.1,pos.2.2.2.1,Nat.mul_pos pos.2.2.2.2 (pow_pos (by decide) _)⟩,
+    (Nat.mul_div_cancel' one).symm,upper,Nat.size_le.mpr (by omega)⟩
+
+/-- Close the recursive idle-call hypotheses for a fixed machine by induction
+on the remaining reserve. The induction gives the caller the child execution
+on the very descriptor it installs. -/
+theorem inheritedIdleInduction {P U : Type} {Q N : ℕ} (body : P → Pr P (72+N) Q prime U)
+    (entry : P) (v : Descriptor) (depth cutoff : ℕ) (aligned : 64^depth ∣ v.width)
+    (stop : v.width*42^depth ≤ cutoff*64^depth) (cut : List (Fin (prime+4)))
+    (price : List (Fin 9 × Fin idleCopies.length) → ℕ) :
+    let node := fun path => path.foldl idleStep v
+    let run := fun path lane => IntervalWorkerExec body entry lane 0 0 (price path) cut
+    (∀ path, (node path).width ≤ cutoff →
+      run path (reservedLane (node path) (depth-path.length))) →
+    (∀ path n, depth-path.length = n+1 → cutoff < (node path).width →
+      (∀ k, run (path++[k]) (idleLane (reservedLane (node path) n)
+        ((node path).width/64) k.1 idleCopies[k.2.val].2)) →
+      run path (wideLane (reservedLane (node path) n))) →
+    IntervalWorkerExec body entry (reservedLane v depth) 0 0 (price []) cut := by
+  intro node run leaf step
+  have descend (fuel : ℕ) (path : List (Fin 9 × Fin idleCopies.length))
+      (remaining : depth-path.length = fuel) : run path (reservedLane (node path) fuel) := by
+    induction fuel generalizing path with
+    | zero =>
+      apply remaining ▸ leaf path
+      by_contra! active
+      have short := (idlePath_active v depth cutoff aligned stop path active).1
+      omega
+    | succ n ih =>
+      by_cases active : cutoff < (node path).width
+      · rw [reservedLane_succ]
+        apply step path n remaining active
+        intro k
+        rw [idleLane_reserved]
+        have next := ih (path++[k]) (by simp only [List.length_append,List.length_cons,List.length_nil]; omega)
+        simpa only [node,List.foldl_append,List.foldl_cons,List.foldl_nil,idleStep] using next
+      · exact remaining ▸ leaf path (Nat.le_of_not_gt active)
+  exact descend depth [] (by simp)
+
 /-- With any price determined by the three recurrence measures, the nine
 physical window bills and the remaining directory entries partition the
 whole child bill exactly. -/
