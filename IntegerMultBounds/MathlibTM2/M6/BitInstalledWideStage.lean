@@ -41,6 +41,25 @@ private theorem invocationBanks {T k : ℕ} (tapes : StageRun → ℕ)
     simpa only [ports,appendPorts,Function.Embedding.coeFn_mk,Fin.addCases_right,
       Function.Embedding.trans_apply,Fin.natAddEmb_apply] using atPort j (i.natAdd (k+7))
 
+private noncomputable def chartCost (rate : ℝ) (p : CutoffNodeInput) : ℕ :=
+  ⌈rate*((p.cells : ℝ)*((p.w+1 : ℕ) : ℝ)^M8.Machine.BudgetBound.tau)⌉₊+
+    142081*(2*p.cells+4+14*p.cells+19)+1
+
+private theorem chartCost_bound (rate : ℝ) (p : CutoffNodeInput) :
+    (chartCost rate p : ℝ) ≤ (|rate|+142081*39+2)*
+      ((p.cells : ℝ)*((p.w+1 : ℕ) : ℝ)^M8.Machine.BudgetBound.tau) := by
+  let scale := (p.cells : ℝ)*((p.w+1 : ℕ) : ℝ)^M8.Machine.BudgetBound.tau
+  have volume : (p.cells : ℝ) ≤ scale := le_mul_of_one_le_right (Nat.cast_nonneg _)
+    (Real.one_le_rpow (by exact_mod_cast Nat.le_add_left 1 p.w) M8.Machine.BudgetBound.exponent_range.1.le)
+  have pos : 0 < p.cells := by have := p.remainderSetup_le 1; omega
+  have one : 1 ≤ scale := (show (1 : ℝ) ≤ p.cells by exact_mod_cast pos).trans volume
+  have ceil := Nat.ceil_mono (mul_le_mul_of_nonneg_right (le_abs_self rate) (zero_le_one.trans one))
+  have rounded := (Nat.cast_le.mpr ceil : (⌈rate*scale⌉₊ : ℝ) ≤ _).trans
+    (Nat.ceil_lt_add_one (mul_nonneg (abs_nonneg rate) (zero_le_one.trans one))).le
+  change ((⌈rate*scale⌉₊+142081*(2*p.cells+4+14*p.cells+19)+1 : ℕ) : ℝ) ≤ _*scale
+  push_cast
+  linarith only [volume,one,rounded]
+
 /-- Execution and cost of a wide stage on a fixed recursive dispatcher. -/
 def WideStageOn {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9)
     (registers : Fin 39 ↪ Fin T) (directory : Fin 6 → Fin T) (counters : Fin 9 ↪ Fin T)
@@ -55,7 +74,7 @@ def WideStageOn {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9)
     let r := (Fin.castLEEmb (by decide : 38 ≤ 39)).trans regs
     let cut := regs 38
     ∃ (Z : ℕ) (fan : Fin (142081+2) ↪ Fin Z) (external : Fin 7 ↪ Fin Z) (parent : Fin (T+N) ↪ Fin Z)
-      (F : Type) (body : F → Pr F Z Q prime U) (code : Pr F ((Z+273)+LeafCore.small) Q prime U) (work : CutoffNodeInput → ℕ) (rate : StageRun → ℝ),
+      (F : Type) (body : F → Pr F Z Q prime U) (code : Pr F ((Z+273)+LeafCore.small) Q prime U) (work : CutoffNodeInput → ℕ),
     let pad := Fin.castAddEmb LeafCore.small (n := Z+273)
     let place := (Fin.castAddEmb 273 (n := Z)).trans pad
     let full := fan.trans place
@@ -83,12 +102,11 @@ def WideStageOn {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9)
         S.L (place (external 4)) = [] →
         (∀ k, (∀ i, fan i ≠ k) → (∀ i, parent i ≠ k) → (∀ i, external i ≠ k) → S.L (place k) = [] ∧ S.R (place k) = []) →
         ∃ z G t y, Exec (fun f => embProg place id (body f)) code (mk u S) t (mk z G) ∧ z.user = u.user ∧
-          CleanupBound S G t ((stageRuns.map (fun j => ⌈rate j*((V : ℝ)*((max 1 (p.w+1) : ℕ) : ℝ)^M8.Machine.BudgetBound.tau)⌉₊+
-            142081*(2*V+4+14*V+19)+1)).sum+(work p+
-            ((List.range' (stageChildStart stage) (stageRuns.flatMap (fun _ => Geometry.Moves.localPaid)).length).map time).sum)) ∧
+          CleanupBound S G t (work p+
+            ((List.range' (stageChildStart stage) (stageRuns.flatMap (fun _ => Geometry.Moves.localPaid)).length).map time).sum) ∧
           (HelperFan full y G ∧ bounded (embStk place G)) ∧
           (∀ k, (∀ i, full i ≠ k) → G.L k = S.L k ∧ G.R k = S.R k) ∧
-          OrderedEffects stageRuns (borrowedPackedStep stage (p.w+1) p.B p.stageFactor) x y
+          RestoredBorrowedStage stage (p.w+1) p.B p.stageFactor x y
 
 /-- The complete wide stage executes its borrowed invocations in directory order. -/
 theorem installedWideStage {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9)
@@ -121,23 +139,27 @@ theorem installedWideStage {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9)
   let host := fun f : Sigma F => embProg (embed f.1) (Sigma.mk f.1) (body f.1 f.2)
   let placed := fun j => embProg (embed j) (Sigma.mk j) (program j)
   obtain ⟨rate,code,sweep⟩ := packedWideSweep stage fan capacity host placed
-  let localCost := fun p => (stageRuns.map (fun j => work j p)).sum+1
-  refine ⟨Z,fan,external,parent,Sigma F,host,code,localCost,rate,?_⟩
+  let owner := (Fin.castAddEmb 273 (n := Z)).trans (Fin.castAddEmb LeafCore.small)
+  obtain ⟨restoreRate,restore,finish⟩ := compactWideChanges (restoreSlotChanges (stageFinalSlot stage)) fan capacity
+    (fun j => embProg owner id (host j))
+  let localCost := fun p => (stageRuns.map (fun j => chartCost (rate j) p+work j p)).sum+1+chartCost restoreRate p
+  refine ⟨Z,fan,external,parent,Sigma F,host,code.seq restore,localCost,?_⟩
   intro pad place full
   refine ⟨?_,?_,?_,?_,?_⟩
-  · refine ⟨(stageRuns.map coeff).sum+1,?_⟩
+  · let C := fun j => (|rate j|+142081*39+2)+coeff j
+    refine ⟨(stageRuns.map C).sum+1+(|restoreRate|+142081*39+2),?_⟩
     intro p
     let scale := (p.cells : ℝ)*((p.w+1 : ℕ) : ℝ)^M8.Machine.BudgetBound.tau
-    have summed (xs : List StageRun) : (((xs.map (fun j => work j p)).sum : ℕ) : ℝ) ≤ (xs.map coeff).sum*scale := by
+    have summed (xs : List StageRun) : (((xs.map (fun j => chartCost (rate j) p+work j p)).sum : ℕ) : ℝ) ≤ (xs.map C).sum*scale := by
       induction xs with
       | nil => simp
       | cons j xs ih =>
         simp only [List.map_cons,List.sum_cons,Nat.cast_add,add_mul]
-        exact add_le_add (bound j p) ih
+        exact add_le_add (by simpa only [C,add_mul] using add_le_add (chartCost_bound (rate j) p) (bound j p)) ih
     have pos : 0 < p.cells := by have := p.remainderSetup_le 1; omega
     have one : 1 ≤ scale := one_le_mul_of_one_le_of_one_le (by exact_mod_cast pos)
       (Real.one_le_rpow (by exact_mod_cast Nat.le_add_left 1 p.w) M8.Machine.BudgetBound.exponent_range.1.le)
-    simpa only [scale,localCost,Nat.cast_add,Nat.cast_one,add_mul,one_mul] using add_le_add (summed stageRuns) one
+    simpa only [scale,localCost,Nat.cast_add,Nat.cast_one,add_mul,one_mul] using add_le_add (add_le_add (summed stageRuns) one) (chartCost_bound restoreRate p)
   · intro i h
     rw [← fanAt (0,0) i,← parentAt (0,0) h]
     exact (embed _).injective.ne (op _ i h)
@@ -201,21 +223,40 @@ theorem installedWideStage {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9)
     headers live free stock (fun j a v S ready compact saved => by
       obtain ⟨q,E,t,b,run,same,paid,⟨out,weight⟩,off,act⟩ := step j a v S ready compact saved
       exact ⟨q,E,t,b,run,same,paid,out,weight,off,act⟩)
-  refine ⟨z,G,t,y,exec,user,?_,⟨done,bound⟩,kept,trace⟩
+  have headerOff i j h : full h ≠ pad (borrowedHeaders Z i j) :=
+    pad.injective.ne (borrowedHeaders_apart i j (fan h)).symm
+  have scratchOff (j : Fin LeafCore.small) h : full h ≠ j.natAdd (Z+273) := by
+    intro eq
+    have v := congrArg Fin.val eq
+    change ((fan h).castAdd 273).val = Z+273+j.val at v
+    omega
+  obtain ⟨q,E,m,b,same,rest,bill,rep,restored,compact,frame,empty⟩ := finish (p.w+1) p.B p.stageFactor
+    positive y z G (fun i j => (kept _ (headerOff i j)).2.trans (headers i j)) done
+    (fun j => ⟨(kept _ (scratchOff j)).1.trans (free j).1,(kept _ (scratchOff j)).2.trans (free j).2⟩) bound
+  refine ⟨q,E,t+m,b,exec.seq rest,same.trans user,?_,⟨rep,fun i => (compact i).le⟩,?_,
+    restoredBorrowedStage_of_trace trace restored⟩
+  swap
+  · intro j
+    refine Fin.addCases (fun l off => ?_) (fun l _ => ?_) j
+    · have h := frame l (fun i eq => off (i.castAdd 2) (congrArg pad eq.symm))
+      exact ⟨h.1.trans (kept _ off).1,h.2.trans (kept _ off).2⟩
+    · exact ⟨(empty l).1.trans (free l).1.symm,(empty l).2.trans (free l).2.symm⟩
   have children := scheduledChildBill (fun _ => Geometry.Moves.localPaid) time stageRuns stageRuns_nodup (stageChildStart stage)
-  let packing := fun j => ⌈rate j*((V : ℝ)*((max 1 (p.w+1) : ℕ) : ℝ)^M8.Machine.BudgetBound.tau)⌉₊+
-    142081*(2*V+4+14*V+19)+1
-  change CleanupBound initial G t ((stageRuns.map (fun j => packing j+price j)).sum+1) at paid
-  rw [List.sum_map_add] at paid
-  dsimp only [price] at paid
-  rw [List.sum_map_add (l := stageRuns) (f := fun j => work j p)] at paid
-  change CleanupBound initial G t ((stageRuns.map packing).sum+(localCost p+_))
+  have volume : V = p.cells := p.stageCells
+  have total := paid.seq bill
+  change CleanupBound initial E (t+m)
+    (((stageRuns.map (fun j => (⌈rate j*((V : ℝ)*((max 1 (p.w+1) : ℕ) : ℝ)^M8.Machine.BudgetBound.tau)⌉₊+
+      142081*(2*V+4+14*V+19)+1)+price j)).sum+1)+
+      (⌈restoreRate*((V : ℝ)*((max 1 (p.w+1) : ℕ) : ℝ)^M8.Machine.BudgetBound.tau)⌉₊+
+        142081*(2*V+4+14*V+19)+1)) at total
+  rw [volume,max_eq_right (by omega : 1 ≤ p.w+1)] at total
+  change CleanupBound initial E (t+m) (((stageRuns.map (fun j => chartCost (rate j) p+price j)).sum+1)+chartCost restoreRate p) at total
+  dsimp only [price] at total
+  simp only [← Nat.add_assoc (chartCost _ p),List.sum_map_add (f := fun j => chartCost (rate j) p+work j p)] at total
   rw [← children]
   dsimp only [localCost]
-  convert paid using 1
-  simp only [runChildStart,Nat.add_assoc]
-  congr 2
-  exact Nat.add_comm _ _
+  convert total using 1
+  exact (show ∀ a b c : ℕ, a+1+b+c = (a+c+1)+b from fun a b c => by omega) _ _ _
 
 /-- All nine wide stages use a single installed dispatcher and a common recursive budget. -/
 theorem installedWideStages {U K : Type} {T : ℕ} (blocks : ℕ)

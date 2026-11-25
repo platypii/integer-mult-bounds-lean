@@ -11,13 +11,12 @@ open RecursiveInterchangeLayout Certificates.PR589
 
 /-- Pack the scheduled coordinates and return compact owners for the wide invocation.
 The cost of compaction is charged to the owner weights before packing. -/
-theorem compactWidePacking [M8.Machine.Net] {T Q : ℕ} {P U : Type}
-    (n : Fin 9) (p : Fin 32 × Fin 5) (fan : Fin (142081+2) ↪ Fin T)
+theorem compactWideChanges [M8.Machine.Net] {T Q : ℕ} {P U : Type}
+    (changes : List (Fin 142081 × Option (Fin 56) × Option (Fin 56))) (fan : Fin (142081+2) ↪ Fin T)
     (capacity : columnCapacity ≤ Q) (outer : P → Pr P ((T+273)+LeafCore.small) Q prime U) :
     let bank := Fin.castAddEmb 273 (n := T)
     let scratch := Fin.castAddEmb LeafCore.small (n := T+273)
     let full := (fan.trans bank).trans scratch
-    let before := (stageRuns.take (stageRuns.idxOf p)).foldl (fun c r => helperChartsAfter n r c) (fun _ => none)
     ∃ (rate : ℝ) (pack : Pr P ((T+273)+LeafCore.small) Q prime U), ∀ w B K : ℕ,
       let W := B*prime^(64*(w*64))*K
       let V := (prime^w)^16*((prime^w)^112*B*prime^(64*(w*64))*K)
@@ -30,13 +29,13 @@ theorem compactWidePacking [M8.Machine.Net] {T Q : ℕ} {P U : Type}
       ∃ v D k x, v.user = u.user ∧ Exec outer pack (mk u S) k (mk v D) ∧
         CleanupBound S D k (⌈rate*((V : ℝ)*((max 1 w : ℕ) : ℝ)^M8.Machine.BudgetBound.tau)⌉₊+
           142081*(2*V+4+14*V+19)+1) ∧ HelperFan full x D ∧
-        HelperLabelTrace w 1 W (scheduledSlotChanges n p before) data x ∧
+        HelperLabelTrace w 1 W changes data x ∧
         (∀ i : Fin 142081, let j := full (i.castAdd 2); cleanupWeight (D.L j) (D.R j) = 2*V+4) ∧
         (∀ j : Fin (T+273), (∀ o : Fin 142081, j ≠ bank (fan (o.castAdd 2))) →
           D.L (scratch j) = S.L (scratch j) ∧ D.R (scratch j) = S.R (scratch j)) ∧
         ∀ j : Fin LeafCore.small, D.L (j.natAdd (T+273)) = [] ∧ D.R (j.natAdd (T+273)) = [] := by
-  intro bank scratch full before
-  obtain ⟨rate,pack,run⟩ := archivedPackingWithCharge n p fan capacity outer
+  intro bank scratch full
+  obtain ⟨rate,pack,run⟩ := archivedChangesWithCharge changes fan capacity outer
   have room : 2 ≤ LeafCore.small := by
     simp only [LeafCore.small,M8.Machine.ArbitraryWidthOriginalZeroBranch.count,M8.Machine.ArbitraryWidthOriginalZeroBranch.highCount]
     omega
@@ -112,7 +111,7 @@ theorem packedWideCall [M8.Machine.Net] {T Q : ℕ} {P U : Type}
         (∀ i : Fin 142081, let j := full (i.castAdd 2); cleanupWeight (F.L j) (F.R j) ≤ 2*V+4) ∧
         ∀ j, (∀ i, full i ≠ j) → F.L j = S.L j ∧ F.R j = S.R j := by
   intro bank scratch full owner outer
-  obtain ⟨rate,pack,run⟩ := compactWidePacking n p fan capacity outer
+  obtain ⟨rate,pack,run⟩ := compactWideChanges (scheduledSlotChanges n p ((stageRuns.take (stageRuns.idxOf p)).foldl (fun c r => helperChartsAfter n r c) (fun _ => none))) fan capacity outer
   refine ⟨rate,pack.seq (embProg owner id call),?_⟩
   intro w B K W V pos price data u S headers live free stock invoke
   obtain ⟨v,D,k,a,user,start,paid,rep,trace,compact,kept,blank⟩ := run w B K pos data u S headers live free stock

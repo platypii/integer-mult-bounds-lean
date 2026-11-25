@@ -728,6 +728,41 @@ theorem scheduledBorrowedInvocation_host [M8.Machine.Net] (n : Fin 9) (p : Fin 3
 -- Per-invocation header banks and their seed wrappers are available at c9d3ef47.
 
 open Cover in
+theorem archivedChanges_exec [M8.Machine.Net] {T Q : ℕ} {P U : Type}
+    (changes : List (Fin 142081 × Option (Fin 56) × Option (Fin 56))) (fan : Fin (142081+2) ↪ Fin T)
+    (capacity : columnCapacity ≤ Q) (outer : P → Pr P ((T+273)+LeafCore.small) Q prime U) :
+    let bank := Fin.castAddEmb 273 (n := T)
+    let scratch := Fin.castAddEmb LeafCore.small (n := T+273)
+    let full := (fan.trans bank).trans scratch
+    ∃ pack, ∀ w B K : ℕ,
+      let W := B*prime^(64*(w*64))*K
+      let V := (prime^w)^16*((prime^w)^112*B*prime^(64*(w*64))*K)
+      0 < V → ∀ (data : Fin 142081 → Fin V → ZMod 2) u S,
+      (∀ i j, S.R (scratch (borrowedHeaders T i j)) =
+        (Routines.hdr (helperAdjacentView w 1 W i) j).map bitSymbol) →
+      HelperFan full data S →
+      (∀ j : Fin LeafCore.small, S.L (j.natAdd (T+273)) = [] ∧ S.R (j.natAdd (T+273)) = []) →
+      ∃ v D k x, v.user = u.user ∧ Exec outer pack (mk u S) k (mk v D) ∧
+        (k : ℝ) ≤ helperChangesRate changes*((V : ℝ)*((max 1 w : ℕ) : ℝ)^M8.Machine.BudgetBound.tau) ∧
+        HelperFan full x D ∧ HelperLabelTrace w 1 W changes data x ∧
+        (∀ j : Fin (T+273), (∀ o : Fin 142081, j ≠ bank (fan (o.castAdd 2))) →
+          D.L (scratch j) = S.L (scratch j) ∧ D.R (scratch j) = S.R (scratch j)) ∧
+        ∀ j : Fin LeafCore.small, D.L (j.natAdd (T+273)) = [] ∧ D.R (j.natAdd (T+273)) = [] := by
+  intro bank scratch full
+  let port (i : ℕ) := borrowedHeaders T ⟨i%127,Nat.mod_lt _ (by decide)⟩
+  obtain ⟨pack,run⟩ := helperFanChanges_exec (fan.trans bank) changes
+    capacity outer port (fun i j o => borrowedHeaders_apart _ j _)
+  refine ⟨pack,?_⟩
+  intro w B K W V pos data u S ready live free
+  let desc : Descriptor := ⟨V,1,1,0,1,1⟩
+  have size : volume prime desc = V := by simp [volume,desc]
+  have atVolume := @run w 1 W desc
+  rw [size] at atVolume
+  have dims : V = (prime^w)^16*(1*((prime^w)^112*W)) := by dsimp [V,W]; ring
+  exact atVolume dims pos data u S
+    (fun i j => by simpa [port,scratch,Nat.mod_eq_of_lt i.isLt] using ready i j) live free
+
+open Cover in
 theorem archivedPacking_exec [M8.Machine.Net] {T Q : ℕ} {P U : Type}
     (n : Fin 9) (p : Fin 32 × Fin 5) (fan : Fin (142081+2) ↪ Fin T)
     (capacity : columnCapacity ≤ Q) (outer : P → Pr P ((T+273)+LeafCore.small) Q prime U) :
@@ -749,19 +784,7 @@ theorem archivedPacking_exec [M8.Machine.Net] {T Q : ℕ} {P U : Type}
         (∀ j : Fin (T+273), (∀ o : Fin 142081, j ≠ bank (fan (o.castAdd 2))) →
           D.L (scratch j) = S.L (scratch j) ∧ D.R (scratch j) = S.R (scratch j)) ∧
         ∀ j : Fin LeafCore.small, D.L (j.natAdd (T+273)) = [] ∧ D.R (j.natAdd (T+273)) = [] := by
-  intro bank scratch full before
-  let port (i : ℕ) := borrowedHeaders T ⟨i%127,Nat.mod_lt _ (by decide)⟩
-  obtain ⟨pack,run⟩ := helperFanChanges_exec (fan.trans bank) (scheduledSlotChanges n p before)
-    capacity outer port (fun i j o => borrowedHeaders_apart _ j _)
-  refine ⟨pack,?_⟩
-  intro w B K W V pos data u S ready live free
-  let desc : Descriptor := ⟨V,1,1,0,1,1⟩
-  have size : volume prime desc = V := by simp [volume,desc]
-  have atVolume := @run w 1 W desc
-  rw [size] at atVolume
-  have dims : V = (prime^w)^16*(1*((prime^w)^112*W)) := by dsimp [V,W]; ring
-  exact atVolume dims pos data u S
-    (fun i j => by simpa [port,scratch,Nat.mod_eq_of_lt i.isLt] using ready i j) live free
+  exact archivedChanges_exec (scheduledSlotChanges n p ((stageRuns.take (stageRuns.idxOf p)).foldl (fun c r => helperChartsAfter n r c) (fun _ => none))) fan capacity outer
 
 open Cover in
 /-- Run a packed step with the six header ports pointing directly into the
@@ -875,6 +898,43 @@ private theorem closedProgramCharge {T Q : ℕ} {U : Type} {program : Pr Empty T
   exact paid.trans (add_le_add_right (mul_le_mul_of_nonneg_left time (Nat.cast_nonneg factor)) _)
 
 open Cover in
+theorem archivedChangesWithCharge [M8.Machine.Net] {T Q : ℕ} {P U : Type}
+    (changes : List (Fin 142081 × Option (Fin 56) × Option (Fin 56))) (fan : Fin (142081+2) ↪ Fin T)
+    (capacity : columnCapacity ≤ Q) (outer : P → Pr P ((T+273)+LeafCore.small) Q prime U) :
+    let bank := Fin.castAddEmb 273 (n := T)
+    let scratch := Fin.castAddEmb LeafCore.small (n := T+273)
+    let full := (fan.trans bank).trans scratch
+    ∃ (rate : ℝ) (pack : Pr P ((T+273)+LeafCore.small) Q prime U), ∀ w B K : ℕ,
+      let W := B*prime^(64*(w*64))*K
+      let V := (prime^w)^16*((prime^w)^112*B*prime^(64*(w*64))*K)
+      0 < V → ∀ (data : Fin 142081 → Fin V → ZMod 2) u S,
+      (∀ i j, S.R (scratch (borrowedHeaders T i j)) =
+        (Routines.hdr (helperAdjacentView w 1 W i) j).map bitSymbol) →
+      HelperFan full data S →
+      (∀ j : Fin LeafCore.small, S.L (j.natAdd (T+273)) = [] ∧ S.R (j.natAdd (T+273)) = []) →
+      ∃ v D k x, v.user = u.user ∧ Exec outer pack (mk u S) k (mk v D) ∧
+        (∀ js : List (Fin ((T+273)+LeafCore.small)), js.Nodup →
+          (k : ℝ)+tapeCharge (fun l r => 4*l.length+2*r.length+4) js D ≤
+          tapeCharge (fun l r => 4*l.length+2*r.length+4) js S+rate*((V : ℝ)*((max 1 w : ℕ) : ℝ)^M8.Machine.BudgetBound.tau)) ∧
+        HelperFan full x D ∧ HelperLabelTrace w 1 W changes data x ∧
+        (∀ j : Fin (T+273), (∀ o : Fin 142081, j ≠ bank (fan (o.castAdd 2))) →
+          D.L (scratch j) = S.L (scratch j) ∧ D.R (scratch j) = S.R (scratch j)) ∧
+        ∀ j : Fin LeafCore.small, D.L (j.natAdd (T+273)) = [] ∧ D.R (j.natAdd (T+273)) = [] := by
+  intro bank scratch full
+  obtain ⟨pack,run⟩ := archivedChanges_exec (U := U) changes fan capacity (P := Empty) Empty.elim
+  let factor := 1+6*Fast.Main.mnProgPush pack
+  refine ⟨(factor : ℝ)*helperChangesRate changes,embProg id Empty.elim pack,?_⟩
+  intro w B K W V pos data u S headers live free
+  obtain ⟨v,D,t,y,user,exec,time,out,trace,keep,clear⟩ :=
+    run w B K pos data (embDn id u) S headers live free
+  obtain ⟨z,F,placed,_,same,view,_⟩ := exec_emb (body' := outer) (ι := Empty.elim)
+    Function.injective_id (fun e => nomatch e) exec u rfl S rfl
+  change F = D at view
+  subst F
+  refine ⟨z,D,t,y,same.trans user,placed,?_,out,trace,keep,clear⟩
+  simpa only [V,mul_assoc] using closedProgramCharge exec time
+
+open Cover in
 theorem archivedPackingWithCharge [M8.Machine.Net] {T Q : ℕ} {P U : Type}
     (n : Fin 9) (p : Fin 32 × Fin 5) (fan : Fin (142081+2) ↪ Fin T)
     (capacity : columnCapacity ≤ Q) (outer : P → Pr P ((T+273)+LeafCore.small) Q prime U) :
@@ -898,19 +958,7 @@ theorem archivedPackingWithCharge [M8.Machine.Net] {T Q : ℕ} {P U : Type}
         (∀ j : Fin (T+273), (∀ o : Fin 142081, j ≠ bank (fan (o.castAdd 2))) →
           D.L (scratch j) = S.L (scratch j) ∧ D.R (scratch j) = S.R (scratch j)) ∧
         ∀ j : Fin LeafCore.small, D.L (j.natAdd (T+273)) = [] ∧ D.R (j.natAdd (T+273)) = [] := by
-  intro bank scratch full before
-  obtain ⟨pack,run⟩ := archivedPacking_exec (U := U) n p fan capacity (P := Empty) Empty.elim
-  let factor := 1+6*Fast.Main.mnProgPush pack
-  refine ⟨(factor : ℝ)*borrowedPackRate n p,embProg id Empty.elim pack,?_⟩
-  intro w B K W V pos data u S headers live free
-  obtain ⟨v,D,t,y,user,exec,time,out,trace,keep,clear⟩ :=
-    run w B K pos data (embDn id u) S headers live free
-  obtain ⟨z,F,placed,_,same,view,_⟩ := exec_emb (body' := outer) (ι := Empty.elim)
-    Function.injective_id (fun e => nomatch e) exec u rfl S rfl
-  change F = D at view
-  subst F
-  refine ⟨z,D,t,y,same.trans user,placed,?_,out,trace,keep,clear⟩
-  simpa only [V,mul_assoc] using closedProgramCharge exec time
+  exact archivedChangesWithCharge (scheduledSlotChanges n p ((stageRuns.take (stageRuns.idxOf p)).foldl (fun c r => helperChartsAfter n r c) (fun _ => none))) fan capacity outer
 
 open Cover in
 /-- Restoration has a single time and cleanup rate for all word widths and volumes. -/
