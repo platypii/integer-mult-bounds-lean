@@ -25,21 +25,21 @@ private theorem split_ne_private {a t n : ℕ} (j : Fin t) (i : Fin n) :
 
 /-- Split and rejoin the trailing rows of an inherited interval directly from the caller's
 payload, paying the row continuation once and clearing its private tapes. -/
-theorem inheritedIntervalRecordClean {P U : Type} {M N Q price : ℕ} (lane : Descriptor)
-    (positive : 0 < volume prime lane)
+theorem inheritedIntervalRecordFamily {P U : Type} {M N Q : ℕ}
     (capacity : let q := 7+(CyclicRowCycle.states 142080+5)+4; q+q ≤ Q)
-    {body : P → Pr P N Q prime U} {code} {src dst : Fin (142081+2) ↪ Fin N} {seed : Stacks N prime}
-    (child : PackedPieceHandoffWithCharge cleanupWeight (volume prime lane)
-      (fun x y => ∀ r : Fin 142080, y r.castSucc = Shared50RecursiveNodeRows.transpose (one_dvd lane.rows) (x r.castSucc)) body code src dst seed price) :
+    {body : P → Pr P N Q prime U} {code} {src dst : Fin (142081+2) ↪ Fin N} :
     let T := intervalSplitTapes
     let H := 142082+T+N
     let split : Pr Empty T Q prime U := intervalPrepare.seq (foreign (liftQ (CyclicRowNormalized.splitProgram 142080 prime) capacity))
     ∀ (place : Fin H ↪ Fin M),
     let caller := ((Fin.natAddEmb 142082 (m := T)).trans (Fin.castAddEmb N)).trans place
-    let V := volume prime lane
     ∀ (payload tmp count saved : Fin M), [count,caller 0,payload,saved,tmp].Nodup →
     (∀ i, place i ≠ payload ∧ place i ≠ tmp ∧ place i ≠ count ∧ place i ≠ saved) →
     ∃ (host : Empty ⊕ P → Pr (Empty ⊕ P) M Q prime U) (program : Pr (Empty ⊕ P) M Q prime U),
+    ∀ (lane : Descriptor) {price : ℕ} (seed : Stacks N prime), 0 < volume prime lane →
+    PackedPieceHandoffWithCharge cleanupWeight (volume prime lane)
+      (fun x y => ∀ r : Fin 142080, y r.castSucc = Shared50RecursiveNodeRows.transpose (one_dvd lane.rows) (x r.castSucc)) body code src dst seed price →
+    let V := volume prime lane
     let wide := {lane with afterD := lane.afterD*142080}
     ∀ (word : Fin (volume prime wide) → ZMod 2) (u : HS M Q prime U) (S : Stacks M prime),
       RecordPayload payload (fun _ => blank) 0 word S → S.R count = [] → S.R saved = [] → S.L tmp = [] → S.R tmp = [] →
@@ -58,10 +58,10 @@ theorem inheritedIntervalRecordClean {P U : Type} {M N Q price : ℕ} (lane : De
           (142081*(8*V+10+2*V)+1+price)+13*(149*(V*142080)*(T+5)+6)+18*(V*142080)+23)) ∧
         (∀ i, F.L (place i) = [] ∧ F.R (place i) = []) ∧
         ∀ j, j ≠ payload → (∀ i, place i ≠ j) → F.L j = S.L j ∧ F.R j = S.R j := by
-  intro T H split place caller V payload tmp count saved apart off
+  intro T H split place caller payload tmp count saved apart off
   have distinct := apart
   regs_ne distinct
-  obtain ⟨inner,worker,returned,target,run⟩ := inheritedIntervalWithCharge lane positive capacity child
+  obtain ⟨inner,worker,returned,target,run⟩ := inheritedIntervalFamily (body := body) (code := code) (src := src) (dst := dst) capacity
   let host := fun j => embProg place id (inner j)
   let bank := returned.trans place
   have shared : bank 0 = caller 0 := congrArg place target
@@ -72,7 +72,7 @@ theorem inheritedIntervalRecordClean {P U : Type} {M N Q price : ℕ} (lane : De
   let write : Pr (Empty ⊕ P) M Q prime U := (loadCompactWord (bank 0) tmp count).seq
     (((usub count payload tmp).seq (movePrefix count (bank 0) payload saved tmp)).seq (bclear count))
   refine ⟨host,program.seq (write.seq (clearWorkTapes work)),?_⟩
-  intro wide word u S before hc hs hl hr empty fresh prepared changed _
+  intro lane price seed positive child V wide word u S before hc hs hl hr empty fresh prepared changed _
   have size : V*142080 = volume prime wide := by simp [V,wide,volume,Nat.mul_assoc]
   let input := fun k => word (Fin.cast size k)
   have read : WordAtZero input (S.L payload) (S.R payload) := by
@@ -87,7 +87,7 @@ theorem inheritedIntervalRecordClean {P U : Type} {M N Q price : ℕ} (lane : De
     (by simp [‹payload ≠ tmp›]; exact ⟨(off _).1.symm,(off _).2.1.symm⟩) input u S read hl hr
   let xs := List.ofFn (SparseRoleCircuit.encode (a := prime) ∘ input)
   let D := {S with R := Function.update S.R (caller 0) (xs ++ S.R (caller 0))}
-  obtain ⟨y,E,k,ran,paid,same,result⟩ := run word (embDn place v) (embStk place D)
+  obtain ⟨y,E,k,ran,paid,same,result⟩ := run lane seed positive child word (embDn place v) (embStk place D)
     (by change D.R (caller 0) = _; rw [show D.R (caller 0) = xs ++ S.R (caller 0) from Function.update_self ..,(empty 0).2,List.append_nil]; rfl) (fun i => (empty i).1)
     (fun i ne => (Function.update_of_ne (caller.injective.ne ne) ..).trans (empty i).2)
     (fun i => ⟨(fresh i).1,(Function.update_of_ne (place.injective.ne (split_ne_front 0 i)).symm ..).trans (fresh i).2⟩)
@@ -151,27 +151,65 @@ theorem inheritedIntervalRecordClean {P U : Type} {M N Q price : ℕ} (lane : De
   clear localBill paid
   omega
 
-/-- Install a blank-seeded row continuation on the inherited idle caller's 72-tape
-directory. The recursive price occurs once; the rest is linear in the lane volume. -/
-theorem inheritedIntervalEntry {P U : Type} {N Q price : ℕ} (lane : Descriptor)
+theorem inheritedIntervalRecordClean {P U : Type} {M N Q price : ℕ} (lane : Descriptor)
     (positive : 0 < volume prime lane)
     (capacity : let q := 7+(CyclicRowCycle.states 142080+5)+4; q+q ≤ Q)
-    {body : P → Pr P N Q prime U} {code src dst seed}
-    (blankSeed : ∀ i, seed.L i = [] ∧ seed.R i = [])
+    {body : P → Pr P N Q prime U} {code} {src dst : Fin (142081+2) ↪ Fin N} {seed : Stacks N prime}
     (child : PackedPieceHandoffWithCharge cleanupWeight (volume prime lane)
-      (fun x y => ∀ r : Fin 142080, y r.castSucc = Shared50RecursiveNodeRows.transpose
-        (one_dvd lane.rows) (x r.castSucc)) body code src dst seed price) :
+      (fun x y => ∀ r : Fin 142080, y r.castSucc = Shared50RecursiveNodeRows.transpose (one_dvd lane.rows) (x r.castSucc)) body code src dst seed price) :
     let T := intervalSplitTapes
     let H := 142082+T+N
+    let split : Pr Empty T Q prime U := intervalPrepare.seq (foreign (liftQ (CyclicRowNormalized.splitProgram 142080 prime) capacity))
+    ∀ (place : Fin H ↪ Fin M),
+    let caller := ((Fin.natAddEmb 142082 (m := T)).trans (Fin.castAddEmb N)).trans place
+    let V := volume prime lane
+    ∀ (payload tmp count saved : Fin M), [count,caller 0,payload,saved,tmp].Nodup →
+    (∀ i, place i ≠ payload ∧ place i ≠ tmp ∧ place i ≠ count ∧ place i ≠ saved) →
+    ∃ (host : Empty ⊕ P → Pr (Empty ⊕ P) M Q prime U) (program : Pr (Empty ⊕ P) M Q prime U),
+    let wide := {lane with afterD := lane.afterD*142080}
+    ∀ (word : Fin (volume prime wide) → ZMod 2) (u : HS M Q prime U) (S : Stacks M prime),
+      RecordPayload payload (fun _ => blank) 0 word S → S.R count = [] → S.R saved = [] → S.L tmp = [] → S.R tmp = [] →
+      (∀ i, S.L (caller i) = [] ∧ S.R (caller i) = []) →
+      (∀ i : Fin 142082, let j := place ((i.castAdd T).castAdd N)
+        S.L j = [] ∧ S.R j = []) →
+      (∀ i : Fin N, let j := place (i.natAdd (142082+T))
+        S.L j = seed.L i ∧ S.R j = seed.R i) →
+      let changed := Shared50RecursiveNodeRows.transpose (one_dvd wide.rows) word
+      let work := List.ofFn place
+      ∃ z F n, Exec host program (mk u S) n (mk z F) ∧ z.user = u.user ∧
+        RecordPayload payload (fun _ => blank) 0 changed F ∧
+        (∀ js : List _, js.Nodup → n+tapeCharge cleanupWeight js F ≤ tapeCharge cleanupWeight js S+
+          (tapeCharge cleanupWeight work S+(10*(V*142080)+10)+
+          (1+6*Fast.Main.mnProgPush split)*((149*(T+5)+5)*(V*142080)+24)+
+          (142081*(8*V+10+2*V)+1+price)+13*(149*(V*142080)*(T+5)+6)+18*(V*142080)+23)) ∧
+        (∀ i, F.L (place i) = [] ∧ F.R (place i) = []) ∧
+        ∀ j, j ≠ payload → (∀ i, place i ≠ j) → F.L j = S.L j ∧ F.R j = S.R j := by
+  intro T H split place caller V payload tmp count saved apart off
+  obtain ⟨host,prog,run⟩ := inheritedIntervalRecordFamily (body := body) (code := code)
+    (src := src) (dst := dst) capacity place payload tmp count saved apart off
+  exact ⟨host,prog,run lane seed positive child⟩
+
+/-- Install a blank-seeded row continuation on the inherited idle caller's 72-tape
+directory. The recursive price occurs once; the rest is linear in the lane volume. -/
+theorem inheritedIntervalEntryFamily {P U : Type} {N Q : ℕ}
+    (capacity : let q := 7+(CyclicRowCycle.states 142080+5)+4; q+q ≤ Q)
+    {body : P → Pr P N Q prime U} {code : Pr P N Q prime U} {src dst : Fin (142081+2) ↪ Fin N} :
+    let T := intervalSplitTapes
+    let H := 142082+T+N
+    ∃ table : Option (Empty ⊕ P) → Pr (Option (Empty ⊕ P)) (72+H) Q prime U,
+    ∀ (lane : Descriptor) {price : ℕ} (seed : Stacks N prime), (∀ i, seed.L i = [] ∧ seed.R i = []) →
+    0 < volume prime lane →
+    PackedPieceHandoffWithCharge cleanupWeight (volume prime lane)
+      (fun x y => ∀ r : Fin 142080, y r.castSucc = Shared50RecursiveNodeRows.transpose
+        (one_dvd lane.rows) (x r.castSucc)) body code src dst seed price →
     let V := volume prime lane
     let split : Pr Empty T Q prime U := intervalPrepare.seq
       (foreign (liftQ (CyclicRowNormalized.splitProgram 142080 prime) capacity))
     let budget := 4*H+(10*(V*142080)+10)+
       (1+6*Fast.Main.mnProgPush split)*((149*(T+5)+5)*(V*142080)+24)+
       (142081*(8*V+10+2*V)+1+price)+13*(149*(V*142080)*(T+5)+6)+18*(V*142080)+23
-    ∃ table : Option (Empty ⊕ P) → Pr (Option (Empty ⊕ P)) (72+H) Q prime U,
-      ∀ a W cut, IntervalWorkerExec table none lane a W budget cut := by
-  intro T H V split budget
+    ∀ a W cut, IntervalWorkerExec table none lane a W budget cut := by
+  intro T H
   let place := Fin.natAddEmb 72 (m := H)
   let bank := Fin.castAddEmb H (n := 72)
   let caller := ((Fin.natAddEmb 142082 (m := T)).trans (Fin.castAddEmb N)).trans place
@@ -183,13 +221,13 @@ theorem inheritedIntervalEntry {P U : Type} {N Q price : ℕ} (lane : Descriptor
   have distinct : [bank 60,caller 0,bank 24,bank 61,bank 59].Nodup := by
     have h (j : Fin 72) : caller 0 ≠ bank j := apart _ j
     simp [h,Ne.symm (h 60),bank.injective.eq_iff]
-  obtain ⟨host,prog,run⟩ := inheritedIntervalRecordClean lane positive capacity child place
+  obtain ⟨host,prog,run⟩ := inheritedIntervalRecordFamily (body := body) (code := code) (src := src) (dst := dst) capacity place
     (bank 24) (bank 59) (bank 60) (bank 61) distinct (fun i => ⟨apart i _,apart i _,apart i _,apart i _⟩)
   let idPort := Function.Embedding.refl (Fin (72+H))
   let table (j : Option (Empty ⊕ P)) := j.elim (embProg idPort some prog) (fun f => embProg idPort some (host f))
   refine ⟨table,?_⟩
-  intro a W cut word u S _ _ _ _ _ stored _ tmpL scratch empty
-  obtain ⟨z,F,n,exec,user,out,paid,clean,frame⟩ := run word u S stored
+  intro lane price seed blankSeed positive child V split budget a W cut word u S _ _ _ _ _ stored _ tmpL scratch empty
+  obtain ⟨z,F,n,exec,user,out,paid,clean,frame⟩ := run lane seed positive child word u S stored
     (scratch 60 (by decide) (by decide)) (scratch 61 (by decide) (by decide)) tmpL
     (scratch 59 (by decide) (by decide)) (fun i => empty _) (fun i => empty _)
     (fun i => ⟨(empty _).1.trans (blankSeed i).1.symm,(empty _).2.trans (blankSeed i).2.symm⟩)
@@ -211,5 +249,27 @@ theorem inheritedIntervalEntry {P U : Type} {N Q price : ℕ} (lane : Descriptor
   · obtain ⟨i,rfl⟩ := inside
     exact ⟨(clean i).1.trans (empty i).1.symm,(clean i).2.trans (empty i).2.symm⟩
   · exact frame j ne (fun i eq => inside ⟨i,eq⟩)
+
+theorem inheritedIntervalEntry {P U : Type} {N Q price : ℕ} (lane : Descriptor)
+    (positive : 0 < volume prime lane)
+    (capacity : let q := 7+(CyclicRowCycle.states 142080+5)+4; q+q ≤ Q)
+    {body : P → Pr P N Q prime U} {code src dst seed}
+    (blankSeed : ∀ i, seed.L i = [] ∧ seed.R i = [])
+    (child : PackedPieceHandoffWithCharge cleanupWeight (volume prime lane)
+      (fun x y => ∀ r : Fin 142080, y r.castSucc = Shared50RecursiveNodeRows.transpose
+        (one_dvd lane.rows) (x r.castSucc)) body code src dst seed price) :
+    let T := intervalSplitTapes
+    let H := 142082+T+N
+    let V := volume prime lane
+    let split : Pr Empty T Q prime U := intervalPrepare.seq
+      (foreign (liftQ (CyclicRowNormalized.splitProgram 142080 prime) capacity))
+    let budget := 4*H+(10*(V*142080)+10)+
+      (1+6*Fast.Main.mnProgPush split)*((149*(T+5)+5)*(V*142080)+24)+
+      (142081*(8*V+10+2*V)+1+price)+13*(149*(V*142080)*(T+5)+6)+18*(V*142080)+23
+    ∃ table : Option (Empty ⊕ P) → Pr (Option (Empty ⊕ P)) (72+H) Q prime U,
+      ∀ a W cut, IntervalWorkerExec table none lane a W budget cut := by
+  obtain ⟨table,run⟩ := inheritedIntervalEntryFamily (body := body) (code := code)
+    (src := src) (dst := dst) capacity
+  exact ⟨table,run lane seed blankSeed positive child⟩
 
 end IntegerMultBounds.MathlibTM2.M6.BitNode
