@@ -26,6 +26,27 @@ structure SiteBasisLayout {T : ℕ} (A B : List (FlatCoordinateSchedule.Op 16))
   fanOff : ∀ k, k ≠ owner.castAdd 2 → fan k ∉ Set.range a ∧ fan k ∉ Set.range b ∧
     fan k ∉ Set.range ports ∧ fan k ∉ Set.range base ∧ fan k ∉ Set.range out
 
+/-- Private header destinations. The two source tapes of the executing
+program are redirected to the owner, so only non-source indices coincide. -/
+structure SiteHeaderLayout {T H : ℕ} (inner : Fin T ↪ Fin H)
+    (ports : Fin (rowSwapBlock.tapes+35) ↪ Fin T) (fan : Fin (142081+2) ↪ Fin H)
+    (A B : List (FlatCoordinateSchedule.Op 16))
+    (a : Fin (FlatCoordinateCleanSchedule.tapeCount A) ↪ Fin H)
+    (b : Fin (FlatCoordinateCleanSchedule.tapeCount B) ↪ Fin H) where
+  pre : Fin (FlatCoordinateCleanSchedule.tapeCount A) ↪ Fin H
+  post : Fin (FlatCoordinateCleanSchedule.tapeCount B) ↪ Fin H
+  preOff : ∀ i j, inner i ≠ pre j
+  postOff : ∀ i j, inner i ≠ post j
+  separate : ∀ i j, pre i ≠ post j
+  owned : (WorkerBasisLayout.mk A B pre post (fun i => preOff (ports i))
+    (fun i => postOff (ports i)) separate : WorkerBasisLayout (ports.trans inner)).OwnerTapes fan
+  enters : ∀ i, i ≠ segmentSource A → a i = pre i
+  leaves : ∀ i, i ≠ segmentSource B → b i = post i
+
+def SiteHeaderLayout.worker {T H inner ports fan A B a b}
+    (s : @SiteHeaderLayout T H inner ports fan A B a b) : WorkerBasisLayout (ports.trans inner) :=
+  ⟨A,B,s.pre,s.post,fun i => s.preOff (ports i),fun i => s.postOff (ports i),s.separate⟩
+
 /-- Allocate the basis tapes and keep the prescribed owner when the worker
 is subsequently embedded into the full node. -/
 theorem placeSiteBasis {T : ℕ} (A B : List (FlatCoordinateSchedule.Op 16))
@@ -34,12 +55,22 @@ theorem placeSiteBasis {T : ℕ} (A B : List (FlatCoordinateSchedule.Op 16))
     ∃ (H : ℕ) (inner : Fin T ↪ Fin H) (fan : Fin (142081+2) ↪ Fin H)
       (a : Fin (FlatCoordinateCleanSchedule.tapeCount A) ↪ Fin H)
       (b : Fin (FlatCoordinateCleanSchedule.tapeCount B) ↪ Fin H),
+      Nonempty (SiteHeaderLayout inner ports fan A B a b) ∧
       ∀ {Z : ℕ} (place : Fin H ↪ Fin Z), SiteBasisLayout A B (a.trans place) (b.trans place)
         ((ports.trans inner).trans place) ((base.trans inner).trans place) ((out.trans inner).trans place)
         (fan.trans place) owner := by
   let src := base rowSource
-  obtain ⟨H,inner,fan,a,b,ownerAt,enter,leave,other,pre,post,_⟩ := phaseMoveBanks src owner A B
-  refine ⟨H,inner,fan,a,b,?_⟩
+  obtain ⟨H,inner,fan,a,b,ownerAt,enter,leave,other,pre,post,ra,rb,pa,pb,ab,fa,fb,sameA,sameB⟩ := phaseMoveBanks src owner A B
+  refine ⟨H,inner,fan,a,b,⟨⟨ra,rb,pa,pb,ab,?_,sameA,sameB⟩⟩,?_⟩
+  · refine ⟨?_,?_,(fun i j => fa i j),(fun i j => fb i j)⟩
+    · intro i ne j eq
+      by_cases hit : j = owner.castAdd 2
+      · subst j
+        exact layout.privatePort i ne ⟨rowSource,inner.injective (ownerAt.trans eq)⟩
+      · exact (other j hit).1 (ports i) eq.symm
+    · intro i eq
+      refine ⟨owner.castAdd 2,ownerAt.symm.trans (congrArg inner ?_)⟩
+      exact layout.shared.symm.trans (congrArg ports (Fin.ext eq.symm))
   intro Z place
   have srcAt : a (segmentSource A) = inner src := enter.trans ownerAt.symm
   have outside (k : Fin T) (ne : k ≠ src) : place (inner k) ∉ Set.range (a.trans place) := by
