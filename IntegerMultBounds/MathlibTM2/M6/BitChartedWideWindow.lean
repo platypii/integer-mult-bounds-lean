@@ -1,5 +1,7 @@
 module
 
+public import IntegerMultBounds.MathlibTM2.M6.BitWideCapacity
+
 public import IntegerMultBounds.MathlibTM2.M6.BitWideProgramJoin
 public import IntegerMultBounds.MathlibTM2.M6.BitWideStageWindow
 public import IntegerMultBounds.MathlibTM2.M6.BitWideIdleCost
@@ -20,7 +22,7 @@ def ChartedWideProgram {U K : Type} {T : ℕ} (blocks : ℕ)
     {N Q : ℕ} {P : Type} (D R : ℝ) (dst : Fin (142081+2) ↪ Fin (T+N))
     (host : Option (P ⊕ K) → Pr (Option (P ⊕ K)) (T+N) Q prime U)
     (pieces : List Piece) : Prop :=
-    ∃ states : ℕ, states ≤ Q →
+    wideNodeStates ≤ Q →
     let caller := Fin.castAddEmb N (n := T)
     let regs := registers.trans caller
     let fields := caller ∘ directory
@@ -78,8 +80,7 @@ theorem ChartedWideProgram.appendWindow {U K : Type} {T : ℕ} (blocks : ℕ)
     (installed : ∀ j : Fin idleCopies.length, IdlePackOn blocks registers directory counters split
       idleSource temp buffer D R dst host window idleCopies[j.val].2 (idleDirectoryIndex (window,j))) :
     ChartedWideProgram blocks registers directory counters split idleSource temp buffer D R dst host (pieces++[.remainder window.val]) := by
-  obtain ⟨states,build⟩ := before
-  refine ⟨states,?_⟩
+  have build := before
   intro cap caller regs fields count bank r cut reset unique so bo sb
   obtain ⟨C,full,control,seed,flat,F,table,code,cost,bound,fs,cs,fc,ff,cf,stages⟩ := build cap unique so bo sb
   let G := B+((T+N)+10)
@@ -178,10 +179,9 @@ theorem lastWideWindows {U K : Type} {T : ℕ} (blocks : ℕ)
       idleSource temp buffer D R dst host w idleCopies[j.val].2 (idleDirectoryIndex (w,j))) :
     ChartedWideProgram blocks registers directory counters split idleSource temp buffer D R dst host [.stage 8,.remainder 6,.remainder 7,.remainder 8] := by
   have stage : ChartedWideProgram blocks registers directory counters split idleSource temp buffer D R dst host [.stage 8] := by
-    obtain ⟨a,build⟩ := preparedWideStage blocks 8 registers directory counters split temp buffer D R dst host active
-    refine ⟨a,?_⟩
+    have build := preparedWideStage blocks 8 registers directory counters split temp buffer D R dst host active
     intro cap caller regs fields count bank r cut reset _ _ _ _
-    obtain ⟨H,fan,parent,src,chart,F,body,code,L,lb,fs,ps,_,fp,fc,pc,run⟩ := build cap
+    obtain ⟨H,fan,parent,src,chart,F,body,code,L,lb,fs,ps,_,fp,fc,pc,run⟩ := build ((stageStates_le 8).trans cap)
     refine ⟨H,fan,parent,src,chart,F,body,code,fun p => L p+8*p.root.width.size,?_,fs,ps,fp,fc,pc,?_⟩
     · obtain ⟨C,h⟩ := lb
       refine ⟨C+142,fun p => ?_⟩

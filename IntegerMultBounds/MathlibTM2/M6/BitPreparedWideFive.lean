@@ -21,7 +21,7 @@ theorem preparedWideFive {U K : Type} {T : ℕ} (blocks : ℕ)
     (third : WideStageOn blocks 2 registers directory counters split temp buffer D R dst host)
     (installed : ∀ j : Fin idleCopies.length, IdlePackOn blocks registers directory counters split
       idleSource temp buffer D R dst host 0 idleCopies[j.val].2 (idleDirectoryIndex (0,j))) :
-    ∃ states : ℕ, states ≤ Q →
+    wideNodeStates ≤ Q →
     let caller := Fin.castAddEmb N (n := T)
     let regs := registers.trans caller
     let fields := caller ∘ directory
@@ -59,12 +59,11 @@ theorem preparedWideFive {U K : Type} {T : ℕ} (blocks : ℕ)
         (Set.range (fun j : Fin (p.idleWidth*142080) => fun v =>
           flatWindowEquiv (p.w+1) (p.idleWidth*142080) (windowState (p.w+1) v,j)))
         (nodeProgram.take 5) (cost p+((nodeProgram.take 5).map (wideChildBill time)).sum) := by
-  obtain ⟨a,left⟩ := preparedWidePrefix blocks registers directory counters split idleSource temp buffer D R dst host first second installed
-  obtain ⟨b,right⟩ := preparedWideStage blocks 2 registers directory counters split temp buffer D R dst host third
-  refine ⟨max a b,?_⟩
+  have left := preparedWidePrefix blocks registers directory counters split idleSource temp buffer D R dst host first second installed
+  have right := preparedWideStage blocks 2 registers directory counters split temp buffer D R dst host third
   intro room caller regs fields count bank r cut reset unique so bo sb
-  obtain ⟨m,x,c,s,_,_,A,f,ac,L,lb,xs,cs,_,xc,_,_,runL⟩ := left ((le_max_left ..).trans room) unique so bo sb
-  obtain ⟨n,y,d,t,_,B,g,bc,M,mb,yt,dt,_,yd,_,_,runR⟩ := right ((le_max_right ..).trans room)
+  obtain ⟨m,x,c,s,_,_,A,f,ac,L,lb,xs,cs,_,xc,_,_,runL⟩ := left room unique so bo sb
+  obtain ⟨n,y,d,t,_,B,g,bc,M,mb,yt,dt,_,yd,_,_,runR⟩ := right ((stageStates_le 2).trans room)
   obtain ⟨place,join⟩ := wideProgramJoin x c s y d t xc xs cs yd yt dt f g ac bc
   let front := Fin.castAddEmb n (n := m)
   refine ⟨_,x.trans front,c.trans front,s.trans front,A ⊕ B,Sum.elim (fun k => embProg front Sum.inl (f k)) (fun k => embProg place Sum.inr (g k)),(embProg front Sum.inl ac).seq (embProg place Sum.inr bc),fun p => L p+M p+8*p.root.width.size,

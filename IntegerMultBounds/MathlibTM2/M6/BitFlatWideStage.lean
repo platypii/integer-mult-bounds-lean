@@ -12,6 +12,9 @@ open Shared50ModularControl (prime)
 
 noncomputable local instance flatWideStageNet : M8.Machine.Net := BinaryRadixEqualShared.supplierNet
 
+noncomputable def flatWideStates (stage : Fin 9) : ℕ :=
+  max (correctedWideStates stage) (compactFlatChartWorker stage).choose_spec.choose_spec.choose
+
 /-- Run the installed stage in the flat coordinates of the parent remainder. -/
 theorem flatWideStage {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9)
     (registers : Fin 39 ↪ Fin T) (directory : Fin 6 → Fin T) (counters : Fin 9 ↪ Fin T)
@@ -19,7 +22,7 @@ theorem flatWideStage {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9)
     {N Q : ℕ} {P : Type} (D R : ℝ) (dst : Fin (142081+2) ↪ Fin (T+N))
     (host : Option (P ⊕ K) → Pr (Option (P ⊕ K)) (T+N) Q prime U)
     (installed : WideStageOn blocks stage registers directory counters split temp buffer D R dst host) :
-    ∃ states space enterSpace leaveSpace : ℕ, states ≤ Q →
+    ∃ space enterSpace leaveSpace : ℕ, flatWideStates stage ≤ Q →
     let caller := Fin.castAddEmb N (n := T)
     let regs := registers.trans caller
     let fields := caller ∘ directory
@@ -93,9 +96,11 @@ theorem flatWideStage {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9)
           ∀ j : Fin (p.idleWidth*142080),
             let address := fun v => flatWindowEquiv (p.w+1) (p.idleWidth*142080) (windowState (p.w+1) v,j)
             readRoles address y = (Piece.stage stage).run (readRoles address x) := by
-  obtain ⟨q,space,correct⟩ := correctedWideStage blocks stage registers directory counters split temp buffer D R dst host installed
-  obtain ⟨a,b,s,charts⟩ := compactFlatChartWorker stage
-  refine ⟨max q s,space,a,b,?_⟩
+  obtain ⟨space,correct⟩ := correctedWideStage blocks stage registers directory counters split temp buffer D R dst host installed
+  let chart := compactFlatChartWorker stage
+  let a := chart.choose
+  let b := chart.choose_spec.choose
+  refine ⟨space,a,b,?_⟩
   intro cap caller regs fields count bank r cut
   obtain ⟨Z,fan,external,parent,F,body,work,bound,fp,fe,ep,run⟩ := correct ((le_max_left ..).trans cap)
   refine ⟨Z,fan,external,parent,F,body,work,?_⟩
@@ -103,7 +108,7 @@ theorem flatWideStage {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9)
   refine ⟨bound,fp,fe,ep,?_⟩
   intro A K mid entry ret chart room ea ra ca ec rc re outer table inner H embed load unload flat la ua ul fa lf uf live machine
   obtain ⟨worker,rate,coreRate,stageRun⟩ := run mid entry ret chart room ea ra ca ec rc re
-  obtain ⟨enterRate,leaveRate,code,applyChart⟩ := charts table worker embed inner load unload flat
+  obtain ⟨enterRate,leaveRate,code,applyChart⟩ := (compactFlatChartWorker stage).choose_spec.choose_spec.choose_spec table worker embed inner load unload flat
     ((le_max_right ..).trans cap) la ua ul fa lf uf
   refine ⟨code,rate,coreRate,enterRate,leaveRate,?_⟩
   intro p pos rows align off child wide recurse V time price x u S seed initial base headers scratch hl vacant

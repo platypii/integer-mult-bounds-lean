@@ -17,12 +17,11 @@ theorem InstalledWideProgram.append {U K : Type} {T : ℕ} (blocks : ℕ)
     (host : Option (P ⊕ K) → Pr (Option (P ⊕ K)) (T+N) Q prime U)
     (pieces tail : List Piece) (a : InstalledWideProgram blocks registers directory counters split idleSource temp buffer D R dst host pieces) (b : InstalledWideProgram blocks registers directory counters split idleSource temp buffer D R dst host tail) :
     InstalledWideProgram blocks registers directory counters split idleSource temp buffer D R dst host (pieces++tail) := by
-  obtain ⟨qa,build⟩ := a
-  obtain ⟨qb,win⟩ := b
-  refine ⟨max qa qb,?_⟩
+  have build := a
+  have win := b
   intro cap caller regs fields count bank r cut reset unique so bo sb
-  obtain ⟨m,x,c,src,A,f,ac,L,lb,xs,cs,xc,left⟩ := build ((le_max_left qa qb).trans cap) unique so bo sb
-  obtain ⟨n,y,e,t,B,g,bc,M,mb,yt,et,ye,right⟩ := win ((le_max_right qa qb).trans cap) unique so bo sb
+  obtain ⟨m,x,c,src,A,f,ac,L,lb,xs,cs,xc,left⟩ := build cap unique so bo sb
+  obtain ⟨n,y,e,t,B,g,bc,M,mb,yt,et,ye,right⟩ := win cap unique so bo sb
   obtain ⟨place,join⟩ := wideProgramJoin x c src y e t xc xs cs ye yt et f g ac bc
   let front := Fin.castAddEmb n (n := m)
   let body := Sum.elim (fun k => embProg front Sum.inl (f k)) (fun k => embProg place Sum.inr (g k))
@@ -61,10 +60,9 @@ theorem preparedLastStages {U K : Type} {T : ℕ} (blocks : ℕ)
   let Segment := InstalledWideProgram blocks registers directory counters split idleSource temp buffer D R dst host
   have middle := preparedWideMiddle blocks registers directory counters split idleSource temp buffer D R dst host active idle
   have seventh : Segment [.stage 7] := by
-    obtain ⟨a,build⟩ := preparedWideStage blocks 7 registers directory counters split temp buffer D R dst host (active 7)
-    refine ⟨a,?_⟩
+    have build := preparedWideStage blocks 7 registers directory counters split temp buffer D R dst host (active 7)
     intro cap caller regs fields count bank r cut reset _ _ _ _
-    obtain ⟨H,fan,parent,src,_,F,body,code,L,lb,fs,ps,_,fp,_,_,run⟩ := build cap
+    obtain ⟨H,fan,parent,src,_,F,body,code,L,lb,fs,ps,_,fp,_,_,run⟩ := build ((stageStates_le 7).trans cap)
     refine ⟨H,fan,parent,src,F,body,code,fun p => L p+8*p.root.width.size,?_,fs,ps,fp,?_⟩
     · obtain ⟨C,h⟩ := lb
       refine ⟨C+142,fun p => ?_⟩
@@ -87,8 +85,7 @@ theorem preparedLastStages {U K : Type} {T : ℕ} (blocks : ℕ)
     rw [stageCharge]
     exact paid
   have eighth : Segment [.stage 8,.remainder 6,.remainder 7,.remainder 8] := by
-    obtain ⟨a,build⟩ := lastWideWindows blocks registers directory counters split idleSource temp buffer D R dst host (active 8) idle
-    refine ⟨a,?_⟩
+    have build := lastWideWindows blocks registers directory counters split idleSource temp buffer D R dst host (active 8) idle
     intro cap caller regs fields count bank r cut reset unique so bo sb
     obtain ⟨H,fan,parent,src,_,F,body,code,L,lb,fs,ps,fp,_,_,run⟩ := build cap unique so bo sb
     refine ⟨H,fan,parent,src,F,body,code,L,lb,fs,ps,fp,?_⟩
@@ -110,13 +107,13 @@ theorem InstalledWideProgram.bank {U K : Type} {T : ℕ} (blocks : ℕ)
     (kind : (∃ d s, piece = .bridge d s) ∨ piece = .exchangeSides)
     (before : InstalledWideProgram blocks registers directory counters split idleSource temp buffer D R dst host pieces) :
     InstalledWideProgram blocks registers directory counters split idleSource temp buffer D R dst host (pieces++[piece]) := by
-  obtain ⟨a,build⟩ := before
-  obtain ⟨b,append⟩ := wideProgramBridge piece mem kind
-  refine ⟨max a b,?_⟩
+  have build := before
+  have worker := wideProgramBridge piece mem kind
+  have needed : worker.choose ≤ wideNodeStates := (le_max_right ..).trans (bankStates_le piece mem kind)
   intro room caller regs fields count bank r cut reset unique so bo sb
   obtain ⟨H,fan,parent,source,F,body,prog,L,bound,fs,ps,fp,run⟩ := build
-    ((le_max_left ..).trans room) unique so bo sb
-  obtain ⟨code,rate,finish⟩ := append body prog fan parent source fp fs ((le_max_right ..).trans room)
+    room unique so bo sb
+  obtain ⟨code,rate,finish⟩ := worker.choose_spec body prog fan parent source fp fs (needed.trans room)
   let front := Fin.castAddEmb 2 (n := H)
   refine ⟨_,fan.trans front,parent.trans front,source.trans front,F,fun f => embProg front id (body f),code,
     fun p => L p+rate*p.cells,?_,fun i j => front.injective.ne (fs i j),fun i j => front.injective.ne (ps i j),
@@ -150,8 +147,7 @@ theorem preparedWideNode {U K : Type} {T : ℕ} (blocks : ℕ)
     InstalledWideProgram blocks registers directory counters split idleSource temp buffer D R dst host nodeProgram := by
   have core := preparedLastStages blocks registers directory counters split idleSource temp buffer D R dst host active idle
   have before : InstalledWideProgram blocks registers directory counters split idleSource temp buffer D R dst host (nodeProgram.take 25) := by
-    obtain ⟨a,build⟩ := core
-    refine ⟨a,?_⟩
+    have build := core
     intro cap caller regs fields count bank r cut reset unique so bo sb
     obtain ⟨H,fan,parent,src,F,body,code,L,lb,fs,ps,fp,run⟩ := build cap unique so bo sb
     refine ⟨H,fan,parent,src,F,body,code,L,lb,fs,ps,fp,?_⟩

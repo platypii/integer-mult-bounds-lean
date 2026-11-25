@@ -1,5 +1,7 @@
 module
 
+public import IntegerMultBounds.MathlibTM2.M6.BitWideCapacity
+
 public import IntegerMultBounds.MathlibTM2.M6.BitWideProgramJoin
 public import IntegerMultBounds.MathlibTM2.M6.BitWideStageWindow
 public import IntegerMultBounds.MathlibTM2.M6.BitWideIdleCost
@@ -23,7 +25,7 @@ theorem preparedStageWindow {U K : Type} {T : ℕ} (blocks : ℕ) (stage window 
     (active : WideStageOn blocks stage registers directory counters split temp buffer D R dst host)
     (installed : ∀ j : Fin idleCopies.length, IdlePackOn blocks registers directory counters split
       idleSource temp buffer D R dst host window idleCopies[j.val].2 (idleDirectoryIndex (window,j))) :
-    ∃ states : ℕ, states ≤ Q →
+    wideNodeStates ≤ Q →
     let caller := Fin.castAddEmb N (n := T)
     let regs := registers.trans caller
     let fields := caller ∘ directory
@@ -62,10 +64,9 @@ theorem preparedStageWindow {U K : Type} {T : ℕ} (blocks : ℕ) (stage window 
           flatWindowEquiv (p.w+1) (p.idleWidth*142080) (windowState (p.w+1) v,j)))
         [.stage stage,.remainder window.val]
         (cost p+wideChildBill time (.stage stage)+∑ j : Fin idleCopies.length, time (idx j).val) := by
-  obtain ⟨states,build⟩ := preparedWideStage blocks stage registers directory counters split temp buffer D R dst host active
-  refine ⟨states,?_⟩
+  have build := preparedWideStage blocks stage registers directory counters split temp buffer D R dst host active
   intro cap caller regs fields count bank r cut reset unique so bo sb
-  obtain ⟨C,full,control,seed,flat,F,table,code,cost,bound,fs,cs,sf,fc,ff,cf,stages⟩ := build cap
+  obtain ⟨C,full,control,seed,flat,F,table,code,cost,bound,fs,cs,sf,fc,ff,cf,stages⟩ := build ((stageStates_le stage).trans cap)
   let G := B+((T+N)+10)
   let front := Fin.castAddEmb G (n := C)
   obtain ⟨idle,setup,swaps,rate,run⟩ := wideStageWindow blocks registers directory counters split idleSource temp buffer D R

@@ -21,7 +21,7 @@ theorem preparedWideSeven {U K : Type} {T : ℕ} (blocks : ℕ)
     (third : WideStageOn blocks 2 registers directory counters split temp buffer D R dst host)
     (installed : ∀ w : Fin 9, ∀ j : Fin idleCopies.length, IdlePackOn blocks registers directory counters split
       idleSource temp buffer D R dst host w idleCopies[j.val].2 (idleDirectoryIndex (w,j))) :
-    ∃ states : ℕ, states ≤ Q →
+    wideNodeStates ≤ Q →
     let caller := Fin.castAddEmb N (n := T)
     let regs := registers.trans caller
     let fields := caller ∘ directory
@@ -59,13 +59,13 @@ theorem preparedWideSeven {U K : Type} {T : ℕ} (blocks : ℕ)
         (Set.range (fun j : Fin (p.idleWidth*142080) => fun v =>
           flatWindowEquiv (p.w+1) (p.idleWidth*142080) (windowState (p.w+1) v,j)))
         (nodeProgram.take 7) (cost p+((nodeProgram.take 7).map (wideChildBill time)).sum) := by
-  obtain ⟨a,build⟩ := preparedWideSix blocks registers directory counters split idleSource temp buffer D R dst host first second third installed
-  obtain ⟨b,append⟩ := wideProgramBridge (.bridge 0 1) (by simp [nodeProgram]) (Or.inl ⟨0,1,rfl⟩)
-  refine ⟨max a b,?_⟩
+  have build := preparedWideSix blocks registers directory counters split idleSource temp buffer D R dst host first second third installed
+  have worker := wideProgramBridge (.bridge 0 1) (by simp [nodeProgram]) (Or.inl ⟨0,1,rfl⟩)
+  have needed : worker.choose ≤ wideNodeStates := (le_max_right ..).trans (bankStates_le (.bridge 0 1) (by simp [nodeProgram]) (Or.inl ⟨0,1,rfl⟩))
   intro room caller regs fields count bank r cut reset unique so bo sb
   obtain ⟨H,fan,parent,source,F,body,prog,L,bound,fs,ps,fp,run⟩ := build
-    ((le_max_left ..).trans room) unique so bo sb
-  obtain ⟨code,rate,finish⟩ := append body prog fan parent source fp fs ((le_max_right ..).trans room)
+    room unique so bo sb
+  obtain ⟨code,rate,finish⟩ := worker.choose_spec body prog fan parent source fp fs (needed.trans room)
   let front := Fin.castAddEmb 2 (n := H)
   refine ⟨_,fan.trans front,parent.trans front,source.trans front,F,fun f => embProg front id (body f),code,
     fun p => L p+rate*p.cells,?_,fun i j => front.injective.ne (fs i j),fun i j => front.injective.ne (ps i j),

@@ -1,5 +1,7 @@
 module
 
+public import IntegerMultBounds.MathlibTM2.M6.BitWideCapacity
+
 public import IntegerMultBounds.MathlibTM2.M6.BitWideStageJoin
 
 @[expose] public section
@@ -18,7 +20,7 @@ theorem preparedWidePair {U K : Type} {T : ℕ} (blocks : ℕ) (a b : Fin 9)
     (host : Option (P ⊕ K) → Pr (Option (P ⊕ K)) (T+N) Q prime U)
     (first : WideStageOn blocks a registers directory counters split temp buffer D R dst host)
     (second : WideStageOn blocks b registers directory counters split temp buffer D R dst host) :
-    ∃ states : ℕ, states ≤ Q →
+    wideNodeStates ≤ Q →
     let caller := Fin.castAddEmb N (n := T)
     let regs := registers.trans caller
     let fields := caller ∘ directory
@@ -65,12 +67,11 @@ theorem preparedWidePair {U K : Type} {T : ℕ} (blocks : ℕ) (a b : Fin 9)
             let addr := fun v =>
               flatWindowEquiv (p.w+1) (p.idleWidth*142080) (windowState (p.w+1) v,j)
             readRoles addr y = (Piece.stage b).run ((Piece.stage a).run (readRoles addr x)) := by
-  obtain ⟨qa,left⟩ := preparedWideStage blocks a registers directory counters split temp buffer D R dst host first
-  obtain ⟨qb,right⟩ := preparedWideStage blocks b registers directory counters split temp buffer D R dst host second
-  refine ⟨max qa qb,?_⟩
+  have left := preparedWideStage blocks a registers directory counters split temp buffer D R dst host first
+  have right := preparedWideStage blocks b registers directory counters split temp buffer D R dst host second
   intro cap caller regs fields count bank r cut
-  obtain ⟨m,x,p,s,ca,A,leftBody,lprog,lc,lb,xs,ps,sc,xp,xc,pc,runA⟩ := left ((le_max_left ..).trans cap)
-  obtain ⟨n,y,q,t,cb,B,rightBody,rprog,rc,rb,yt,qt,tc,yq,yc,qc,runB⟩ := right ((le_max_right ..).trans cap)
+  obtain ⟨m,x,p,s,ca,A,leftBody,lprog,lc,lb,xs,ps,sc,xp,xc,pc,runA⟩ := left ((stageStates_le a).trans cap)
+  obtain ⟨n,y,q,t,cb,B,rightBody,rprog,rc,rb,yt,qt,tc,yq,yc,qc,runB⟩ := right ((stageStates_le b).trans cap)
   obtain ⟨place,owners,parents,sources,privateTape⟩ := wideStageJoin x p s y q t xp xs ps yq yt qt
   let front := Fin.castAddEmb n (n := m)
   let live := x.trans front

@@ -16,7 +16,7 @@ def InstalledWideProgram {U K : Type} {T : ℕ} (blocks : ℕ)
     {N Q : ℕ} {P : Type} (D R : ℝ) (dst : Fin (142081+2) ↪ Fin (T+N))
     (host : Option (P ⊕ K) → Pr (Option (P ⊕ K)) (T+N) Q prime U)
     (pieces : List Piece) : Prop :=
-    ∃ states : ℕ, states ≤ Q →
+    wideNodeStates ≤ Q →
     let caller := Fin.castAddEmb N (n := T)
     let regs := registers.trans caller
     let fields := caller ∘ directory
@@ -67,14 +67,14 @@ theorem appendStageWindowBridge {U K : Type} {T : ℕ} (blocks : ℕ)
     (idle : ∀ j : Fin idleCopies.length, IdlePackOn blocks registers directory counters split
       idleSource temp buffer D R dst host window idleCopies[j.val].2 (idleDirectoryIndex (window,j))) :
     InstalledWideProgram blocks registers directory counters split idleSource temp buffer D R dst host ((pieces ++ [.stage stage,.remainder window.val]) ++ [.bridge d s]) := by
-  obtain ⟨a,build⟩ := before
-  obtain ⟨b,win⟩ := preparedStageWindow blocks stage window registers directory counters split idleSource temp buffer D R dst host active idle
-  obtain ⟨k,bridge⟩ := wideProgramBridge (.bridge d s) scheduled (Or.inl ⟨d,s,rfl⟩)
-  refine ⟨max (max a b) k,?_⟩
+  have build := before
+  have win := preparedStageWindow blocks stage window registers directory counters split idleSource temp buffer D R dst host active idle
+  have worker := wideProgramBridge (.bridge d s) scheduled (Or.inl ⟨d,s,rfl⟩)
+  have needed : worker.choose ≤ wideNodeStates := (le_max_right ..).trans (bankStates_le (.bridge d s) scheduled (Or.inl ⟨d,s,rfl⟩))
   intro room caller regs fields count bank r cut reset unique so bo sb
-  have cap := (le_max_left (max a b) k).trans room
-  obtain ⟨m,x,c,src,A,f,ac,L,lb,xs,cs,xc,left⟩ := build ((le_max_left ..).trans cap) unique so bo sb
-  obtain ⟨n,y,e,t,B,g,bc,M,mb,yt,et,ye,right⟩ := win ((le_max_right ..).trans cap) unique so bo sb
+  have cap := room
+  obtain ⟨m,x,c,src,A,f,ac,L,lb,xs,cs,xc,left⟩ := build cap unique so bo sb
+  obtain ⟨n,y,e,t,B,g,bc,M,mb,yt,et,ye,right⟩ := win cap unique so bo sb
   obtain ⟨place,join⟩ := wideProgramJoin x c src y e t xc xs cs ye yt et f g ac bc
   let front := Fin.castAddEmb n (n := m)
   let body := Sum.elim (fun k => embProg front Sum.inl (f k)) (fun k => embProg place Sum.inr (g k))
@@ -82,8 +82,8 @@ theorem appendStageWindowBridge {U K : Type} {T : ℕ} (blocks : ℕ)
   let live := x.trans front
   let parent := c.trans front
   let source := src.trans front
-  obtain ⟨code,rate,finish⟩ := bridge body prog live parent source (fun i j => front.injective.ne (xc i j))
-    (fun i j => front.injective.ne (xs i j)) ((le_max_right ..).trans room)
+  obtain ⟨code,rate,finish⟩ := worker.choose_spec body prog live parent source (fun i j => front.injective.ne (xc i j))
+    (fun i j => front.injective.ne (xs i j)) (needed.trans room)
   let ext := Fin.castAddEmb 2 (n := m+n)
   let emb := front.trans ext
   refine ⟨_,live.trans ext,parent.trans ext,source.trans ext,_,fun k => embProg ext id (body k),code,
@@ -127,8 +127,7 @@ theorem preparedWideMiddle {U K : Type} {T : ℕ} (blocks : ℕ)
       idleSource temp buffer D R dst host w idleCopies[j.val].2 (idleDirectoryIndex (w,j))) :
     InstalledWideProgram blocks registers directory counters split idleSource temp buffer D R dst host (nodeProgram.take 19) := by
   have start : InstalledWideProgram blocks registers directory counters split idleSource temp buffer D R dst host (nodeProgram.take 7) := by
-    obtain ⟨a,build⟩ := preparedWideSeven blocks registers directory counters split idleSource temp buffer D R dst host (active 0) (active 1) (active 2) idle
-    refine ⟨a,?_⟩
+    have build := preparedWideSeven blocks registers directory counters split idleSource temp buffer D R dst host (active 0) (active 1) (active 2) idle
     intro cap caller regs fields count bank r cut reset unique so bo sb
     obtain ⟨H,fan,parent,src,F,body,code,cost,bound,fs,ps,fp,run⟩ := build cap unique so bo sb
     refine ⟨H,fan,parent,src,F,body,code,cost,bound,fs,ps,fp,?_⟩

@@ -11,6 +11,9 @@ open Shared50ModularControl (prime)
 
 noncomputable local instance correctedWideStageNet : M8.Machine.Net := BinaryRadixEqualShared.supplierNet
 
+noncomputable def correctedWideStates (stage : Fin 9) : ℕ :=
+  (compactCorrectedFanWorker stage).choose
+
 /-- Correct the installed wide stage on entry and exit to obtain its action on borrowed stage coordinates. -/
 theorem correctedWideStage {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9)
     (registers : Fin 39 ↪ Fin T) (directory : Fin 6 → Fin T) (counters : Fin 9 ↪ Fin T)
@@ -18,7 +21,7 @@ theorem correctedWideStage {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9)
     {N Q : ℕ} {P : Type} (D R : ℝ) (dst : Fin (142081+2) ↪ Fin (T+N))
     (host : Option (P ⊕ K) → Pr (Option (P ⊕ K)) (T+N) Q prime U)
     (installed : WideStageOn blocks stage registers directory counters split temp buffer D R dst host) :
-    ∃ states space : ℕ, states ≤ Q →
+    ∃ space : ℕ, correctedWideStates stage ≤ Q →
     let caller := Fin.castAddEmb N (n := T)
     let regs := registers.trans caller
     let fields := caller ∘ directory
@@ -77,8 +80,8 @@ theorem correctedWideStage {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9)
           (∀ l, (∀ i, mid (full i) ≠ l) → (∀ i, entry i ≠ l) → (∀ i, ret i ≠ l) →
             G.L (l.castAdd _) = S.L (l.castAdd _) ∧ G.R (l.castAdd _) = S.R (l.castAdd _)) ∧
           ∀ (b : Fin p.B) (t : Fin p.stageFactor) (g : LabelPadding.Label 64 (p.w+1)), borrowedStageRead stage b t g y = (Piece.stage stage).run (borrowedStageRead stage b t g x) := by
-  obtain ⟨states,space,correct⟩ := compactCorrectedFanWorker stage
-  refine ⟨states,space,?_⟩
+  obtain ⟨space,correct⟩ := (compactCorrectedFanWorker stage).choose_spec
+  refine ⟨space,?_⟩
   intro cap caller regs fields count bank r cut
   obtain ⟨Z,fan,external,parent,F,body,worker,work,bound,fp,fe,ep,run⟩ := installed
   let place := (Fin.castAddEmb 273 (n := Z)).trans (Fin.castAddEmb LeafCore.small)

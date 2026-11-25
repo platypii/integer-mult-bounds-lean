@@ -133,7 +133,7 @@ theorem installedBasisInterval {U K : Type} {T : ℕ} (blocks : ℕ)
     (unique : (parentMoveReset ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers) directory (registers 38) counters temp buffer).Nodup)
     (sourceOff : source ∉ parentMoveReset ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers) directory (registers 38) counters temp buffer) :
     ∃ states : ℕ, ∀ {Q : ℕ}, states ≤ Q →
-    ∃ (N : ℕ) (P : Type) (D R : ℝ),
+    ∃ (N : ℕ) (P : Type) (minLocal minLeaf : ℝ),
     let caller := Fin.castAddEmb N (n := T)
     let regs := registers.trans caller
     let fields := caller ∘ directory
@@ -157,6 +157,7 @@ theorem installedBasisInterval {U K : Type} {T : ℕ} (blocks : ℕ)
     rowSwapBlock.states ≤ Q →
     ∀ (wide : Prog) (workers : K → Prog), ∃ (dst : Fin (142081+2) ↪ Fin (T+N)) (host : Label → Prog),
     (∀ k, host (some (.inr k)) = workers k) ∧
+    ∀ D R : ℝ, minLocal ≤ D → minLeaf ≤ R →
     HeaderRowClosure host none wide (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
       dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))
       blocks D R ∧
@@ -172,11 +173,14 @@ theorem installedBasisInterval {U K : Type} {T : ℕ} (blocks : ℕ)
   refine ⟨max q (Finset.univ.sup need),?_⟩
   intro Q enough
   obtain ⟨room,allFit⟩ := max_le_iff.mp enough
-  obtain ⟨N,P,D,R,install⟩ := build room
-  refine ⟨N,P,D,R,?_⟩
+  obtain ⟨N,P,minLocal,minLeaf,install⟩ := build room
+  refine ⟨N,P,minLocal,minLeaf,?_⟩
   intro caller regs fields count bank payload tmp buf r cut place Label Prog fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity wide workers
-  obtain ⟨dst,host,children,labels,closure,run⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity wide workers
-  refine ⟨dst,host,labels,closure,⟨children,run⟩,?_⟩
+  obtain ⟨dst,host,children,labels,rates⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity wide workers
+  refine ⟨dst,host,labels,?_⟩
+  intro D R localRoom leafRoom
+  obtain ⟨closure,run⟩ := rates D R localRoom leafRoom
+  refine ⟨closure,⟨children,run⟩,?_⟩
   unfold BasisIntervalsOn
   intro _caller _regs _fields _count _bank _payload _tmp _buf _r _cut _place _Label
   intro H worker ports owner share table stage phase j spec src

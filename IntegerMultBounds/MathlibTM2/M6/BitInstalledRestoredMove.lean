@@ -95,7 +95,7 @@ theorem installedRestoredMove {U K : Type} {T : ℕ} (blocks : ℕ)
     (unique : (parentMoveReset ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers) directory (registers 38) counters temp buffer).Nodup)
     (sourceOff : source ∉ parentMoveReset ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers) directory (registers 38) counters temp buffer) :
     ∃ states : ℕ, ∀ {Q : ℕ}, states ≤ Q →
-    ∃ (N : ℕ) (P : Type) (D R : ℝ),
+    ∃ (N : ℕ) (P : Type) (minLocal minLeaf : ℝ),
     let caller := Fin.castAddEmb N (n := T)
     let regs := registers.trans caller
     let fields := caller ∘ directory
@@ -119,6 +119,7 @@ theorem installedRestoredMove {U K : Type} {T : ℕ} (blocks : ℕ)
     (let q := 7+(CyclicRowCycle.states 142080+5)+4; q+q ≤ Q) →
     ∀ (wide : Prog) (workers : K → Prog), ∃ (dst : Fin (142081+2) ↪ Fin (T+N)) (host : Label → Prog) (code : Fin nodeChildren5.length → Pr Label ((T+N)+10) Q prime U),
     (∀ k, host (some (.inr k)) = workers k) ∧
+    ∀ D R : ℝ, minLocal ≤ D → minLeaf ≤ R →
     HeaderRowClosure host none wide (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
       dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))
       blocks D R ∧
@@ -128,11 +129,11 @@ theorem installedRestoredMove {U K : Type} {T : ℕ} (blocks : ℕ)
   obtain ⟨q,build⟩ := installedBandMove (U := U) (K := K) blocks registers directory counters split source temp buffer slots unique sourceOff
   refine ⟨q,?_⟩
   intro Q room
-  obtain ⟨N,P,D,R,install⟩ := build room
-  refine ⟨N,P,D,R,?_⟩
+  obtain ⟨N,P,minLocal,minLeaf,install⟩ := build room
+  refine ⟨N,P,minLocal,minLeaf,?_⟩
   intro caller regs fields count bank payload tmp buf r cut reset place Label Prog fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity wide workers
   obtain ⟨dst,raw,table⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity
-  obtain ⟨host,labels,closure,execute⟩ := table wide workers
+  obtain ⟨host,labels,rates⟩ := table wide workers
   have mapped : slots.map caller = reset := by
     simp only [slots,reset,parentMoveReset,parentMoveScratch,List.map_append,List.map_ofFn,List.map_cons,List.map_nil]
     rfl
@@ -140,7 +141,10 @@ theorem installedRestoredMove {U K : Type} {T : ℕ} (blocks : ℕ)
   have inject : Function.Injective (parentMoveHeaders r fields cut) :=
     List.nodup_ofFn.mp (List.nodup_append.mp nd).1
   choose code run using fun i => scheduledMoveResetReturn host (raw i) r fields cut count tmp buf inject
-  refine ⟨dst,host,code,labels,closure,?_⟩
+  refine ⟨dst,host,code,labels,?_⟩
+  intro D R localRoom leafRoom
+  obtain ⟨closure,execute⟩ := rates D R localRoom leafRoom
+  refine ⟨closure,?_⟩
   unfold RestoredChildPrograms
   intro caller regs fields count bank payload tmp buf r cut place
   intro i p c child pos rows label root depth path cutoff active childCall x u initial S controls archive data bl br off record mass suffix

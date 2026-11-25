@@ -265,7 +265,7 @@ theorem installedWideStages {U K : Type} {T : ℕ} (blocks : ℕ)
     (unique : (parentMoveReset ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers) directory (registers 38) counters temp buffer).Nodup)
     (sourceOff : source ∉ parentMoveReset ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers) directory (registers 38) counters temp buffer) :
     ∃ states : ℕ, ∀ {Q : ℕ}, states ≤ Q →
-    ∃ (N : ℕ) (P : Type) (D R : ℝ),
+    ∃ (N : ℕ) (P : Type) (minLocal minLeaf : ℝ),
     let caller := Fin.castAddEmb N (n := T)
     let regs := registers.trans caller
     let fields := caller ∘ directory
@@ -288,6 +288,7 @@ theorem installedWideStages {U K : Type} {T : ℕ} (blocks : ℕ)
     rowSwapBlock.states ≤ Q → columnCapacity ≤ Q →
     ∀ (wide : Prog) (workers : K → Prog), ∃ (dst : Fin (142081+2) ↪ Fin (T+N)) (host : Label → Prog),
     (∀ k, host (some (.inr k)) = workers k) ∧
+    ∀ D R : ℝ, minLocal ≤ D → minLeaf ≤ R →
     HeaderRowClosure host none wide (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
       dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))
       blocks D R ∧
@@ -296,11 +297,14 @@ theorem installedWideStages {U K : Type} {T : ℕ} (blocks : ℕ)
   obtain ⟨states,build⟩ := installedStageBlocks (U := U) (K := K) blocks registers directory counters split source temp buffer unique sourceOff
   refine ⟨states,?_⟩
   intro Q room
-  obtain ⟨N,P,D,R,install⟩ := build room
-  refine ⟨N,P,D,R,?_⟩
+  obtain ⟨N,P,minLocal,minLeaf,install⟩ := build room
+  refine ⟨N,P,minLocal,minLeaf,?_⟩
   intro caller regs fields count bank payload tmp buf r cut Label Prog fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity columnCap wide workers
-  obtain ⟨dst,host,labels,closure,children,copy,scalar⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity wide workers
-  refine ⟨dst,host,labels,closure,?_,fun stage => ?_⟩
+  obtain ⟨dst,host,labels,rates⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity wide workers
+  refine ⟨dst,host,labels,?_⟩
+  intro D R localRoom leafRoom
+  obtain ⟨closure,children,copy,scalar⟩ := rates D R localRoom leafRoom
+  refine ⟨closure,?_,fun stage => ?_⟩
   · obtain ⟨program,run⟩ := children
     intro stage j
     exact installedIdlePack blocks registers directory counters split source temp buffer sourceOff D R dst host

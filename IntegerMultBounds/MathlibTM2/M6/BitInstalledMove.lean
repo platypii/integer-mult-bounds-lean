@@ -36,7 +36,7 @@ theorem installedBandMove {U K : Type} {T : ℕ} (blocks : ℕ)
     (split : Fin (intervalSplitTapes+1) ↪ Fin T) (source temp buffer : Fin T)
     (scratchPorts : List (Fin T)) (unique : scratchPorts.Nodup) (sourceOff : source ∉ scratchPorts) :
     ∃ states : ℕ, ∀ {Q : ℕ}, states ≤ Q →
-    ∃ (N : ℕ) (P : Type) (D R : ℝ),
+    ∃ (N : ℕ) (P : Type) (minLocal minLeaf : ℝ),
     let caller := Fin.castAddEmb N (n := T)
     let reset := scratchPorts.map caller
     let regs := registers.trans caller
@@ -59,6 +59,7 @@ theorem installedBandMove {U K : Type} {T : ℕ} (blocks : ℕ)
     (let q := 7+(CyclicRowCycle.states 142080+5)+4; q+q ≤ Q) →
     ∃ (dst : Fin (142081+2) ↪ Fin (T+N)) (code : Fin nodeChildren5.length → Prog), ∀ (wide : Prog) (workers : K → Prog), ∃ host : Label → Prog,
     (∀ k, host (some (.inr k)) = workers k) ∧
+    ∀ D R : ℝ, minLocal ≤ D → minLeaf ≤ R →
     HeaderRowClosure host none wide (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
       dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))
       blocks D R ∧
@@ -99,8 +100,8 @@ theorem installedBandMove {U K : Type} {T : ℕ} (blocks : ℕ)
   obtain ⟨q,build⟩ := installedHeaderRowDispatch (U := U) (K := K) (T := T) blocks
   refine ⟨q,?_⟩
   intro Q room
-  obtain ⟨N,P,D,R,install⟩ := build room
-  refine ⟨N,P,D,R,?_⟩
+  obtain ⟨N,P,minLocal,minLeaf,install⟩ := build room
+  refine ⟨N,P,minLocal,minLeaf,?_⟩
   intro caller reset regs fields count bank payload tmp buf r cut Label Prog fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity
   let fan := (withHelperPort (intervalOwners 142080)).trans split
   let localRegs := (Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers
@@ -136,9 +137,11 @@ theorem installedBandMove {U K : Type} {T : ℕ} (blocks : ℕ)
   have ports : moveSeedHeaders r fields cut = fun j => caller (headers j) := by
     funext j
     fin_cases j <;> rfl
-  refine ⟨host,labels,?_,?_⟩
+  refine ⟨host,labels,?_⟩
+  intro D R localRoom leafRoom
+  refine ⟨?_,?_⟩
   · rw [ports]
-    exact (run D R le_rfl le_rfl).2
+    exact (run D R localRoom leafRoom).2
   intro i p c child positive rows label root depth path cutEq active width x u S data left free tl tr br empty clock radix middle fresh inherited cutoff off record mass vacant
   let privateTape := Set.range (Fin.natAddEmb T (m := N))
   have separate (j : Fin T) (k : Fin N) : caller j ≠ k.natAdd T := by
@@ -152,7 +155,7 @@ theorem installedBandMove {U K : Type} {T : ℕ} (blocks : ℕ)
       c (cutoffTreeBudget D R c.cutoff (c.depth-c.path.length) c.node) := by
     by_cases fits : 49*(nodeChildren5[i.val]*(p.w+1)) ≤ 4096*p.cutoff
     · rw [ports]
-      exact (run D R le_rfl le_rfl).1 c ⟨root ▸ positive,by simpa only [depth,root] using rows,root ▸ label,active⟩ ((scheduledChildBand_iff p c i child cutEq).2 fits)
+      exact (run D R localRoom leafRoom).1 c ⟨root ▸ positive,by simpa only [depth,root] using rows,root ▸ label,active⟩ ((scheduledChildBand_iff p c i child cutEq).2 fits)
     · exact width (Nat.lt_of_not_ge fits)
   obtain ⟨v,E,n,exec,user,bill,out,outputSize⟩ := execute i host none p c child x u S data left free tl tr br empty clock radix middle fresh inherited cutoff off privateTape
     (by rintro _ ⟨k,rfl⟩; exact ⟨fun j => separate _ _,(separate _ _).symm,fun j => (separate _ _).symm⟩)

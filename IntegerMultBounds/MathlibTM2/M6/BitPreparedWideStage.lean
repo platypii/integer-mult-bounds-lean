@@ -11,6 +11,10 @@ open Shared50ModularControl (prime)
 
 noncomputable local instance preparedStageNet : M8.Machine.Net := BinaryRadixEqualShared.supplierNet
 
+/-- The state requirement depends only on the stage, before the host is chosen. -/
+noncomputable def preparedWideStates (stage : Fin 9) : ℕ :=
+  max (flatWideStates stage) ((fun {q : ℕ} (_ : Program 38 q prime) => q) (RecursiveRowsNodeHeaders.program 142080))
+
 /-- Prepare and execute the installed stage from the live parent and nine source words. -/
 theorem preparedWideStage {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9)
     (registers : Fin 39 ↪ Fin T) (directory : Fin 6 → Fin T) (counters : Fin 9 ↪ Fin T)
@@ -18,7 +22,7 @@ theorem preparedWideStage {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9)
     {N Q : ℕ} {P : Type} (D R : ℝ) (dst : Fin (142081+2) ↪ Fin (T+N))
     (host : Option (P ⊕ K) → Pr (Option (P ⊕ K)) (T+N) Q prime U)
     (installed : WideStageOn blocks stage registers directory counters split temp buffer D R dst host) :
-    ∃ states : ℕ, states ≤ Q →
+    preparedWideStates stage ≤ Q →
     let caller := Fin.castAddEmb N (n := T)
     let regs := registers.trans caller
     let fields := caller ∘ directory
@@ -65,9 +69,8 @@ theorem preparedWideStage {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9)
             let addr := fun v =>
               flatWindowEquiv (p.w+1) (p.idleWidth*142080) (windowState (p.w+1) v,j)
             readRoles addr y = (Piece.stage stage).run (readRoles addr x) := by
-  obtain ⟨q,K,E,Rt,install⟩ := flatWideStage blocks stage registers directory counters split temp buffer D R dst host installed
+  obtain ⟨K,E,Rt,install⟩ := flatWideStage blocks stage registers directory counters split temp buffer D R dst host installed
   let hdr := (fun {q : ℕ} (_ : Program 38 q prime) => q) (RecursiveRowsNodeHeaders.program 142080)
-  refine ⟨max q hdr,?_⟩
   intro cap caller regs fields count bank r cut
   obtain ⟨Z,fan,external,parent,F,body,work,bound,fp,fe,ep,compile⟩ := install ((le_max_left ..).trans cap)
   let B := rowSwapBlock.tapes+35

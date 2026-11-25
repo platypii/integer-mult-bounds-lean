@@ -25,7 +25,7 @@ theorem preparedWidePrefix {U K : Type} {T : ℕ} (blocks : ℕ)
     (second : WideStageOn blocks 1 registers directory counters split temp buffer D R dst host)
     (installed : ∀ j : Fin idleCopies.length, IdlePackOn blocks registers directory counters split
       idleSource temp buffer D R dst host 0 idleCopies[j.val].2 (idleDirectoryIndex (0,j))) :
-    ∃ states : ℕ, states ≤ Q →
+    wideNodeStates ≤ Q →
     let caller := Fin.castAddEmb N (n := T)
     let regs := registers.trans caller
     let fields := caller ∘ directory
@@ -74,11 +74,11 @@ theorem preparedWidePrefix {U K : Type} {T : ℕ} (blocks : ℕ)
             let addr := fun v =>
               flatWindowEquiv (p.w+1) (p.idleWidth*142080) (windowState (p.w+1) v,j)
             readRoles addr y = runPieces (nodeProgram.take 4) (readRoles addr x) := by
-  obtain ⟨states,pair⟩ := preparedWidePair blocks 0 1 registers directory counters split temp buffer D R dst host first second
-  obtain ⟨bs,buildBridge⟩ := wideBankPiece (.bridge 0 1) (by simp [nodeProgram]) (Or.inl ⟨0,1,rfl⟩)
-  refine ⟨max states bs,?_⟩
+  have pair := preparedWidePair blocks 0 1 registers directory counters split temp buffer D R dst host first second
+  have worker := wideBankPiece (.bridge 0 1) (by simp [nodeProgram]) (Or.inl ⟨0,1,rfl⟩)
+  have needed : worker.choose ≤ wideNodeStates := (le_max_left ..).trans (bankStates_le (.bridge 0 1) (by simp [nodeProgram]) (Or.inl ⟨0,1,rfl⟩))
   intro cap caller regs fields count bank r cut reset unique so bo sb
-  obtain ⟨C,full,control,seed,old,flat,F,table,code,cost,bound,fs,cs,sf,fc,ff,cf,stages⟩ := pair ((le_max_left ..).trans cap)
+  obtain ⟨C,full,control,seed,old,flat,F,table,code,cost,bound,fs,cs,sf,fc,ff,cf,stages⟩ := pair cap
   let G := B+((T+N)+10)
   let front := Fin.castAddEmb G (n := C)
   obtain ⟨idle,setup,swaps,rate,run⟩ := wideStageWindow blocks registers directory counters split idleSource temp buffer D R
@@ -100,8 +100,8 @@ theorem preparedWidePrefix {U K : Type} {T : ℕ} (blocks : ℕ)
     have h := congrArg Fin.val eq
     change i.val = C+j.val at h
     omega
-  obtain ⟨bridge,linear,bridgeRun⟩ := buildBridge machine (full.trans front) (temps 0) (temps 1)
-    (fun i => apart _ _) (fun i => apart _ _) (temps.injective.ne (by decide)) ((le_max_right ..).trans cap)
+  obtain ⟨bridge,linear,bridgeRun⟩ := worker.choose_spec machine (full.trans front) (temps 0) (temps 1)
+    (fun i => apart _ _) (fun i => apart _ _) (temps.injective.ne (by decide)) (needed.trans cap)
   let idleWork (p : CutoffNodeInput) := ∑ j, wideIdleLocal N B G (setup j) (swaps j) (rate j) p
   refine ⟨C+G,full.trans front,control.trans front,seed.trans front,old.trans front,flat.trans front,_,machine,((embProg front Sum.inl code).seq (embProg id Sum.inr idle)).seq bridge,(fun p => cost p+(linear+285)*p.cells+idleWork p),
     ?_,fun i j => front.injective.ne (fs i j),fun i j => front.injective.ne (cs i j),fun i j => front.injective.ne (sf i j),
