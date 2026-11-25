@@ -1,5 +1,6 @@
 module
 
+public import IntegerMultBounds.MathlibTM2.Cover.FallbackGoodChildLayout
 public import IntegerMultBounds.MathlibTM2.Cover.FallbackPackSchedule
 public import IntegerMultBounds.MathlibTM2.M6.BitInheritedOwnerCall
 
@@ -142,7 +143,7 @@ theorem digitSchedule_read {V : ℕ} (v : Descriptor) (width : v.width = 64) (w 
     rw [head,tail,ext_cast]
     simpa only [ext_cast] using read
 
-/-- Transport a child read between packed addresses through both physical routing passes. -/
+/-- Transport a child read on the outer fields back to packed source and destination addresses. -/
 theorem routedChild_read {V : ℕ} (v : Descriptor) (width : v.width = 64) (w : ℕ)
     (ops : List (Fin 64 × Fin 64)) :
     let view := fun ij : Fin 64 × Fin 64 => {(RecursiveInterchangeLayout.child (prime^w) 1 1 v ij.1 ij.2) with width := w}
@@ -154,14 +155,80 @@ theorem routedChild_read {V : ℕ} (v : Descriptor) (width : v.width = 64) (w : 
     let addr := fun (z : Fin 128 → ZMod (prime^w)) => RecursiveInterchangeLayout.index (prime^w) v a row before
       (rank (fun k : Fin 64 => z (k.castAdd 64))).val mid (rank (fun k : Fin 64 => z (k.natAdd 64))).val post
     ∀ word changed src dst,
-      ext changed (addr (ops.foldl exchangeDigits dst)) =
-        ext (ops.foldl act word) (addr (ops.foldl exchangeDigits src)) →
-      ext (ops.reverse.foldl act changed) (addr dst) = ext word (addr src) := by
+      ext changed (addr dst) = ext (ops.reverse.foldl act word) (addr src) →
+      ext (ops.foldl act changed) (addr (ops.foldl exchangeDigits dst)) =
+        ext word (addr (ops.foldl exchangeDigits src)) := by
   intro view size act a row before mid post addr word changed src dst read
-  have back := digitSchedule_read v width w ops.reverse size a row before mid post changed
-    (ops.foldl exchangeDigits dst)
-  rw [reverseDigitPairs] at back
-  exact back.trans (read.trans (digitSchedule_read v width w ops size a row before mid post word src))
+  have unpack := digitSchedule_read v width w ops.reverse size a row before mid post word
+    (ops.foldl exchangeDigits src)
+  rw [reverseDigitPairs] at unpack
+  exact (digitSchedule_read v width w ops size a row before mid post changed dst).trans (read.trans unpack)
+
+/-- Read the recursive transpose at an address expressed in the parent's
+atom radix. These are the same two digit vectors used by the routing passes. -/
+theorem rankAtomTranspose_read {r g : ℕ} (v : Descriptor) (width : v.width = r+g) (w : ℕ) :
+    let M := prime^w
+    let rankView := rankDescriptor M r g v
+    let lane := {rankView with width := r*w}
+    ∀ (word : Fin (volume prime lane) → ZMod 2)
+      (a : Fin v.beforeRows) (row : Fin v.rows) (before : Fin v.beforeH)
+      (mid : Fin v.between) (post : Fin v.afterD)
+      (hg tg : Fin g → ZMod M) (x y : Fin r → ZMod M),
+    let addr := fun h t =>
+      let fields := childFields hg tg (h,t)
+      RecursiveInterchangeLayout.index M v a row before (rank fields.1).val mid (rank fields.2).val post
+    ext (Shared50RecursiveNodeRows.transpose (one_dvd lane.rows) word) (addr y x) =
+      ext word (addr x y) := by
+  intro M rankView lane word a row before mid post hg tg x y addr
+  have radix : M^r = prime^(r*w) := by rw [Nat.mul_comm r w,pow_mul]
+  let middle := finProdFinEquiv (finProdFinEquiv (rank hg,mid),rank tg)
+  let atCell (h t : Fin r → ZMod M) : RecursiveInterchangeScaling.Address lane :=
+    ⟨a,row,before,(rank h).cast radix,middle,(rank t).cast radix,post⟩
+  have locate (h t : Fin r → ZMod M) :
+      (RecursiveInterchangeScaling.index (atCell h t)).val = addr h t := by
+    rw [RecursiveInterchangeScaling.index_val]
+    unfold addr
+    rw [rankDescriptor_childFields_index v width]
+    simp only [RecursiveInterchangeLayout.index,atCell,lane,rankView,rankDescriptor,
+      middle,finProdFinEquiv,Equiv.coe_fn_mk,← radix]
+    ac_rfl
+  have read := Shared50RecursiveNodeTranspose.transpose_all (by decide : 0 < 1)
+    (one_dvd lane.rows) word (atCell x y)
+  rw [← locate,← locate,M8.RevMachine.ext_apply,M8.RevMachine.ext_apply]
+  exact read
+
+/-- Unpack the adjacent rank fields, execute their scheduled transpose and repack the word. -/
+theorem routedRankTranspose_read (v : Descriptor) (width : v.width = 64) (w : ℕ)
+    (r : Fin 65) :
+    let g := 64-r.val
+    let split : 64 = r.val+g := (Nat.add_sub_of_le (Nat.le_of_lt_succ r.isLt)).symm
+    let lane := {rankDescriptor (prime^w) r.val g v with width := r.val*w}
+    let V := volume prime lane
+    let ops := (goodChildPackSchedule r.val g).flatMap adjacentDigitPairs
+    let view := fun ij : Fin 64 × Fin 64 => {(RecursiveInterchangeLayout.child (prime^w) 1 1 v ij.1 ij.2) with width := w}
+    ∀ (size : ∀ ij, volume prime (view ij) = V),
+    let act := fun (x : Fin V → ZMod 2) ij (j : Fin V) =>
+      Shared50RecursiveNodeRows.transpose (one_dvd (view ij).rows) (fun k => x (k.cast (size ij))) (j.cast (size ij).symm)
+    ∀ (a : Fin v.beforeRows) (row : Fin v.rows) (before : Fin v.beforeH)
+      (mid : Fin v.between) (post : Fin v.afterD),
+    let addr := fun (z : Fin 128 → ZMod (prime^w)) => RecursiveInterchangeLayout.index (prime^w) v a row before
+      (rank (fun k : Fin 64 => z (k.castAdd 64))).val mid (rank (fun k : Fin 64 => z (k.natAdd 64))).val post
+    ∀ (hg tg : Fin g → ZMod (prime^w)) (x y : Fin r.val → ZMod (prime^w)),
+    let fields := fun h t =>
+      let pair := childFields hg tg (h,t)
+      Fin.append (fun j : Fin 64 => pair.1 (j.cast split)) (fun j : Fin 64 => pair.2 (j.cast split))
+    let packed := fun h t => ops.foldl exchangeDigits (fields h t)
+    ∀ word, let unpacked := ops.reverse.foldl act word
+            let changed := Shared50RecursiveNodeRows.transpose (one_dvd lane.rows) unpacked
+            ext (ops.foldl act changed) (addr (packed y x)) = ext word (addr (packed x y)) := by
+  intro g split lane V ops view size act a row before mid post addr hg tg x y fields packed word unpacked changed
+  apply routedChild_read v width w ops size a row before mid post word changed (fields x y) (fields y x)
+  have read := rankAtomTranspose_read v (width.trans split) w unpacked a row before mid post hg tg x y
+  have rankCast {n : ℕ} (h : 64 = n) (f : Fin n → ZMod (prime^w)) :
+      (rank (fun j : Fin 64 => f (j.cast h))).val = (rank f).val := by
+    subst n
+    rfl
+  simpa only [addr,fields,Fin.append_left,Fin.append_right,rankCast] using read
 
 /-- A cell at the source address of a PR589 rank child occurs at its packed
 address after the owner's scheduled transposes, with the same spectator indices. -/

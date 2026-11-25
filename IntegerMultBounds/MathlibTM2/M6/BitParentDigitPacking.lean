@@ -62,7 +62,7 @@ theorem parentDigitPacking [M8.Machine.Net] {Config U : Type} {Q : ℕ}
   refine ⟨z,F,n,exec,user,?_,out,frame⟩
   simpa only [List.map_const',List.sum_replicate_nat] using paid
 
-/-- Call a worker on the packed word, then undo the packing on its output.
+/-- Restore the outer rank fields for the child, then repack its output.
 The child price appears once in the running-time bound. -/
 theorem withParentDigitPacking [M8.Machine.Net] {Config U : Type} {Q : ℕ}
     (capacity : columnCapacity ≤ Q) (mergeCap : let q := 7+(CyclicRowCycle.states 142080+5)+4; q+q ≤ Q)
@@ -85,7 +85,7 @@ theorem withParentDigitPacking [M8.Machine.Net] {Config U : Type} {Q : ℕ}
     let act := fun c (x : Fin (V c) → ZMod 2) ij (j : Fin (V c)) =>
       let size := wideDigitVolume (v c) (w c) (width c) ij 142080
       Shared50RecursiveNodeRows.transpose (one_dvd (wide (lane c ij)).rows) (fun k => x (k.cast size)) (j.cast size.symm)
-    ∃ (rate : ℕ) (pack unpack : Pr P (29+(72+M)) Q prime U), ∀ (child : Pr P (29+(72+M)) Q prime U)
+    ∃ (rate : ℕ) (unpack pack : Pr P (29+(72+M)) Q prime U), ∀ (child : Pr P (29+(72+M)) Q prime U)
       (price : Config → ℕ) (modify : ∀ c, (Fin (V c) → ZMod 2) → Fin (V c) → ZMod 2),
     let ready := fun c (S : Stacks (29+(72+M)) prime) => ∀ j, j ≠ slot →
       S.L j = (parentOwnerSeed M (v c) (cut c)).L j ∧ S.R j = (parentOwnerSeed M (v c) (cut c)).R j
@@ -95,17 +95,17 @@ theorem withParentDigitPacking [M8.Machine.Net] {Config U : Type} {Q : ℕ}
     ∀ x u S, RecordPayload slot (fun _ => blank) 0 x S → ready c S →
       let cells := volume prime (v c)
       let atomCost := ⌊(C*(w c : ℝ)^M8.Machine.BudgetBound.tau)*(cells*142080 : ℕ)⌋₊
-      let result := route.reverse.foldl (act c) (modify c (route.foldl (act c) x))
-      ∃ z F n, Exec host ((pack.seq child).seq unpack) (mk u S) n (mk z F) ∧ z.user = u.user ∧
+      let result := route.foldl (act c) (modify c (route.reverse.foldl (act c) x))
+      ∃ z F n, Exec host ((unpack.seq child).seq pack) (mk u S) n (mk z F) ∧ z.user = u.user ∧
         CleanupBound S F n (rate*cells+2*(route.length*(atomCost+localRate*cells+16*(cut c).length)+1)+price c) ∧
         RecordPayload slot (fun _ => blank) 0 result F ∧
         ∀ j, j ≠ slot → F.L j = S.L j ∧ F.R j = S.R j := by
   obtain ⟨C,localRate,N,table,nonneg,compile⟩ := parentDigitPacking (U := U) capacity mergeCap v w width live pos cut L fits
   refine ⟨C,localRate,N,table,nonneg,?_⟩
   intro P M place label caller calls front r route lane wide V bank slot host act
-  obtain ⟨rp,pack,forward⟩ := compile place label caller calls front r false
-  obtain ⟨ru,unpack,backward⟩ := compile place label caller calls front r true
-  refine ⟨rp+ru,pack,unpack,?_⟩
+  obtain ⟨rp,unpack,forward⟩ := compile place label caller calls front r true
+  obtain ⟨ru,pack,backward⟩ := compile place label caller calls front r false
+  refine ⟨rp+ru,unpack,pack,?_⟩
   intro child price modify ready c run x u S stored init cells atomCost result
   have transfer {D F : Stacks (29+(72+M)) prime} (h : ready c D)
       (frame : ∀ j, j ≠ slot → F.L j = D.L j ∧ F.R j = D.R j) : ready c F :=
@@ -116,9 +116,9 @@ theorem withParentDigitPacking [M8.Machine.Net] {Config U : Type} {Q : ℕ}
   refine ⟨z,F,_,(fwd.seq call).seq back,uz.trans (ub.trans ua),?_,out,fun j h =>
     ⟨(fz j h).1.trans ((fb j h).1.trans (fa j h).1),(fz j h).2.trans ((fb j h).2.trans (fa j h).2)⟩⟩
   let work := route.length*(atomCost+localRate*cells+16*(cut c).length)
+  change CleanupBound S D n (rp*cells+route.reverse.length*(atomCost+localRate*cells+16*(cut c).length)+1) at payA
+  rw [List.length_reverse] at payA
   change CleanupBound S D n (rp*cells+work+1) at payA
-  change CleanupBound E F k (ru*cells+route.reverse.length*(atomCost+localRate*cells+16*(cut c).length)+1) at payZ
-  rw [List.length_reverse] at payZ
   change CleanupBound E F k (ru*cells+work+1) at payZ
   have total := (payA.seq payB).seq payZ
   change CleanupBound S F _ ((rp+ru)*cells+2*(work+1)+price c)
