@@ -19,6 +19,7 @@ theorem sharedCompactCopyWindows {Q : ℕ} {U : Type} (stage : Fin 9) (run : Sta
       (body : ∀ j, P j → Pr (P j) (H j) Q prime U) (window : ∀ j, Pr (P j) (H j) Q prime U),
     ∃ (N : ℕ) (fan : Fin (142081+2) ↪ Fin N) (R : Type) (host : R → Pr R N Q prime U)
       (code : Pr R N Q prime U) (place : ∀ j, Fin (H j) ↪ Fin N),
+    (∀ j i, place j (owners j i) = fan i) ∧
     (∀ k, (∀ i, fan i ≠ k) → ∃ j l, (∀ i, owners j i ≠ l) ∧ place j l = k) ∧
     (∀ j l, (∀ i, owners j i ≠ l) →
       (∀ i, fan i ≠ place j l) ∧ ∀ m, m ≠ j → ∀ k, place m k ≠ place j l) ∧
@@ -48,7 +49,7 @@ theorem sharedCompactCopyWindows {Q : ℕ} {U : Type} (stage : Fin 9) (run : Sta
   obtain ⟨N,fan,bank,atOwner,cover,prepare,apart⟩ := copyWindowBanks H owners
   let host := fun g : (j : J) × P j => embProg (bank g.1) (Sigma.mk g.1) (body g.1 g.2)
   let placed := fun j => embProg (bank j) (Sigma.mk j) (window j)
-  refine ⟨N,fan,_,host,(List.finRange _).foldr (fun j tail => (placed j).seq tail) (.act .done),bank,cover,apart,?_⟩
+  refine ⟨N,fan,_,host,(List.finRange _).foldr (fun j tail => (placed j).seq tail) (.act .done),bank,atOwner,cover,apart,?_⟩
   intro seed ownersIn
   obtain ⟨prepared,view,privateSeed⟩ := prepare ownersIn seed
   refine ⟨prepared,view,privateSeed,?_⟩
@@ -176,7 +177,7 @@ theorem installedCopySweep {U K : Type} {T : ℕ} (blocks : ℕ)
   let ext := fun j : J => Fin.castAddEmb 2 (n := L j)
   let full := fun j => (owners j).trans (ext j)
   let localBody := fun (j : J) i => embProg (ext j) id (embProg (embed j) id (table i))
-  obtain ⟨G,fan,F,body,program,windowBank,cover,disjoint,sweep⟩ := sharedCompactCopyWindows stage phase (fun j => L j+2)
+  obtain ⟨G,fan,F,body,program,windowBank,_,cover,disjoint,sweep⟩ := sharedCompactCopyWindows stage phase (fun j => L j+2)
     full (fun _ => Label) localBody code
   have recordOff (j : J) (i : Fin B) (ne : i.val ≠ 24) := privateBank j (ports i)
     (fun eq => ne (congrArg Fin.val eq))
