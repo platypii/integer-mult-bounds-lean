@@ -53,8 +53,7 @@ theorem wideIdleWindow {U K : Type} {T : ℕ} (blocks : ℕ)
       64*p.cutoff < 49*(p.w+1) →
       let idx (j : Fin idleCopies.length) := idleDirectoryIndex (stage,j)
       (∀ j, 4096*p.cutoff < 49*(nodeChildren5[(idx j).val]*(p.w+1)) →
-        ScheduledChildCall (HeaderRowRun host (.call none) (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
-          dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))) localRate leafRate p (idx j)) →
+        ScheduledChildCall (ScheduledMoveEntry host split caller dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs)) localRate leafRate p (idx j)) →
       let W := p.idleWidth*142080
       let M := prime^(p.w+1)
       let price (j : Fin idleCopies.length) := 300*p.cells+((18*M.size+8*W.size+8*(p.w+1)+11*(p.w+1).size+53)+

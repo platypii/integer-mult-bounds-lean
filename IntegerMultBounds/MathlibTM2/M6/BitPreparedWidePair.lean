@@ -40,8 +40,7 @@ theorem preparedWidePair {U K : Type} {T : ℕ} (blocks : ℕ) (a b : Fin 9)
       let child := fun stage phase j => stagePhaseChild stage phase (invocationPart j)
       p.cutoff < p.w+1 →
       (∀ stage ∈ [a,b], ∀ phase j i, 4096*p.cutoff < 49*(nodeChildren5[(child stage phase j i).val]*(p.w+1)) →
-        ScheduledChildCall (HeaderRowRun host (.call none) (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
-          dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N))))
+        ScheduledChildCall (ScheduledMoveEntry host split caller dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs))
           localRate leafRate p (child stage phase j i)) →
       let V := p.cells
       let time := fun i : ℕ => if h : i < nodeChildren5.length then

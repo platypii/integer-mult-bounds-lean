@@ -64,9 +64,7 @@ theorem installedWideNode {U K : Type} {T : ℕ} (blocks : ℕ)
       ∀ (p : CutoffNodeInput), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
         p.root.beforeH = blocks*prime^(64*p.root.width) →
         (∀ k j, bank k ≠ moveSeedHeaders r fields cut j) → 64*p.cutoff < 49*(p.w+1) →
-        (∀ i : Fin nodeChildren5.length, 4096*p.cutoff < 49*(nodeChildren5[i.val]*(p.w+1)) → ScheduledChildCall (HeaderRowRun host (.call none)
-          (((withHelperPort (intervalOwners 142080)).trans split).trans caller) dst
-          (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))) D R p i) →
+        (∀ i : Fin nodeChildren5.length, 4096*p.cutoff < 49*(nodeChildren5[i.val]*(p.w+1)) → ScheduledChildCall (ScheduledMoveEntry host split caller dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs)) D R p i) →
         let fuel := p.depth-(p.path.length+1)
         HeaderRowRun outer branch ((incoming.trans callerBank).trans extend) result
           (extend ∘ callerBank ∘ headers) (cmp.trans extend) (fun j => B ≤ j.val) p
@@ -225,8 +223,7 @@ theorem installedRecursiveRows {U K : Type} {T B : ℕ} (blocks : ℕ)
         p.root.beforeH = blocks*prime^(64*p.root.width) ∧ p.cutoff < p.node.width
       let actual := HeaderRowRun outer (.call entry) (inputFan.trans base) out (base ∘ inputFields)
         (compare.trans base) (fun j => j ∉ Set.range base)
-      let child := HeaderRowRun host (.call none) (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
-        dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))
+      let child := ScheduledMoveEntry host split caller dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs)
       (∀ k j, bank k ≠ moveSeedHeaders r fields cut j) →
       let price := fun p : CutoffNodeInput => cutoffTreeBudget D R p.cutoff (p.depth-p.path.length) p.node
       (∀ p, valid p → ∀ lam : ℝ, M8.Machine.BudgetBound.tau ≤ lam → 1-Layer.SelectedMoments.bitSaving < lam →
@@ -326,19 +323,6 @@ abbrev MoveRowCall {P U : Type} {T Q : ℕ} (host : P → Pr P T Q prime U) (ent
   HeaderRowRun host (.call entry) (rowFan.trans base) out (base ∘ rowHeaders)
     (rowCompare.trans base) (fun j => j ∉ Set.range base)
 
-private theorem suffixRange (b n : ℕ) :
-    (fun j => j ∉ Set.range (Fin.castAddEmb n (n := b))) = Set.range (Fin.natAddEmb b (m := n)) := by
-  rw [outsidePrefix _ (fun _ => rfl)]
-  funext j
-  apply propext
-  constructor
-  · intro ge
-    refine ⟨⟨j.val-b,by omega⟩,Fin.ext ?_⟩
-    change b+(j.val-b) = j.val
-    omega
-  · rintro ⟨i,rfl⟩
-    exact Nat.le_add_right _ _
-
 /-- Install the row dispatcher with disjoint concrete MOVE registers and split tapes. -/
 theorem concreteRecursiveRows {U K : Type} (blocks : ℕ) :
     ∃ states : ℕ, ∀ {Q : ℕ}, states ≤ Q →
@@ -355,7 +339,7 @@ theorem concreteRecursiveRows {U K : Type} (blocks : ℕ) :
       let valid := fun p : CutoffNodeInput => p.root.Positive ∧ 142080^(p.depth+1) ∣ p.root.rows ∧
         p.root.beforeH = blocks*prime^(64*p.root.width) ∧ p.cutoff < p.node.width
       let actual := MoveRowCall outer entry base out
-      let child := MoveRowCall host none caller dst
+      let child := ScheduledMoveEntry host rowSplit caller dst (caller ∘ rowHeaders) (rowCompare.trans caller)
       let price := fun p : CutoffNodeInput => cutoffTreeBudget D R p.cutoff (p.depth-p.path.length) p.node
       (∀ p, valid p → ∀ lam : ℝ, M8.Machine.BudgetBound.tau ≤ lam → 1-Layer.SelectedMoments.bitSaving < lam →
         (price p : ℝ) ≤
@@ -424,7 +408,7 @@ theorem concreteRecursiveRows {U K : Type} (blocks : ℕ) :
     fin_cases j <;> rfl
   refine ⟨Z,A,outer,none,base,out,D,R,?_⟩
   dsimp only [MoveRowCall]
-  rw [← headers,suffixRange rowT N]
+  rw [← headers]
   apply run
   intro k j
   have mappedHeader : moveSeedHeaders r fields cut j = embed (moveSeedHeaders r₀ f₀ 38 j) := by

@@ -9,6 +9,17 @@ open IntegerMultBounds.Machine IntegerMultBounds.Networks Stack Host Cover.Fallb
 open RecursiveInterchangeLayout
 open Shared50ModularControl (prime)
 
+/-- Every scheduled child receives the physical counter and return-tape bound
+established by the splitter. -/
+abbrev ScheduledMoveEntry {P U : Type} {T N Q : ℕ} (host : Option P → Pr (Option P) (T+N) Q prime U)
+    (split : Fin (intervalSplitTapes+1) ↪ Fin T) (caller : Fin T ↪ Fin (T+N))
+    (dst : Fin (142081+2) ↪ Fin (T+N)) (headers : Fin 12 → Fin (T+N)) (cmp : Fin 10 ↪ Fin (T+N))
+    (c : CutoffNodeInput) (price : ℕ) :=
+  let fan := ((withHelperPort (intervalOwners 142080)).trans split).trans caller
+  HeaderRowRunFrom host (.call none) fan dst headers cmp
+    (fun S => (∀ j ∈ Set.range (Fin.natAddEmb T (m := N)), S.L j = [] ∧ S.R j = []) ∧
+      MoveControlBound fan ((moveReturnPorts.trans split).trans caller) c.cells S) c price
+
 /-- Test the child's band in the parent's units, using the actual scheduled rank. -/
 theorem scheduledChildBand_iff (p c : CutoffNodeInput) (i : Fin nodeChildren5.length)
     (child : c.node = scheduledChild prime p.node i) (cut : c.cutoff = p.cutoff) :
@@ -71,8 +82,7 @@ theorem installedBandMove {U K : Type} {T : ℕ} (blocks : ℕ)
       p.root.beforeH = blocks*prime^(64*p.root.width) → c.root = p.root → c.depth = p.depth →
       c.path = p.path++[i] → c.cutoff = p.cutoff → c.cutoff < c.node.width →
       (4096*p.cutoff < 49*(nodeChildren5[i.val]*(p.w+1)) →
-        HeaderRowRun host (.call none) (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
-          dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))
+        ScheduledMoveEntry host split caller dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs)
           c (cutoffTreeBudget D R c.cutoff (c.depth-c.path.length) c.node)) →
       ∀ x : Fin p.cells → ZMod 2, ∀ u (S : Stacks (T+N) prime),
       RecordPayload payload (fun _ => blank) 0 x S →
@@ -153,11 +163,12 @@ theorem installedBandMove {U K : Type} {T : ℕ} (blocks : ℕ)
     omega
 
 
-  have h : HeaderRowRun host (.call none) (fan.trans caller) dst (moveSeedHeaders r fields cut) cmp privateTape
+  have h : ScheduledMoveEntry host split caller dst (moveSeedHeaders r fields cut) cmp
       c (cutoffTreeBudget D R c.cutoff (c.depth-c.path.length) c.node) := by
     by_cases fits : 49*(nodeChildren5[i.val]*(p.w+1)) ≤ 4096*p.cutoff
     · rw [ports]
-      exact (run D R localRoom leafRoom).1 c ⟨root ▸ positive,by simpa only [depth,root] using rows,root ▸ label,active⟩ ((scheduledChildBand_iff p c i child cutEq).2 fits)
+      intro data v F ready
+      apply (run D R localRoom leafRoom).1 c ⟨root ▸ positive,by simpa only [depth,root] using rows,root ▸ label,active⟩ ((scheduledChildBand_iff p c i child cutEq).2 fits) data v F ready.1
     · exact width (Nat.lt_of_not_ge fits)
   obtain ⟨v,E,n,exec,user,bill,out,outputSize,_⟩ := (execute i host (.call none) p c child x u S data left free tl tr br empty clock radix middle fresh inherited cutoff off privateTape
     (by rintro _ ⟨k,rfl⟩; exact ⟨fun j => separate _ _,(separate _ _).symm,fun j => (separate _ _).symm⟩)
@@ -168,8 +179,9 @@ theorem installedBandMove {U K : Type} {T : ℕ} (blocks : ℕ)
       fin_cases j <;> first | exact le_rfl | exact small _) (cutoffTreeBudget D R c.cutoff (c.depth-c.path.length) c.node)).1 (by
       intro data v F frame
       apply h data v F
+      refine ⟨?_,frame.2⟩
       rintro _ ⟨k,rfl⟩
-      have kept := frame _ ⟨k,rfl⟩
+      have kept := frame.1 _ ⟨k,rfl⟩
       exact ⟨kept.1.trans (vacant k).1,kept.2.trans (vacant k).2⟩)
   have nd : work.Nodup := List.nodup_append.mpr ⟨(List.nodup_finRange _).map (Fin.natAddEmb T).injective,
     (List.nodup_finRange _).map bank.injective,by

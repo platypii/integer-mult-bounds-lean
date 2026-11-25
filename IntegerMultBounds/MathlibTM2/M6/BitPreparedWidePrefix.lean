@@ -47,16 +47,14 @@ theorem preparedWidePrefix {U K : Type} {T : ℕ} (blocks : ℕ)
       let child := fun stage phase j => stagePhaseChild stage phase (invocationPart j)
       64*p.cutoff < 49*(p.w+1) →
       (∀ stage ∈ ([0,1] : List (Fin 9)), ∀ phase j i, 4096*p.cutoff < 49*(nodeChildren5[(child stage phase j i).val]*(p.w+1)) →
-        ScheduledChildCall (HeaderRowRun host (.call none) (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
-          dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N))))
+        ScheduledChildCall (ScheduledMoveEntry host split caller dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs))
           localRate leafRate p (child stage phase j i)) →
       let V := p.cells
       let time := fun i : ℕ => if h : i < nodeChildren5.length then
         cutoffTreeBudget localRate leafRate p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node ⟨i,h⟩) else 0
       let idx (j : Fin idleCopies.length) := idleDirectoryIndex (0,j)
       (∀ j, 4096*p.cutoff < 49*(nodeChildren5[(idx j).val]*(p.w+1)) →
-        ScheduledChildCall (HeaderRowRun host (.call none) (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
-          dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))) localRate leafRate p (idx j)) →
+        ScheduledChildCall (ScheduledMoveEntry host split caller dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs)) localRate leafRate p (idx j)) →
       ∀ (x : Fin 142081 → Fin V → ZMod 2) u S, HelperFan live x S →
         (∀ i : Fin 142081, let j := live (i.castAdd 2); cleanupWeight (S.L j) (S.R j) ≤ 2*V+4) →
         MoveControls p r fields cut count (caller temp) (caller buffer) (embStk control S) →

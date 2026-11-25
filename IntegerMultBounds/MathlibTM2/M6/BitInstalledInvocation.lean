@@ -54,8 +54,7 @@ theorem installedInvocationPhase {U K : Type} {T : ℕ} (blocks : ℕ) (stage : 
       let child := stagePhaseChild stage phase part
       (∀ j, p.cutoff < (scheduledChild prime p.node (child j)).width) →
       (∀ j, 4096*p.cutoff < 49*(nodeChildren5[(child j).val]*(p.w+1)) →
-        ScheduledChildCall (HeaderRowRun host (.call none) (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
-          dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N))))
+        ScheduledChildCall (ScheduledMoveEntry host split caller dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs))
           D R p (child j)) →
       let V := (prime^(p.w+1))^16*p.stageWidth
       let tree := fun j => cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node (child j))
@@ -129,8 +128,7 @@ theorem installedWideInvocation {U K : Type} {T : ℕ} (blocks : ℕ) (stage : F
       let child := fun j => stagePhaseChild stage phase (invocationPart j)
       (∀ j i, p.cutoff < (scheduledChild prime p.node (child j i)).width) →
       (∀ j i, 4096*p.cutoff < 49*(nodeChildren5[(child j i).val]*(p.w+1)) →
-        ScheduledChildCall (HeaderRowRun host (.call none) (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
-          dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N))))
+        ScheduledChildCall (ScheduledMoveEntry host split caller dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs))
           D R p (child j i)) →
       let V := (prime^(p.w+1))^16*p.stageWidth
       let time := fun i : ℕ => if h : i < nodeChildren5.length then

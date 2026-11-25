@@ -135,8 +135,7 @@ theorem installedCopySweep {U K : Type} {T : ℕ} (blocks : ℕ)
       let child := fun j : J => scheduledChild prime p.node (copyChildPosition (stage,phase,j))
       (∀ j, p.cutoff < (child j).width) →
       (∀ j : J, 4096*p.cutoff < 49*(7*(p.w+1)) →
-        ScheduledChildCall (HeaderRowRun host (.call none) (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
-          childDst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N))))
+        ScheduledChildCall (ScheduledMoveEntry host split caller childDst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs))
           D R p (copyChildPosition (stage,phase,j))) →
       let W := p.stageWidth
       let M := prime^(p.w+1)

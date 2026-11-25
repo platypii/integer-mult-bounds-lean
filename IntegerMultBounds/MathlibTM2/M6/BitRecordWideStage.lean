@@ -44,8 +44,7 @@ theorem WideStageOn.fromRecord {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fi
       let child := fun phase j => stagePhaseChild stage phase (invocationPart j)
       p.cutoff < p.w+1 →
       (∀ phase j i, 4096*p.cutoff < 49*(nodeChildren5[(child phase j i).val]*(p.w+1)) →
-        ScheduledChildCall (HeaderRowRun host (.call none) (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
-          dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N))))
+        ScheduledChildCall (ScheduledMoveEntry host split caller dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs))
           D R p (child phase j i)) →
       let V := (prime^(p.w+1))^16*p.stageWidth
       let time := fun i : ℕ => if h : i < nodeChildren5.length then

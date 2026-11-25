@@ -156,32 +156,47 @@ inductive SuspendedBank (body : P → Pr P T Q A U) (child : Pr P T Q A U) :
 
 /-- An installed frame uses two procedure labels per physical tape. The number
 of labels is independent of the runtime depth. -/
-def bankEntry {k : ℕ} (child : Pr ((Fin k × Bool) ⊕ P) T Q A U)
-    (n : ℕ) (bound : n ≤ k) : Pr ((Fin k × Bool) ⊕ P) T Q A U :=
+def frameEntry {k : ℕ} (label : Fin k × Bool → P) (child : Pr P T Q A U)
+    (n : ℕ) (bound : n ≤ k) : Pr P T Q A U :=
   match n with
   | 0 => child
-  | j+1 => .call (.inl (⟨j,bound⟩,true))
+  | j+1 => .call (label (⟨j,bound⟩,true))
+
+def frameProcedure {k : ℕ} (ports : Fin k ↪ Fin T) (label : Fin k × Bool → P)
+    (child : Pr P T Q A U) : Fin k × Bool → Pr P T Q A U
+  | (j,true) => suspendSide ⟨ports j,true⟩ (label (j,true)) (.call (label (j,false)))
+  | (j,false) => suspendSide ⟨ports j,false⟩ (label (j,false)) (frameEntry label child j.val j.isLt.le)
+
+theorem frameProcedure_installed {k : ℕ} (ports : Fin k ↪ Fin T) (label : Fin k × Bool → P)
+    (child : Pr P T Q A U) (body : P → Pr P T Q A U)
+    (installed : ∀ f, body (label f) = frameProcedure ports label child f)
+    (n : ℕ) (bound : n ≤ k) :
+    SuspendedBank body child
+      ((List.finRange n).reverse.map (fun i => ports ⟨i.val,i.isLt.trans_le bound⟩))
+      (frameEntry label child n bound) := by
+  induction n with
+  | zero => exact .nil
+  | succ n ih =>
+    rw [List.finRange_succ_last,List.reverse_append,List.map_append]
+    simpa [frameEntry,List.map_map,Function.comp_def] using
+      (SuspendedBank.cons (i := ports ⟨n,bound⟩) (left := label (⟨n,bound⟩,true))
+        (right := label (⟨n,bound⟩,false)) (installed _) (installed _) (ih (Nat.le_of_succ_le bound)))
+
+abbrev bankEntry {k : ℕ} (child : Pr ((Fin k × Bool) ⊕ P) T Q A U) :=
+  frameEntry Sum.inl child
 
 def bankTable {k : ℕ} (ports : Fin k ↪ Fin T) (child : Pr ((Fin k × Bool) ⊕ P) T Q A U)
     (work : P → Pr ((Fin k × Bool) ⊕ P) T Q A U) :
-    ((Fin k × Bool) ⊕ P) → Pr ((Fin k × Bool) ⊕ P) T Q A U
-  | .inr p => work p
-  | .inl (j,true) => suspendSide ⟨ports j,true⟩ (.inl (j,true)) (.call (.inl (j,false)))
-  | .inl (j,false) => suspendSide ⟨ports j,false⟩ (.inl (j,false)) (bankEntry child j.val j.isLt.le)
+    ((Fin k × Bool) ⊕ P) → Pr ((Fin k × Bool) ⊕ P) T Q A U :=
+  Sum.elim (frameProcedure ports Sum.inl child) work
 
 theorem bankTable_installed {k : ℕ} (ports : Fin k ↪ Fin T)
     (child : Pr ((Fin k × Bool) ⊕ P) T Q A U) (work : P → Pr ((Fin k × Bool) ⊕ P) T Q A U)
     (n : ℕ) (bound : n ≤ k) :
     SuspendedBank (bankTable ports child work) child
       ((List.finRange n).reverse.map (fun i => ports ⟨i.val,i.isLt.trans_le bound⟩))
-      (bankEntry child n bound) := by
-  induction n with
-  | zero => exact .nil
-  | succ n ih =>
-    rw [List.finRange_succ_last,List.reverse_append,List.map_append]
-    simpa [bankEntry,List.map_map,Function.comp_def] using
-      (SuspendedBank.cons (i := ports ⟨n,bound⟩) (left := Sum.inl (⟨n,bound⟩,true))
-        (right := Sum.inl (⟨n,bound⟩,false)) rfl rfl (ih (Nat.le_of_succ_le bound)))
+      (bankEntry child n bound) :=
+  frameProcedure_installed ports Sum.inl child _ (fun _ => rfl) n bound
 
 /-- Replace exactly the designated physical tapes, including both sides. -/
 def replaceBank (tapes : List (Fin T)) (S saved : Stacks T A) : Stacks T A :=

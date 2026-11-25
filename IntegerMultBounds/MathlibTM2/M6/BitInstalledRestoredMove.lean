@@ -72,8 +72,7 @@ def RestoredChildPrograms {U K : Type} {T : ℕ} (blocks : ℕ)
       p.root.beforeH = blocks*prime^(64*p.root.width) → c.root = p.root → c.depth = p.depth →
       c.path = p.path++[i] → c.cutoff = p.cutoff → c.cutoff < c.node.width →
       (4096*p.cutoff < 49*(nodeChildren5[i.val]*(p.w+1)) →
-        HeaderRowRun host (.call none) (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
-          dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))
+        ScheduledMoveEntry host split caller dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs)
           c (cutoffTreeBudget D R c.cutoff (c.depth-c.path.length) c.node)) →
       ∀ x : Fin p.cells → ZMod 2, ∀ u (initial : Stacks ((T+N)+10) prime),
       let S := embStk place initial

@@ -125,8 +125,7 @@ theorem installedOwnerMoves {U K : Type} {T : ℕ} (blocks : ℕ)
       (∀ k j, bank k ≠ moveSeedHeaders r fields cut j) →
       ∀ eligible : Fin nodeChildren5.length → Prop,
       (∀ i, eligible i → 4096*p.cutoff < 49*(nodeChildren5[i.val]*(p.w+1)) →
-        ScheduledChildCall (HeaderRowRun host (.call none) (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
-          dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N))))
+        ScheduledChildCall (ScheduledMoveEntry host split caller dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs))
           D R p i) →
       ∀ (stage : Fin 9) (phase : StageRun) (edges : List MoveIndex) (steps : List (PhaseBandMove p stage phase eligible)) stock,
       steps.map PhaseBandMove.edge = edges → 1192*p.cells+4 ≤ stock →

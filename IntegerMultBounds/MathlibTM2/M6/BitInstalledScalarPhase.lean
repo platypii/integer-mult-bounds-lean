@@ -192,8 +192,7 @@ private theorem preparedScalarPhase {U K : Type} {T : ℕ} (blocks : ℕ) (stage
       let child := fun j : J => phaseChildPositions.choose (stage,phase,selectedPhaseIndex afterCopy j)
       (∀ j, p.cutoff < (scheduledChild prime p.node (child j)).width) →
       (∀ j, 4096*p.cutoff < 49*(nodeChildren5[(child j).val]*(p.w+1)) →
-        ScheduledChildCall (HeaderRowRun host (.call none) (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
-          dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N))))
+        ScheduledChildCall (ScheduledMoveEntry host split caller dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs))
           D R p (child j)) →
       let valid := fun S : Stacks H prime =>
         MoveControls p r fields cut count tmp buf (embStk place S) ∧
@@ -385,8 +384,7 @@ theorem installedScalarPhase {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 
       let child := fun j : J => phaseChildPositions.choose (stage,phase,selectedPhaseIndex afterCopy j)
       (∀ j, p.cutoff < (scheduledChild prime p.node (child j)).width) →
       (∀ j, 4096*p.cutoff < 49*(nodeChildren5[(child j).val]*(p.w+1)) →
-        ScheduledChildCall (HeaderRowRun host (.call none) (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
-          dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N))))
+        ScheduledChildCall (ScheduledMoveEntry host split caller dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs))
           D R p (child j)) →
       let W := p.stageWidth
       let M := prime^(p.w+1)

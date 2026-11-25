@@ -54,8 +54,7 @@ def CopyFanoutsOn {U K : Type} {T : ℕ} (blocks : ℕ)
       let i := copyChildPosition (stage,phase,j)
       p.cutoff < (scheduledChild prime p.node i).width →
       (4096*p.cutoff < 49*(7*(p.w+1)) →
-        ScheduledChildCall (HeaderRowRun host (.call none) (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
-          dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N))))
+        ScheduledChildCall (ScheduledMoveEntry host split caller dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs))
           D R p i) →
       let valid := fun S : Stacks H prime =>
         MoveControls p r fields cut count tmp buf (embStk place S) ∧
