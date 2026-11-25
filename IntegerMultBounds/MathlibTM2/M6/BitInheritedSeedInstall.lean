@@ -9,6 +9,11 @@ open IntegerMultBounds.Machine IntegerMultBounds.Networks Stack Host
 open RecursiveInterchangeLayout
 open Shared50ModularControl (prime)
 
+theorem digitPairView_volume (v : Descriptor) (lo hi w : ℕ) (width : v.width = 64*w)
+    (ij : Fin 64 × Fin 64) : volume prime (headerView v lo hi w (some ij)) = volume prime v := by
+  have same := child_volume_div (prime^w) 1 1 {v with width := 64} ij.1 ij.2 rfl (by decide) (one_dvd _)
+  simpa [headerView, volume, RecursiveInterchangeLayout.child, ← pow_mul, width, Nat.mul_comm 64 w] using same
+
 /-- Install the child's dispatch seed directly from the parent's seven
 words while the owner payload stays on its tape. Only the temporary header bank and the child's private tapes change. -/
 theorem installInheritedWorkerSeed {Config U : Type} {N Q : ℕ} (lo hi : ℕ)
@@ -28,17 +33,14 @@ theorem installInheritedWorkerSeed {Config U : Type} {N Q : ℕ} (lo hi : ℕ)
         (∀ i, i ≠ slot → F.L (bank i) = (inheritedWorkerSeed N (lane c) (cut c)).L i ∧
           F.R (bank i) = (inheritedWorkerSeed N (lane c) (cut c)).R i) ∧
         (F.L (bank slot) = S.L (bank slot) ∧ F.R (bank slot) = S.R (bank slot)) ∧
-        ∀ k, k ≠ spare → (∀ j, r j ≠ k) → (∀ i, bank i ≠ k) → F.L k = S.L k ∧ F.R k = S.R k := by
+        ∀ k, k ≠ spare → (∀ j, r (headerScratch j) ≠ k) → (∀ i, bank i ≠ k) → F.L k = S.L k ∧ F.R k = S.R k := by
   intro lane
   have size c : volume prime (lane c) = volume prime (v c) := by
     cases pair with
     | none =>
       apply inheritedInterval_volume
       rw [← Nat.add_mul,← Nat.add_mul,show lo+(hi-lo)+(64-hi) = 64 by omega,width c]
-    | some ij =>
-      have same := child_volume_div (prime^(w c)) 1 1 {(v c) with width := 64} ij.1 ij.2
-        rfl (by decide) (one_dvd _)
-      simpa [lane, headerView, volume, RecursiveInterchangeLayout.child, ← pow_mul, width c, Nat.mul_comm 64 (w c)] using same
+    | some ij => exact digitPairView_volume (v c) lo hi (w c) (width c) ij
   have bill c := inheritedHeaderBill (lane c) (by rw [size]; exact live c) (cut c)
   obtain ⟨copy,loader⟩ := inheritedWorkerLoader N lane cut (fun c => volume prime (v c)) live (139+8*L)
     (fun c => by
@@ -65,7 +67,7 @@ theorem installInheritedWorkerSeed {Config U : Type} {N Q : ℕ} (lo hi : ℕ)
   intro c u S headers unit fresh blank emptySpare
   obtain ⟨a,D,n,ran,user,cost,words,off⟩ := generate (v c) (w c) (width c) (live c) (cut c) u S headers unit fresh
   have empty i : D.L (target i) = [] ∧ D.R (target i) = [] := by
-    have keep := off (target i) (fun j => (away i _ (freeSpare j) (fun k _ => apart k j)).symm)
+    have keep := off (target i) (fun j => (away i _ (freeSpare (headerScratch j)) (fun k _ => apart k (headerScratch j))).symm)
     have before : S.L (target i) = [] ∧ S.R (target i) = [] := by
       by_cases h : i = slot
       · subst i; rwa [diverted]
@@ -73,7 +75,7 @@ theorem installInheritedWorkerSeed {Config U : Type} {N Q : ℕ} (lo hi : ℕ)
     exact ⟨keep.1.trans before.1,keep.2.trans before.2⟩
   obtain ⟨z,F,m,exec,same,paid,ready,frame⟩ := load c a D words empty
   have payload := frame (bank slot) (fun i => away i _ (outside slot).symm (fun j h => bank.injective.ne h))
-  have old := off (bank slot) (fun j => (apart slot j).symm)
+  have old := off (bank slot) (fun j => (apart slot (headerScratch j)).symm)
   refine ⟨z,F,_,ran.seq exec,same.trans user,?_,fun i h => usual i h ▸ ready i,
     ⟨payload.1.trans old.1,payload.2.trans old.2⟩,?_⟩
   · simpa only [Nat.add_mul] using cost.seq paid

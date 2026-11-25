@@ -24,7 +24,7 @@ theorem chargedInheritedHeaderSources {U : Type} {Q : ℕ} (lo hi : ℕ) (ordere
     ∃ z D n, Exec body code (mk u S) n (mk z D) ∧ z.user = u.user ∧ CleanupBound S D n (rate*volume prime v) ∧
       (∀ j, D.R (r (childHeaderSources j)) =
         Fin.cases cut (fun i => (Routines.hdr child i).map bitSymbol) j) ∧
-      ∀ k, (∀ j, r j ≠ k) → D.L k = S.L k ∧ D.R k = S.R k := by
+      ∀ k, (∀ j, r (headerScratch j) ≠ k) → D.L k = S.L k ∧ D.R k = S.R k := by
   let idPort := Function.Embedding.refl (Fin 28)
   obtain ⟨prog,run⟩ := inheritedHeaderSources_exec (Empty.elim : Empty → Pr Empty 28 Q prime U) idPort lo hi ordered fits pair
   let c := 1+6*Fast.Main.mnProgPush prog
@@ -32,12 +32,12 @@ theorem chargedInheritedHeaderSources {U : Type} {Q : ℕ} (lo hi : ℕ) (ordere
   intro P T body r
   refine ⟨embProg r Empty.elim prog,?_⟩
   intro v w width pos cut u S child sources unit free
-  obtain ⟨a,B,n,user,time,exec,_,ready,_⟩ := run v w width pos cut (embDn r u) (embStk r S) sources unit free
+  obtain ⟨a,B,n,user,time,exec,left,ready,unchanged⟩ := run v w width pos cut (embDn r u) (embStk r S) sources unit free
   obtain ⟨z,D,placed,_,same,view,off⟩ := exec_emb (body' := body) (ι := Empty.elim) r.injective
     (fun f => nomatch f) exec u rfl S rfl
   have cost := nativeCleanupBound placed (embProg_native (e := (r : Fin 28 → Fin T)) Empty.elim prog
     (WordCmd.empty_native prog))
-  refine ⟨z,D,n,placed,same.trans user,?_,?_,off⟩
+  refine ⟨z,D,n,placed,same.trans user,?_,?_,?_⟩
   · intro js unique
     apply (cost js unique).trans
     apply Nat.add_le_add_left
@@ -46,6 +46,14 @@ theorem chargedInheritedHeaderSources {U : Type} {Q : ℕ} (lo hi : ℕ) (ordere
     exact Nat.mul_le_mul_left c time
   · intro j
     exact (congrArg (fun s : Stacks 28 prime => s.R (childHeaderSources j)) view).trans (ready j)
+
+  · intro k untouched
+    by_cases inside : ∃ i, r i = k
+    · obtain ⟨i,rfl⟩ := inside
+      exact ⟨(congrArg (fun s : Stacks 28 prime => s.L i) view).trans (congrFun left i),
+        (congrArg (fun s : Stacks 28 prime => s.R i) view).trans
+          (unchanged i (fun j eq => untouched j (congrArg r eq.symm)))⟩
+    · exact off k (not_exists.mp inside)
 
 /-- One cleanup coefficient covers every head–tail digit pair. The complete
 six-field view and the cutoff are available at the child source ports. -/
@@ -71,7 +79,7 @@ theorem chargedDigitPairHeaders {U : Type} {Q : ℕ} :
   refine ⟨code,?_⟩
   intro v w width live cut u S child words unit spare
   obtain ⟨z,D,n,ran,user,paid,ready,off⟩ := run v w width live cut u S words unit spare
-  refine ⟨z,D,n,ran,user,?_,ready,off⟩
+  refine ⟨z,D,n,ran,user,?_,ready,fun k outside => off k (fun j => outside (headerScratch j))⟩
   intro js nd
   exact (paid js nd).trans (Nat.add_le_add_left (Nat.mul_le_mul_right _ (bound ij)) _)
 

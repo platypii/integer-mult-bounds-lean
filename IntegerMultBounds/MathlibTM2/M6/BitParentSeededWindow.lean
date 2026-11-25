@@ -11,10 +11,11 @@ open Shared50ModularControl (prime)
 
 private theorem ownerRead {P U : Type} {T Q price V : ℕ} {body : P → Pr P T Q prime U}
     {code slot} (seed : Stacks T prime) (lane : Descriptor) (size : volume prime (wideLane lane) = V)
-    (run : ∀ word u S, S.L slot = [] → S.R slot = List.ofFn (fun k => SparseRoleCircuit.encode (word k)) →
+    (run : ∀ word u S, RecordPayload slot (fun _ => blank) 0 word S →
       (∀ j, j ≠ slot → S.L j = seed.L j ∧ S.R j = seed.R j) →
       ∃ z F n, Exec body code (mk u S) n (mk z F) ∧ z.user = u.user ∧ CleanupBound S F n price ∧
-        RecordPayload slot (fun _ => blank) 0 (Shared50RecursiveNodeRows.transpose (one_dvd (wideLane lane).rows) word) F) :
+        RecordPayload slot (fun _ => blank) 0 (Shared50RecursiveNodeRows.transpose (one_dvd (wideLane lane).rows) word) F ∧
+        ∀ j, j ≠ slot → F.L j = S.L j ∧ F.R j = S.R j) :
     ∀ (word : Fin V → ZMod 2) u S, S.L slot = [] →
       S.R slot = List.ofFn (fun k => SparseRoleCircuit.encode (word k)) →
       (∀ j, j ≠ slot → S.L j = seed.L j ∧ S.R j = seed.R j) →
@@ -23,7 +24,7 @@ private theorem ownerRead {P U : Type} {T Q price V : ℕ} {body : P → Pr P T 
           Shared50RecursiveNodeRows.transpose (one_dvd (wideLane lane).rows) (fun b => word (b.cast size)) a := by
   subst V
   intro word u S left right ready
-  obtain ⟨z,F,n,exec,user,paid,out⟩ := run word u S left right ready
+  obtain ⟨z,F,n,exec,user,paid,out,_⟩ := run word u S (recordPayload_of_encodedWord slot word S left right) ready
   exact ⟨z,F,n,_,exec,paid,user,out,fun _ => rfl⟩
 
 private theorem sumOwnerCosts {J : Type} (jobs : List J) (rate budget : J → ℕ) (V : ℕ) :
@@ -60,7 +61,7 @@ theorem parentSeededWindow {Config P U : Type} {N Q : ℕ} (i : Fin 9)
   let inner := fun p => embProg bank id (body p)
   have owner (k : Job) := parentSeededOwner ((idleInterval i k.2).1+1) ((idleInterval i k.2).2+1)
     (Nat.succ_le_succ (idleBounds i k.2).1) (Nat.succ_le_succ (idleBounds i k.2).2)
-    v w width live cut L cutFits body entry (fun c => budget c k) (fun c => workers c k)
+    v w width live cut L cutFits body entry (fun c => budget c k) none (fun c => workers c k)
   choose rate program run using owner
   obtain ⟨H,host,code,src,dst,origin,free,dispatch⟩ := uniformIdleWordHandoff i (fun _ _ => 0)
     (fun _ => 29+(72+N)) (fun _ => P) (fun _ => slot) (fun _ => inner) program

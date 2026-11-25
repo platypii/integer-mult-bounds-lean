@@ -66,28 +66,41 @@ theorem inheritedOwnerCall {Config P U : Type} {N Q : ℕ} (lo hi : ℕ)
       (∀ j, S.R (r (parentHeaderSources j)) = intervalSeedWords (v c) (cut c) j) →
       (S.R (r 16)).length = 1 → (∀ k : Fin 28, k ≠ 16 → (∀ j, k ≠ parentHeaderSources j) → S.R (r k) = []) →
       (∀ i, i ≠ slot → S.L (bank i) = [] ∧ S.R (bank i) = []) → S.L spare = [] ∧ S.R spare = [] →
+      (∀ j, S.L (r (headerScratch j)) = []) →
       RecordPayload (bank slot) (fun _ => blank) 0 word S →
       ∃ z F n, Exec host code (mk u S) n (mk z F) ∧ z.user = u.user ∧
         CleanupBound S F n (rate*volume prime (v c)+budget c) ∧ RecordPayload (bank slot) (fun _ => blank) 0
           (Shared50RecursiveNodeRows.transpose (one_dvd (wide c).rows) word) F ∧
-        ∀ k, k ≠ bank slot → (∀ j, r j ≠ k) → F.L k = S.L k ∧ F.R k = S.R k := by
+        ∀ k, k ≠ bank slot → F.L k = S.L k ∧ F.R k = S.R k := by
   intro lane wide workers
   obtain ⟨rate,compile⟩ := installInheritedWorkerSeed (U := U) (Q := Q) (N := N)
     lo hi ordered fits v w width live cut L cutFits pair
-  refine ⟨rate+(4*(72+N)+1),?_⟩
+  refine ⟨rate+(4*((72+N)+6)+1),?_⟩
   intro T r bank spare apart outside free host slot
   obtain ⟨setup,install⟩ := compile host r bank spare apart outside free
   let workBank := bank.trans (Equiv.swap (bank slot) spare).toEmbedding
-  let work := List.ofFn workBank
-  have unique : work.Nodup := List.nodup_ofFn.mpr workBank.injective
+  let scratch := headerScratch.trans r
+  let work := List.ofFn workBank ++ List.ofFn scratch
+  have workApart (i j) : workBank i ≠ r j := by
+    by_cases h : i = slot
+    · subst i; simpa [workBank] using free j
+    · exact (show workBank i = bank i from Equiv.swap_apply_of_ne_of_ne (bank.injective.ne h) (outside i)) ▸ apart i j
+  have unique : work.Nodup := List.nodup_append.mpr
+    ⟨List.nodup_ofFn.mpr workBank.injective,List.nodup_ofFn.mpr scratch.injective,by
+      intro k hk l hl eq
+      obtain ⟨i,rfl⟩ := List.mem_ofFn.mp hk
+      obtain ⟨j,rfl⟩ := List.mem_ofFn.mp hl
+      exact workApart i (headerScratch j) eq⟩
   have ownerOff : bank slot ∉ work := by
-    simp only [work,List.mem_ofFn]
-    rintro ⟨i,hi⟩
-    change Equiv.swap (bank slot) spare (bank i) = bank slot at hi
-    have eq := congrArg (Equiv.swap (bank slot) spare) hi
-    exact outside i (by simpa using eq)
+    simp only [work,List.mem_append,List.mem_ofFn,not_or,not_exists]
+    constructor
+    · intro i hi
+      change Equiv.swap (bank slot) spare (bank i) = bank slot at hi
+      have eq := congrArg (Equiv.swap (bank slot) spare) hi
+      exact outside i (by simpa using eq)
+    · exact fun j => (apart slot (headerScratch j)).symm
   refine ⟨(setup.seq (embProg bank id (body entry))).seq (clearWorkTapes work),?_⟩
-  intro c word u S headers unit fresh empty tmp stored
+  intro c word u S headers unit fresh empty tmp scratchLeft stored
   obtain ⟨a,D,n,ran,user,paid,ready,payload,setupFrame⟩ := install c u S headers unit fresh empty tmp
   have carried : RecordPayload slot (fun _ => blank) 0 word (embStk bank D) := by
     intro z
@@ -108,12 +121,16 @@ theorem inheritedOwnerCall {Config P U : Type} {N Q : ℕ} (lo hi : ℕ)
   let G : Stacks T prime := {F with L := fun j => if j ∈ work then [] else F.L j,
                                     R := fun j => if j ∈ work then [] else F.R j}
   have initial (k) (hk : k ∈ work) : S.L k = [] ∧ S.R k = [] := by
-    obtain ⟨i,rfl⟩ := List.mem_ofFn.mp hk
-    by_cases h : i = slot
-    · subst i; simpa [workBank] using tmp
-    · have eq : workBank i = bank i := Equiv.swap_apply_of_ne_of_ne (bank.injective.ne h) (outside i)
-      rw [eq]; exact empty i h
-  have stock : tapeCharge cleanupWeight work S = 4*(72+N) := by
+    rcases List.mem_append.mp hk with worker | header
+    · obtain ⟨i,rfl⟩ := List.mem_ofFn.mp worker
+      by_cases h : i = slot
+      · subst i; simpa [workBank] using tmp
+      · have eq : workBank i = bank i := Equiv.swap_apply_of_ne_of_ne (bank.injective.ne h) (outside i)
+        rw [eq]; exact empty i h
+    · obtain ⟨j,rfl⟩ := List.mem_ofFn.mp header
+      exact ⟨scratchLeft j, fresh _ ((by decide : ∀ j, headerScratch j ≠ 16) j)
+        ((by decide : ∀ j i, headerScratch j ≠ parentHeaderSources i) j)⟩
+  have stock : tapeCharge cleanupWeight work S = 4*((72+N)+6) := by
     unfold tapeCharge
     rw [List.map_congr_left (g := fun _ => 4) (fun j hj => by simp [cleanupWeight,(initial j hj).1,(initial j hj).2])]
     rw [List.map_const']
@@ -125,16 +142,16 @@ theorem inheritedOwnerCall {Config P U : Type} {N Q : ℕ} (lo hi : ℕ)
   refine ⟨y,G,_,(ran.seq call).seq clear,userY.trans (last.trans (same.trans user)),?_,?_,?_⟩
   · intro js nd
     have bound := cost js nd
-    have linear := Nat.mul_le_mul_left (4*(72+N)+1) (live c)
+    have linear := Nat.mul_le_mul_left (4*((72+N)+6)+1) (live c)
     rw [Nat.add_mul]
     simp only [Nat.mul_one] at linear
     simp only [tapeCharge,cleanupWeight] at bound ⊢
     omega
   · intro k; simpa [G,ownerOff] using result k
-  · intro k notOwner hr
+  · intro k notOwner
     by_cases hw : k ∈ work
     · simpa [G,hw] using And.intro (initial k hw).1.symm (initial k hw).2.symm
-    have miss (i) : workBank i ≠ k := fun eq => hw (List.mem_ofFn.mpr ⟨i,eq⟩)
+    have miss (i) : workBank i ≠ k := fun eq => hw (List.mem_append_left _ (List.mem_ofFn.mpr ⟨i,eq⟩))
     have hs : k ≠ spare := by
       have := miss slot
       simpa [workBank,ne_comm] using this
@@ -142,7 +159,7 @@ theorem inheritedOwnerCall {Config P U : Type} {N Q : ℕ} (lo hi : ℕ)
       by_cases h : i = slot
       · exact h ▸ notOwner.symm
       · exact (show workBank i = bank i from Equiv.swap_apply_of_ne_of_ne (bank.injective.ne h) (outside i)) ▸ miss i
-    have kept := setupFrame k hs hr hb
+    have kept := setupFrame k hs (fun j eq => hw (List.mem_append_right _ (List.mem_ofFn.mpr ⟨j,eq⟩))) hb
     simpa [G,hw] using And.intro ((frame k hb).1.trans kept.1) ((frame k hb).2.trans kept.2)
 
 end IntegerMultBounds.MathlibTM2.M6.BitNode

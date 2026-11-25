@@ -71,6 +71,8 @@ theorem prepareInheritedHeaders {P U : Type} {T Q : ℕ} (body : P → Pr P T Q 
     exact ⟨z,D,n+m,last.trans user,by omega,run.seq write,left,done,
       fun k h g outside => (frame k outside).trans (keep k h g)⟩
 
+def headerScratch : Fin 6 ↪ Fin 28 := ⟨![0,1,5,6,7,8],by decide⟩
+
 def parentHeaderSources : Fin 7 ↪ Fin 28 := ⟨![25,26,27,2,24,3,4],by decide⟩
 def childHeaderSources : Fin 7 ↪ Fin 28 := ⟨![25,26,27,6,5,7,8],by decide⟩
 
@@ -103,7 +105,7 @@ theorem inheritedHeaderSources_exec {P U : Type} {T Q : ℕ} (body : P → Pr P 
     ∃ z D n, z.user = u.user ∧ n ≤ 4000093*volume prime v ∧ Exec body code (mk u S) n (mk z D) ∧
       D.L = S.L ∧ (∀ j, D.R (r (childHeaderSources j)) =
         Fin.cases cut (fun i => (Routines.hdr child i).map bitSymbol) j) ∧
-      ∀ k, (∀ j, k ≠ r j) → D.R k = S.R k := by
+      ∀ k, (∀ j, k ≠ r (headerScratch j)) → D.R k = S.R k := by
   let bank := (Fin.castAddEmb 3 (n := 25)).trans r
   refine ⟨inheritedHeaderProgram bank lo hi pair,?_⟩
   intro v w width positive cut u S child sources unit empty
@@ -117,7 +119,7 @@ theorem inheritedHeaderSources_exec {P U : Type} {T Q : ℕ} (body : P → Pr P 
   have keep (j : Fin 28) (a : j ≠ 0) (b : j ≠ 1)
       (c : ∀ k, j ≠ ((changedPorts k).castAdd 9).castAdd 3) :=
     off (r j) (r.injective.ne a) (r.injective.ne b) (fun k => r.injective.ne (c k))
-  refine ⟨z,D,n,user,paid,run,left,?_,fun k h => off k (h _) (h _) (fun j => h _)⟩
+  refine ⟨z,D,n,user,paid,run,left,?_,fun k h => off k (h 0) (h 1) (fun j => by fin_cases j <;> first | exact h 2 | exact h 3 | exact h 4 | exact h 5)⟩
   apply childSourceWords (fun k => S.R (r k)) (fun k => D.R (r k)) _ (fun i => (Routines.hdr child i).map bitSymbol) cut sources _ _ done
   · intro i
     apply congrArg (fun n => (FlatCoordinateSchedule.bits n).map (bitSymbol (a := prime)))
