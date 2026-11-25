@@ -128,8 +128,8 @@ theorem runInvocationPhases {P U : Type} {T Q : ℕ} (stage : Fin 9) (phase : St
     let site := fun j => (Sum.inl (stage,phase,j) : NodeIntervalSite)
     ∀ (work : ∀ b, J b → List (Fin T)) (core copyWork : CopyIndex → List (Fin T))
       (basis scalar : ∀ b, J b → ℕ) (copyBasis : CopyIndex → ℕ) (ctr : CopyIndex → Fin 2 ↪ Fin T)
-      (header : Fin 3 → Fin T → Prop) (move : Bool → Pr P T Q prime U) (copy : Pr P T Q prime U),
-    let blank := fun (h : Fin 3) (S : Stacks T prime) => ∀ k, header h k → S.L k = [] ∧ S.R k = []
+      (header : Fin 3 → PhaseHeaderDestinations fan) (move : Bool → Pr P T Q prime U) (copy : Pr P T Q prime U),
+    let blank := fun h => (header h).Blank
     let before := (List.finRange _).flatMap (work false)
     let mid := (List.finRange _).flatMap copyWork
     let after := (List.finRange _).flatMap (work true)
@@ -138,14 +138,17 @@ theorem runInvocationPhases {P U : Type} {T Q : ℕ} (stage : Fin 9) (phase : St
       (work b) (basis b) (scalar b) (blank (if b then 2 else 0)) (move b)) →
     CopyPhaseExecution stage phase intervals entry ports base fixed out returned fan aux slots source cut ctr core copyWork
       copyBasis (blank 1) copy →
-    (∀ k ∈ before++mid, k ∉ Set.range fan) →
-    (∀ h k, header h k → k ∉ Set.range fan) → (∀ j i, ctr j i ∉ Set.range fan) →
+    ∀ {L : ℕ} (bank : Fin L ↪ Fin T),
+    let copyCore := (List.finRange Copy.lifecycles.length).flatMap core
+    (∀ j, copyWork j = core j++(List.finRange 2).map (ctr j)) →
+    before.Disjoint copyCore → (before++copyCore).Disjoint after →
+    (∀ k ∈ before++copyCore++after, k ∉ Set.range fan ∧ k ∈ Set.range bank) →
+    (∀ j i, ctr j i ∉ Set.range bank) → (∀ i, fan i ∈ Set.range bank) →
     (∀ k, k = cut ∨ k ∈ Set.range source ∨ k ∈ Set.range fixed ∨ k ∈ Set.range returned ∨ k ∈ Set.range aux →
-      outside (before++mid) k) →
-    (∀ j, (∀ k, k ≠ rowSource → outside before (base (site (.inl j)) k)) ∧
-      ∀ k, outside before (out (site (.inl j)) k)) →
+      k ∉ before++copyCore ∧ k ∉ Set.range fan ∧ ∀ j i, ctr j i ≠ k) →
+    (∀ j, (∀ k, k ≠ rowSource → base (site (.inl j)) k ∈ copyCore) ∧ ∀ k, out (site (.inl j)) k ∈ copyCore) →
     (∀ j, let ix := site (.inr (selectedPhaseIndex true j))
-      (∀ k, k ≠ rowSource → outside (before++mid) (base ix k)) ∧ ∀ k, outside (before++mid) (out ix k)) →
+      (∀ k, k ≠ rowSource → base ix k ∈ after) ∧ ∀ k, out ix k ∈ after) →
     ∀ (setup : NodeIntervalSite → ℕ → ℕ) (swaps : NodeIntervalSite → ℕ) (rate : ℕ),
     ∃ C : ℕ, ∀ host : P → Pr P T Q prime U,
     ScheduledIntervalsRun host intervals entry ports base fixed out returned aux slots setup swaps →
@@ -169,7 +172,18 @@ theorem runInvocationPhases {P U : Type} {T Q : ℕ} (stage : Fin 9) (phase : St
       ScalarWindowReturn fan ((before++mid)++after) y ((growth false+growth true)*p.cells) S F ∧
       BorrowedStep stage (p.w+1) ((prime^(p.w+1))^112*p.B) p.stageFactor phase x y := by
   intro J site work core copyWork basis scalar copyBasis ctr header move copy blank before mid after outside
-    moves sweep off headersOff controlsOff shared copyOff afterOff setup swaps rate
+    moves sweep L bank copyCore workEq left right privateTape controls owners sharedPorts copyIn afterIn setup swaps rate
+  have midEq : mid = (List.finRange Copy.lifecycles.length).flatMap (fun j => core j++(List.finRange 2).map (ctr j)) :=
+    congrArg (List.flatMap · (List.finRange Copy.lifecycles.length)) (funext workEq)
+  obtain ⟨off,copyFree,afterFree,unused⟩ := invocationHandoffSeparation bank fan before copyCore after core ctr rfl
+    left right privateTape controls owners
+  rw [← midEq] at off afterFree unused
+  have controlsOff j i : ctr j i ∉ Set.range fan := fun ⟨k,eq⟩ => controls j i (eq ▸ owners k)
+  have shared k (h : k = cut ∨ k ∈ Set.range source ∨ k ∈ Set.range fixed ∨ k ∈ Set.range returned ∨ k ∈ Set.range aux) : outside (before++mid) k := by
+    obtain ⟨free,fanOff,ctrlOff⟩ := sharedPorts k h
+    exact ⟨fanOff,unused k free ctrlOff⟩
+  have copyOff j := And.intro (fun k hk => copyFree _ ((copyIn j).1 k hk)) (fun k => copyFree _ ((copyIn j).2 k))
+  have afterOff j := And.intro (fun k hk => afterFree _ ((afterIn j).1 k hk)) (fun k => afterFree _ ((afterIn j).2 k))
   obtain ⟨C,bound⟩ := invocationPrices_bound stage phase work core basis scalar copyBasis setup swaps rate
   refine ⟨C,?_⟩
   intro host table large p blocks pos rows label wide D R smaller growth time x u S parent src posW initial compact tmp fresh ready
@@ -206,7 +220,7 @@ theorem runInvocationPhases {P U : Type} {T Q : ℕ} (stage : Fin 9) (phase : St
     have held k h := early k (shared k h)
     have sourceAt := src.afterPhase done (fun k hk => held k (hk.imp_right Or.inl))
     apply sweep host setup swaps table next enough p blocks pos rows label wide D R smaller _ v E _ sourceAt posW
-      (fun k hk => done.preservesBlank (headersOff 1 k hk) (initial 1 k hk)) done.restart
+      ((header 1).blankAfter done (initial 1)) done.restart
       (fun j i => done.preservesBlank (controlsOff j i) (fresh j i))
     · intro j
       exact done.nextReady p.stageCells (ready (.inl j)) (by omega) (copyOff j).1
@@ -220,7 +234,7 @@ theorem runInvocationPhases {P U : Type} {T Q : ℕ} (stage : Fin 9) (phase : St
     have h := shared _ (Or.inr (Or.inr (Or.inr (Or.inr ⟨0,rfl⟩))))
     have run := moves true host setup swaps table next enough p blocks pos rows label wide D R smaller y v E
       (fun j => parent (site (.inr (selectedPhaseIndex true j)))) sourceAt posW
-      (fun k hk => done.preservesBlank (headersOff 2 k hk) (initial 2 k hk)) done.restart ((done.frame _ h.1 h.2).1.trans tmp)
+      ((header 2).blankAfter done (initial 2)) done.restart ((done.frame _ h.1 h.2).1.trans tmp)
       (fun j => done.nextReady p.stageCells (ready (.inr (selectedPhaseIndex true j))) (by omega) (afterOff j).1
         (fun k => shared _ (Or.inr (Or.inr (Or.inl ⟨k,rfl⟩))))
         (fun k => shared _ (Or.inr (Or.inr (Or.inr (Or.inl ⟨k,rfl⟩))))) (afterOff j).2

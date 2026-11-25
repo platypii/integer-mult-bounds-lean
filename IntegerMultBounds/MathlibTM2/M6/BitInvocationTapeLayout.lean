@@ -78,4 +78,48 @@ theorem placeInvocationTapeLayout (stage : Fin 9) (phase : StageRun) {L : ℕ}
   · exact disjoint _ _ _ _ (fun _ _ => by rintro h; cases h)
   · exact disjoint _ _ _ _ (fun _ _ => by simp)
 
+/-- Extending the middle phase with its counter pairs leaves later row
+registers private. The shared caller registers lie outside both allocations. -/
+theorem invocationHandoffSeparation {L T : ℕ} (bank : Fin L ↪ Fin T) (fan : Fin (142081+2) ↪ Fin T)
+    (before core after : List (Fin T)) (work : CopyIndex → List (Fin T)) (ctr : CopyIndex → Fin 2 ↪ Fin T)
+    (copyCore : core = (List.finRange Copy.lifecycles.length).flatMap work)
+    (left : before.Disjoint core) (right : (before++core).Disjoint after)
+    (privateTape : ∀ k ∈ before++core++after, k ∉ Set.range fan ∧ k ∈ Set.range bank)
+    (controls : ∀ j i, ctr j i ∉ Set.range bank) (owners : ∀ i, fan i ∈ Set.range bank) :
+    let mid := (List.finRange Copy.lifecycles.length).flatMap (fun j => work j++(List.finRange 2).map (ctr j))
+    (∀ k ∈ before++mid, k ∉ Set.range fan) ∧
+    (∀ k ∈ core, k ∉ Set.range fan ∧ k ∉ before) ∧
+    (∀ k ∈ after, k ∉ Set.range fan ∧ k ∉ before++mid) ∧
+    ∀ k, k ∉ before++core → (∀ j i, ctr j i ≠ k) → k ∉ before++mid := by
+  intro mid
+  have inMid k (h : k ∈ mid) : k ∈ core ∨ ∃ j i, ctr j i = k := by
+    obtain ⟨j,hj,used⟩ := List.mem_flatMap.mp h
+    rcases List.mem_append.mp used with mem | mem
+    · exact Or.inl (copyCore ▸ List.mem_flatMap.mpr ⟨j,hj,mem⟩)
+    · obtain ⟨i,_,eq⟩ := List.mem_map.mp mem
+      exact Or.inr ⟨j,i,eq⟩
+  have used k (h : k ∈ before++mid) : k ∈ before++core ∨ ∃ j i, ctr j i = k := by
+    rcases List.mem_append.mp h with mem | mem
+    · exact Or.inl (List.mem_append_left _ mem)
+    · exact (inMid k mem).imp_left (List.mem_append_right _)
+  have earlier k h := privateTape k (List.mem_append_left after h)
+  have outFan k (off : k ∉ Set.range bank) : k ∉ Set.range fan := fun ⟨i,eq⟩ => off (eq ▸ owners i)
+  constructor
+  · intro k hk
+    rcases used k hk with mem | ⟨j,i,rfl⟩
+    · exact (earlier k mem).1
+    · exact outFan _ (controls j i)
+  refine ⟨fun k hk => ⟨(earlier k (List.mem_append_right _ hk)).1,fun h => left h hk⟩,?_,?_⟩
+  · intro k hk
+    have later := privateTape k (List.mem_append_right _ hk)
+    refine ⟨later.1,?_⟩
+    intro h
+    rcases used k h with mem | ⟨j,i,rfl⟩
+    · exact right mem hk
+    · exact controls j i later.2
+  · intro k off distinct h
+    rcases used k h with mem | ⟨j,i,eq⟩
+    · exact off mem
+    · exact distinct j i eq
+
 end IntegerMultBounds.MathlibTM2.M6.BitNode

@@ -252,6 +252,7 @@ theorem installedCopyPhaseRun (stage : Fin 9) (phase : StageRun) :
     ∀ {L : ℕ} (src : Fin (142081+2) ↪ Fin L),
     let n := Copy.lifecycles.length
     ∃ locals : CopyIndex → Fin (142081+2) ↪ Fin (L+n*2),
+    (∀ j (i : Fin 2), locals j (i.natAdd 142081) ∉ Set.range (Fin.castAddEmb (n*2))) ∧
     ∀ {P U : Type} {T Q : ℕ} (outer : Fin (L+n*2) ↪ Fin T) (intervals : NodeIntervalSite → Pr P T Q prime U)
       (enter : ∀ j, Fin (FlatCoordinateCleanSchedule.tapeCount (A j)) ↪ Fin L)
       (leave : ∀ j, Fin (FlatCoordinateCleanSchedule.tapeCount (B j)) ↪ Fin L)
@@ -286,14 +287,14 @@ theorem installedCopyPhaseRun (stage : Fin 9) (phase : StageRun) :
     (∀ (j : CopyIndex) (l : Fin (headers.H j)) (k : Fin 6), headers.bank j l ≠ source k) → (∀ (j : CopyIndex) (l : Fin (headers.H j)), headers.bank j l ≠ cut) →
     cut ≠ source 4 → cut ≠ source 5 →
     ∃ code : Pr P T Q prime U, CopyPhaseExecution stage phase intervals entry ports base fixed out returned fan aux slots source cut
-      ctr core work basisRate headers.Blank code := by
+      ctr core work basisRate headers.destinations.Blank code := by
   classical
   intro index spec
   choose A B basisRate states install using preparedSiteCopy stage phase
   refine ⟨A,B,basisRate,states,?_⟩
   intro L src n
   obtain ⟨locals,placed⟩ := placeCopyWindowCounters (n := n) src
-  refine ⟨locals,?_⟩
+  refine ⟨locals,(placed (Function.Embedding.refl _)).2.1,?_⟩
   intro P U T Q outer intervals enter leave regs rows row resultBanks result scratch slots entry old a b ports
     base fixed out returned fan localFan aux core ctr work covers layout apart baseIn outIn common cap
   obtain ⟨owners,counters,copyPorts,separateWork⟩ := placed outer
@@ -337,7 +338,7 @@ theorem installedCopyPhaseRun (stage : Fin 9) (phase : StageRun) :
   intro host setup swaps table rate large p blocks pos rows label wide D R smaller W M archive price
     x u caller parent input posW empty compact blankCtr initial auxBlank
   obtain ⟨v,S,elapsed,write,writerUser,writerBill,written,basis,stockBound,rowEq,outEq,exterior⟩ :=
-    prepare host p u caller input.cutoff posW input.modulus input.width input.unit input.atom input.scratch input.saved empty
+    prepare host p u caller input.cutoff posW input.modulus input.width input.unit input.atom input.scratch input.saved (fun j k hk => empty _ ⟨j,k,hk,rfl⟩)
   have held k (hk : k ∈ Set.range fan ∨ k ∈ Set.range fixed ∨ k ∈ Set.range returned ∨ k ∈ Set.range aux) :=
     exterior k (hk.elim (fun inside j used => ((mem j _).1 used).1 inside) (fun h => (common k h).2))
   have fanEq k := held (fan k) (Or.inl ⟨k,rfl⟩)

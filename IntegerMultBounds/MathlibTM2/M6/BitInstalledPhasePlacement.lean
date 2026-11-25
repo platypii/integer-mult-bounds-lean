@@ -368,22 +368,29 @@ theorem ScalarWindowReturn.preservesBlank {T V fan work data growth} {S F : Stac
   · obtain ⟨l,r⟩ := done.frame k off used
     exact ⟨l.trans empty.1,r.trans empty.2⟩
 
-def PhaseHeaderLayout.Blank {n T A B a b ports base out fan}
-    (layout : @PhaseHeaderLayout n T A B a b ports base out fan) (S : Stacks T prime) : Prop :=
-  ∀ j k, layout.writes j k → S.L (layout.bank j k) = [] ∧ S.R (layout.bank j k) = []
+/-- The only header information needed between phases is which private
+destinations must be blank. Each destination lies outside the owner fan. -/
+structure PhaseHeaderDestinations {T : ℕ} (fan : Fin (142081+2) ↪ Fin T) where
+  tapes : Set (Fin T)
+  outside : ∀ k ∈ tapes, k ∉ Set.range fan
 
-theorem PhaseHeaderLayout.blankAfter {n T A B a b ports base out fan}
-    (layout : @PhaseHeaderLayout n T A B a b ports base out fan) {V work data growth S F}
-    (done : ScalarWindowReturn (V := V) fan work data growth S F) (empty : layout.Blank S) :
-    layout.Blank F := by
-  intro j k used
-  apply done.preservesBlank _ (empty j k used)
-  rintro ⟨h,eq⟩
-  have hit := (layout.bank j).injective ((layout.atOwner j h).trans eq)
-  rcases used with ⟨i,ne,rfl⟩ | ⟨i,rfl⟩ | ⟨i,rfl⟩
-  · exact (layout.header j).owned.recordPrivate i ne h hit
-  · exact (layout.header j).owned.reversePrivate i h hit
-  · exact (layout.header j).owned.forwardPrivate i h hit
+def PhaseHeaderDestinations.Blank {T fan} (dest : @PhaseHeaderDestinations T fan) (S : Stacks T prime) : Prop :=
+  ∀ k ∈ dest.tapes, S.L k = [] ∧ S.R k = []
+
+theorem PhaseHeaderDestinations.blankAfter {T fan} (dest : @PhaseHeaderDestinations T fan) {V work data growth S F}
+    (done : ScalarWindowReturn (V := V) fan work data growth S F) (empty : dest.Blank S) : dest.Blank F :=
+  fun k used => done.preservesBlank (dest.outside k used) (empty k used)
+
+def PhaseHeaderLayout.destinations {n T A B a b ports base out fan}
+    (layout : @PhaseHeaderLayout n T A B a b ports base out fan) : PhaseHeaderDestinations fan where
+  tapes := {t | ∃ j k, layout.writes j k ∧ layout.bank j k = t}
+  outside := by
+    rintro _ ⟨j,k,used,rfl⟩ ⟨h,eq⟩
+    have hit := (layout.bank j).injective ((layout.atOwner j h).trans eq)
+    rcases used with ⟨i,ne,rfl⟩ | ⟨i,rfl⟩ | ⟨i,rfl⟩
+    · exact (layout.header j).owned.recordPrivate i ne h hit
+    · exact (layout.header j).owned.reversePrivate i h hit
+    · exact (layout.header j).owned.forwardPrivate i h hit
 
 structure PhaseHeaderSource {T : ℕ} (source : Fin 6 ↪ Fin T) (cut : Fin T)
     (p : CutoffNodeInput) (S : Stacks T prime) : Prop where
@@ -613,7 +620,7 @@ theorem installedScalarPhaseRun (stage : Fin 9) (phase : StageRun) (afterCopy : 
     cut ≠ source 4 → cut ≠ source 5 →
     ∃ (phaseCode : Pr P T Q prime U) (scalarRate : J → ℕ), InstalledScalarPhaseExecution stage phase afterCopy
       intervals entry allPorts allRows fixed allResults returned fan aux slots source cut work basisRate scalarRate
-      headers.Blank phaseCode := by
+      headers.destinations.Blank phaseCode := by
   classical
   intro J spec index
   choose A B basisRate states install using installedSiteScalarMove stage phase afterCopy
@@ -643,7 +650,7 @@ theorem installedScalarPhaseRun (stage : Fin 9) (phase : StageRun) (afterCopy : 
     x u caller parent input posW empty compact auxBlank initial
   letI : NeZero (prime^(p.w+1)) := ⟨pow_ne_zero _ Shared50ModularControl.prime_prime.ne_zero⟩
   obtain ⟨v,S,elapsed,write,writerUser,writerBill,written,basis,stockBound,rowEq,outEq,exterior⟩ :=
-    prepare host p u caller input.cutoff posW input.modulus input.width input.unit input.atom input.scratch input.saved empty
+    prepare host p u caller input.cutoff posW input.modulus input.width input.unit input.atom input.scratch input.saved (fun j k hk => empty _ ⟨j,k,hk,rfl⟩)
   have shared k (hk : k ∈ Set.range fan ∨ k ∈ Set.range fixed ∨ k ∈ Set.range returned ∨ k ∈ Set.range aux) :=
     exterior k (hk.elim (fun inside j used => ((mem j _).1 used).1 inside) (fun h => (common k h).2))
   have fanEq k := shared (fan k) (Or.inl ⟨k,rfl⟩)
