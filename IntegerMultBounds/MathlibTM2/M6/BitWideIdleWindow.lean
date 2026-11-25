@@ -62,14 +62,14 @@ theorem wideIdleWindow {U K : Type} {T : ℕ} (blocks : ℕ)
           2000001100*p.cells+4*(N+intervalSplitTapes+1)+2+4*(2*p.cells+4)+
           rate j*(1+(setup j+swaps j*swapVolumeRate p.w)*p.cells))+4*(B-1)+1)+4*G+1+14*p.cells+19
       ∀ (x : Fin 142081 → Fin (M^128*W) → ZMod 2) (u : HS (C+G) Q prime U) (S : Stacks (C+G) prime), (∀ i, RecordPayload (fan i) (fun _ => blank) 0 (x i) S) →
-        (∀ i, cleanupWeight (S.L (fan i)) (S.R (fan i)) = 2*p.cells+4) →
+        (∀ i, cleanupWeight (S.L (fan i)) (S.R (fan i)) ≤ 2*p.cells+4) →
         (∀ i : Fin 4, S.R (chart (i.castAdd 2)) = stageChartWords (p.w+1) W false i) →
         (∀ j : Fin G, S.L (j.natAdd C) = [] ∧ S.R (j.natAdd C) = []) →
         S.R (chart 4) = [] → S.R (chart 5) = [] →
         MoveControls p r fields cut count (caller temp) (caller buffer) (embStk parent S) →
         ∃ (y : Fin 142081 → Fin (M^128*W) → ZMod 2) (F : Stacks (C+G) prime) (z : HS (C+G) Q prime U) (n : ℕ), Exec body code (mk u S) n (mk z F) ∧ CleanupBound S F n ((∑ j,price j)+1) ∧ z.user = u.user ∧
           (∀ i, RecordPayload (fan i) (fun _ => blank) 0 (y i) F) ∧
-          (∀ i, cleanupWeight (F.L (fan i)) (F.R (fan i)) = 2*p.cells+4) ∧
+          (∀ i, cleanupWeight (F.L (fan i)) (F.R (fan i)) ≤ 2*p.cells+4) ∧
           (∀ j : Fin W, let addr := fun v => flatWindowEquiv (p.w+1) W (windowState (p.w+1) v,j)
             readRoles addr y = (Piece.remainder stage.val).run (readRoles addr x)) ∧
           ∀ t, (∀ i, fan i ≠ t) → F.L t = S.L t ∧ F.R t = S.R t := by
@@ -96,7 +96,7 @@ theorem wideIdleWindow {U K : Type} {T : ℕ} (blocks : ℕ)
   let call := fun j => embProg id (Prod.mk j) (program j)
   refine ⟨Prog.seqList (idleCopies.map (fun k => call (idleCopyIndex k))),setup,swaps,rate,?_⟩
   intro p pos rows align off wide idx recurse W M price x u S live compact ready fresh ht hs ctrl
-  apply traverseIdleRecordsWithStock stage body fan call price S u x live (fun l r => cleanupWeight l r = 2*p.cells+4) compact
+  apply traverseIdleRecordsWithStock stage body fan call price S u x live (fun l r => cleanupWeight l r ≤ 2*p.cells+4) compact
   intro j k a v A represented stock frame
   have same : arena j slot = fan (selected j) := Record.payloadBank_shared _ _
   have keepWord h := frame (chart h) (fun i => front.injective.ne (ow i h))
@@ -114,10 +114,12 @@ theorem wideIdleWindow {U K : Type} {T : ℕ} (blocks : ℕ)
   change RecordPayload (arena j slot) _ _ _ F at out
   change cleanupWeight (F.L (arena j slot)) (F.R (arena j slot)) = _ at weight
   rw [same] at out weight
-  have initial : cleanupWeight (A.L (arena j slot)) (A.R (arena j slot)) = 2*p.cells+4 := same.symm ▸ stock
-  refine ⟨z',F,n,y,placed,user'.trans user,?_,out,weight,read,fun l ne => saved l (same.symm ▸ ne)⟩
+  have initial : cleanupWeight (A.L (arena j slot)) (A.R (arena j slot)) ≤ 2*p.cells+4 := same.symm ▸ stock
+  refine ⟨z',F,n,y,placed,user'.trans user,?_,out,weight.le,read,fun l ne => saved l (same.symm ▸ ne)⟩
+  intro tapes nd
+  apply (paid tapes nd).trans
   dsimp only [price]
-  rw [← initial]
-  exact paid
+  gcongr
+  exact initial
 
 end IntegerMultBounds.MathlibTM2.M6.BitNode

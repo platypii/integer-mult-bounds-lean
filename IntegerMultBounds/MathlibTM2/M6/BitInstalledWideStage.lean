@@ -1,6 +1,7 @@
 module
 
 public import IntegerMultBounds.MathlibTM2.M6.BitInstalledInvocation
+public import IntegerMultBounds.MathlibTM2.M6.BitCompactWidePacking
 public import IntegerMultBounds.MathlibTM2.M6.BitInstalledIdlePack
 
 @[expose] public section
@@ -54,7 +55,10 @@ def WideStageOn {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9)
     let r := (Fin.castLEEmb (by decide : 38 ≤ 39)).trans regs
     let cut := regs 38
     ∃ (Z : ℕ) (fan : Fin (142081+2) ↪ Fin Z) (external : Fin 7 ↪ Fin Z) (parent : Fin (T+N) ↪ Fin Z)
-      (F : Type) (body : F → Pr F Z Q prime U) (code : Pr F Z Q prime U) (work : CutoffNodeInput → ℕ),
+      (F : Type) (body : F → Pr F Z Q prime U) (code : Pr F ((Z+273)+LeafCore.small) Q prime U) (work : CutoffNodeInput → ℕ) (rate : StageRun → ℝ),
+    let pad := Fin.castAddEmb LeafCore.small (n := Z+273)
+    let place := (Fin.castAddEmb 273 (n := Z)).trans pad
+    let full := fan.trans place
     (∃ C : ℝ, ∀ p, (work p : ℝ) ≤ C*((p.cells : ℝ)*((p.w+1 : ℕ) : ℝ)^M8.Machine.BudgetBound.tau)) ∧
     (∀ i j, fan i ≠ parent j) ∧ (∀ i j, fan i ≠ external j) ∧ (∀ i j, external i ≠ parent j) ∧
     ∀ (p : CutoffNodeInput), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
@@ -71,16 +75,20 @@ def WideStageOn {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9)
         cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node ⟨i,h⟩) else 0
       let bounded := fun S : Stacks Z prime => ∀ i : Fin 142081, let k := fan (i.castAdd 2)
         cleanupWeight (S.L k) (S.R k) ≤ 2*V+4
-      ∀ (x : Fin 142081 → Fin V → ZMod 2) u S, HelperFan fan x S → bounded S →
-        StagePhaseControls p r fields cut count (caller temp) (caller buffer) parent external S →
-        S.L (external 4) = [] →
-        (∀ k, (∀ i, fan i ≠ k) → (∀ i, parent i ≠ k) → (∀ i, external i ≠ k) → S.L k = [] ∧ S.R k = []) →
-        ∃ z G t y, Exec body code (mk u S) t (mk z G) ∧ z.user = u.user ∧
-          CleanupBound S G t (work p+
-            ((List.range' (stageChildStart stage) (stageRuns.flatMap (fun _ => Geometry.Moves.localPaid)).length).map time).sum) ∧
-          (HelperFan fan y G ∧ bounded G) ∧
-          (∀ k, (∀ i, fan i ≠ k) → G.L k = S.L k ∧ G.R k = S.R k) ∧
-          OrderedEffects stageRuns (BorrowedStep stage (p.w+1) ((prime^(p.w+1))^112*p.B) p.stageFactor) x y
+      ∀ (x : Fin 142081 → Fin V → ZMod 2) u S, HelperFan full x S → bounded (embStk place S) →
+        (∀ i j, S.R (pad (borrowedHeaders Z i j)) = (Routines.hdr
+          (helperAdjacentView (p.w+1) 1 (p.B*prime^(64*((p.w+1)*64))*p.stageFactor) i) j).map bitSymbol) →
+        (∀ j : Fin LeafCore.small, S.L (j.natAdd (Z+273)) = [] ∧ S.R (j.natAdd (Z+273)) = []) →
+        StagePhaseControls p r fields cut count (caller temp) (caller buffer) parent external (embStk place S) →
+        S.L (place (external 4)) = [] →
+        (∀ k, (∀ i, fan i ≠ k) → (∀ i, parent i ≠ k) → (∀ i, external i ≠ k) → S.L (place k) = [] ∧ S.R (place k) = []) →
+        ∃ z G t y, Exec (fun f => embProg place id (body f)) code (mk u S) t (mk z G) ∧ z.user = u.user ∧
+          CleanupBound S G t ((stageRuns.map (fun j => ⌈rate j*((V : ℝ)*((max 1 (p.w+1) : ℕ) : ℝ)^M8.Machine.BudgetBound.tau)⌉₊+
+            142081*(2*V+4+14*V+19)+1)).sum+(work p+
+            ((List.range' (stageChildStart stage) (stageRuns.flatMap (fun _ => Geometry.Moves.localPaid)).length).map time).sum)) ∧
+          (HelperFan full y G ∧ bounded (embStk place G)) ∧
+          (∀ k, (∀ i, full i ≠ k) → G.L k = S.L k ∧ G.R k = S.R k) ∧
+          OrderedEffects stageRuns (borrowedPackedStep stage (p.w+1) p.B p.stageFactor) x y
 
 /-- The complete wide stage executes its borrowed invocations in directory order. -/
 theorem installedWideStage {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9)
@@ -99,10 +107,10 @@ theorem installedWideStage {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9)
     let bank := split.trans caller
     let r := (Fin.castLEEmb (by decide : 38 ≤ 39)).trans regs
     let cut := regs 38
-    (∀ j k, bank j ≠ regs k) → (∀ j, caller source ≠ bank j) →
+    (∀ j k, bank j ≠ regs k) → (∀ j, caller source ≠ bank j) → columnCapacity ≤ Q →
     WideStageOn blocks stage registers directory counters split temp buffer D R dst host := by
   classical
-  intro caller regs fields count bank r cut bankOff payloadOff
+  intro caller regs fields count bank r cut bankOff payloadOff capacity
   unfold WideStageOn
   intro _caller _regs _fields _count _bank _r _cut
   choose tapes owners words controls F body program work costs op ow wp run using fun phase =>
@@ -112,9 +120,11 @@ theorem installedWideStage {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9)
   obtain ⟨Z,embed,fan,external,parent,fanAt,wordAt,parentAt⟩ := invocationBanks tapes owners words controls op ow wp
   let host := fun f : Sigma F => embProg (embed f.1) (Sigma.mk f.1) (body f.1 f.2)
   let placed := fun j => embProg (embed j) (Sigma.mk j) (program j)
-  let code := fun xs : List StageRun => xs.foldr (fun j tail => (placed j).seq tail) (.act .done)
+  obtain ⟨rate,code,sweep⟩ := packedWideSweep stage fan capacity host placed
   let localCost := fun p => (stageRuns.map (fun j => work j p)).sum+1
-  refine ⟨Z,fan,external,parent,Sigma F,host,code stageRuns,localCost,?_,?_,?_,?_,?_⟩
+  refine ⟨Z,fan,external,parent,Sigma F,host,code,localCost,rate,?_⟩
+  intro pad place full
+  refine ⟨?_,?_,?_,?_,?_⟩
   · refine ⟨(stageRuns.map coeff).sum+1,?_⟩
     intro p
     let scale := (p.cells : ℝ)*((p.w+1 : ℕ) : ℝ)^M8.Machine.BudgetBound.tau
@@ -137,7 +147,7 @@ theorem installedWideStage {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9)
   · intro i h
     rw [← wordAt (0,0) i,← parentAt (0,0) h]
     exact (embed _).injective.ne (wp _ i h)
-  intro p pos rows label hdr child wide recur V time bounded x u initial live stock ctrl scratch vacant
+  intro p pos rows label hdr child wide recur V time bounded x u initial live stock headers free ctrl scratch vacant
   have active (i : Fin nodeChildren5.length) : p.cutoff < (scheduledChild prime p.node i).width := by
     change p.cutoff < nodeChildren5[i.val]*(p.node.width/64)
     rw [p.width,Nat.mul_div_cancel_left _ (by decide)]
@@ -145,7 +155,7 @@ theorem installedWideStage {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9)
   let effect := BorrowedStep stage (p.w+1) ((prime^(p.w+1))^112*p.B) p.stageFactor
   let price := fun j => work j p+((List.range' (stageChildStart stage+runChildStart j) Geometry.Moves.localPaid.length).map time).sum
   let frame := fun (S G : Stacks Z prime) => ∀ k, (∀ i, fan i ≠ k) → G.L k = S.L k ∧ G.R k = S.R k
-  have step j a v S (ready : HelperFan fan a S) (compact : bounded S) (saved : frame initial S) :
+  have step j a v S (ready : HelperFan fan a S) (compact : bounded S) (saved : frame (embStk place initial) S) :
       ∃ z G t y, Exec host (placed j) (mk v S) t (mk z G) ∧ z.user = v.user ∧
         CleanupBound S G t (price j) ∧ (HelperFan fan y G ∧ bounded G) ∧ frame S G ∧ effect j a y := by
     have awayParent h i : fan i ≠ parent h := by
@@ -186,27 +196,26 @@ theorem installedWideStage {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9)
       · obtain ⟨l,rfl⟩ := inside
         exact off l (fun i eq => miss i (by rw [← fanAt j i,eq]))
       · exact exterior k (fun l eq => inside ⟨l,eq⟩)
-  have fold (xs : List StageRun) a v S (ready : HelperFan fan a S) (compact : bounded S) (saved : frame initial S) :
-      ∃ z G t y, Exec host (code xs) (mk v S) t (mk z G) ∧ z.user = v.user ∧
-        CleanupBound S G t ((xs.map price).sum+1) ∧ (HelperFan fan y G ∧ bounded G) ∧ frame initial G ∧ OrderedEffects xs effect a y := by
-    induction xs generalizing a v S with
-    | nil => exact ⟨v,S,1,a,Exec.act ..,rfl,fun _ _ => by simp [Nat.add_comm],⟨ready,compact⟩,saved,rfl⟩
-    | cons j xs ih =>
-      obtain ⟨v',D,t,b,runA,userA,billA,⟨out,stock'⟩,kept,e⟩ := step j a v S ready compact saved
-      obtain ⟨z,G,m,y,runB,userB,billB,done,rest,trace⟩ := ih b v' D out stock' (fun k h =>
-        ⟨(kept k h).1.trans (saved k h).1,(kept k h).2.trans (saved k h).2⟩)
-      exact ⟨z,G,_,y,runA.seq runB,userB.trans userA,by simpa only [List.map_cons,List.sum_cons,Nat.add_assoc] using billA.seq billB,
-        done,rest,b,e,trace⟩
-  obtain ⟨z,G,t,y,exec,user,paid,done,kept,trace⟩ := fold stageRuns x u initial live stock (fun _ _ => ⟨rfl,rfl⟩)
-  refine ⟨z,G,t,y,exec,user,?_,done,kept,trace⟩
+  have positive : 0 < V := by rw [show V = p.cells from p.stageCells]; have := p.remainderSetup_le 1; omega
+  obtain ⟨z,G,t,y,exec,user,paid,done,trace,bound,kept⟩ := sweep (p.w+1) p.B p.stageFactor positive price x u initial
+    headers live free stock (fun j a v S ready compact saved => by
+      obtain ⟨q,E,t,b,run,same,paid,⟨out,weight⟩,off,act⟩ := step j a v S ready compact saved
+      exact ⟨q,E,t,b,run,same,paid,out,weight,off,act⟩)
+  refine ⟨z,G,t,y,exec,user,?_,⟨done,bound⟩,kept,trace⟩
   have children := scheduledChildBill (fun _ => Geometry.Moves.localPaid) time stageRuns stageRuns_nodup (stageChildStart stage)
-  dsimp only [price] at paid
+  let packing := fun j => ⌈rate j*((V : ℝ)*((max 1 (p.w+1) : ℕ) : ℝ)^M8.Machine.BudgetBound.tau)⌉₊+
+    142081*(2*V+4+14*V+19)+1
+  change CleanupBound initial G t ((stageRuns.map (fun j => packing j+price j)).sum+1) at paid
   rw [List.sum_map_add] at paid
-  dsimp only [localCost]
+  dsimp only [price] at paid
+  rw [List.sum_map_add (l := stageRuns) (f := fun j => work j p)] at paid
+  change CleanupBound initial G t ((stageRuns.map packing).sum+(localCost p+_))
   rw [← children]
+  dsimp only [localCost]
   convert paid using 1
-  simp only [runChildStart]
-  ac_rfl
+  simp only [runChildStart,Nat.add_assoc]
+  congr 2
+  exact Nat.add_comm _ _
 
 /-- All nine wide stages use a single installed dispatcher and a common recursive budget. -/
 theorem installedWideStages {U K : Type} {T : ℕ} (blocks : ℕ)
@@ -235,7 +244,7 @@ theorem installedWideStages {U K : Type} {T : ℕ} (blocks : ℕ)
     (∀ j, payload ≠ bank j) → payload ≠ count 2 → (∀ k, payload ≠ regs k) →
     [payload,tmp,count 0].Nodup → [payload,tmp,bank (Fin.succ 0)].Nodup →
     (let q := 7+(CyclicRowCycle.states 142080+5)+4; q+q ≤ Q) →
-    rowSwapBlock.states ≤ Q →
+    rowSwapBlock.states ≤ Q → columnCapacity ≤ Q →
     ∀ (wide : Prog) (workers : K → Prog), ∃ (dst : Fin (142081+2) ↪ Fin (T+N)) (host : Label → Prog),
     (∀ k, host (some (.inr k)) = workers k) ∧
     HeaderRowClosure host none wide (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
@@ -248,7 +257,7 @@ theorem installedWideStages {U K : Type} {T : ℕ} (blocks : ℕ)
   intro Q room
   obtain ⟨N,P,D,R,install⟩ := build room
   refine ⟨N,P,D,R,?_⟩
-  intro caller regs fields count bank payload tmp buf r cut Label Prog fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity wide workers
+  intro caller regs fields count bank payload tmp buf r cut Label Prog fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity columnCap wide workers
   obtain ⟨dst,host,labels,closure,children,copy,scalar⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity wide workers
   refine ⟨dst,host,labels,closure,?_,fun stage => ?_⟩
   · obtain ⟨program,run⟩ := children
@@ -256,6 +265,6 @@ theorem installedWideStages {U K : Type} {T : ℕ} (blocks : ℕ)
     exact installedIdlePack blocks registers directory counters split source temp buffer sourceOff D R dst host
       program run swapCapacity stage idleCopies[j.val].2 (idleDirectoryIndex (stage,j)) (idleDirectoryIndex_rank stage j) payloadBank
   · exact installedWideStage blocks stage registers directory counters split source temp buffer unique sourceOff
-      copy (scalar stage) bankOff payloadBank
+      copy (scalar stage) bankOff payloadBank columnCap
 
 end IntegerMultBounds.MathlibTM2.M6.BitNode
