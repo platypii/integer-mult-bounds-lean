@@ -14,6 +14,18 @@ open Shared50ModularControl (prime)
 
 local instance (w : ℕ) : NeZero (prime^w) := ⟨(pow_pos Shared50ModularControl.prime_prime.pos _).ne'⟩
 
+/-- Restrict the active digits while retaining the row factor consumed by
+the recursive interval worker in the trailing field. -/
+theorem inheritedInterval_trailingRows (v : Descriptor) (p w s rows : ℕ) :
+    inheritedInterval {v with afterD := v.afterD*rows} p w s =
+      {inheritedInterval v p w s with afterD := (inheritedInterval v p w s).afterD*rows} := by
+  simp only [inheritedInterval,Nat.mul_assoc]
+
+private theorem idleWidthSplit (v : Descriptor) (w : ℕ) (width : v.width = 64*w)
+    (lo hi : ℕ) (ordered : lo ≤ hi) (fits : hi ≤ 64) :
+    v.width = lo*w+(hi-lo)*w+(64-hi)*w := by
+  rw [← Nat.add_mul,← Nat.add_mul,show lo+(hi-lo)+(64-hi) = 64 by omega,width]
+
 theorem inheritedIdleInterval_read (v : Descriptor) (w : ℕ) (width : v.width = 64*w)
     (c : PortCertificate) (e : ℕ × ℕ) (member : e ∈ BitHosting.remainderIntervals)
     (word : Fin (volume prime v) → ZMod 2) (s : Swap.Shear.State Axis (ZMod (prime^w)))
@@ -23,7 +35,7 @@ theorem inheritedIdleInterval_read (v : Descriptor) (w : ℕ) (width : v.width =
     let child := inheritedInterval v (lo*w) ((hi-lo)*w) ((64-hi)*w)
     let split : v.width = lo*w+(hi-lo)*w+(64-hi)*w := by
       obtain ⟨a,b,_⟩ := BitHosting.remainder_counts e member
-      rw [← Nat.add_mul,← Nat.add_mul,show lo+(hi-lo)+(64-hi) = 64 by dsimp [lo,hi]; omega,width]
+      exact idleWidthSplit v w width lo hi (Nat.succ_le_succ a) (Nat.succ_le_succ b)
     let size := inheritedInterval_volume v _ _ _ split
     let addr := inheritedWindowAddress v w width j
     let y := M8.Exchange.exchange (Swap.Modular.reduce (prime^w) (c.span e.1 e.2)) s
@@ -77,7 +89,7 @@ theorem inheritedIdleWindow_read (v : Descriptor) (w : ℕ) (width : v.width = 6
       let child := inheritedInterval v (lo*w) ((hi-lo)*w) ((64-hi)*w)
       let split : v.width = lo*w+(hi-lo)*w+(64-hi)*w := by
         obtain ⟨a,b⟩ := idleBounds i t.2
-        rw [← Nat.add_mul,← Nat.add_mul,show lo+(hi-lo)+(64-hi) = 64 by dsimp [lo,hi,e]; omega,width]
+        exact idleWidthSplit v w width lo hi (Nat.succ_le_succ a) (Nat.succ_le_succ b)
       let size := inheritedInterval_volume v _ _ _ split
       ∀ a, y (idleTape i t) (a.cast size) = Shared50RecursiveNodeRows.transpose
         (one_dvd child.rows) (fun b => x (idleTape i t) (b.cast size)) a)
@@ -98,5 +110,43 @@ theorem inheritedIdleWindow_read (v : Descriptor) (w : ℕ) (width : v.width = 6
   rw [idleExchange_blocks _ (port_checked _ (idleRole i t).port.isLt),Matrix.fromBlocks_mulVec]
   simpa only [pack,Fin.cast_cast,Fin.cast_eq_self,Fin.append,M8.Exchange.exchange,
     Function.comp_def,Sum.elim_inl,Sum.elim_inr] using read
+
+/-- Assemble the window from the exact widened descriptors returned by
+the interval workers, with the caller's row factor still on the tape. -/
+theorem inheritedWorkerWindow_read (v : Descriptor) (w : ℕ) (width : v.width = 64*w)
+    (i : Fin 9) :
+    let parent := {v with afterD := v.afterD*142080}
+    ∀ (x y : Fin 142081 → Fin (volume prime parent) → ZMod 2),
+    (∀ t : (Fin 32 × Fin 5) × Fin 222,
+      let e := idleInterval i t.2
+      let lo := e.1+1
+      let hi := e.2+1
+      let lane := inheritedInterval v (lo*w) ((hi-lo)*w) ((64-hi)*w)
+      let wide := {lane with afterD := lane.afterD*142080}
+      let size : volume prime wide = volume prime parent := by
+        obtain ⟨a,b⟩ := idleBounds i t.2
+        change volume prime {inheritedInterval v (lo*w) ((hi-lo)*w) ((64-hi)*w) with afterD := _} = _
+        rw [← inheritedInterval_trailingRows]
+        exact inheritedInterval_volume parent _ _ _ (idleWidthSplit parent w width lo hi
+          (Nat.succ_le_succ a) (Nat.succ_le_succ b))
+      ∀ a, y (idleTape i t) (a.cast size) = Shared50RecursiveNodeRows.transpose
+        (one_dvd wide.rows) (fun b => x (idleTape i t) (b.cast size)) a) →
+    (∀ t, (∀ k, t ≠ idleTape i k) → y t = x t) →
+    ∀ j, let addr := fun z => inheritedWindowAddress parent w width j (windowState w z)
+      readRoles addr y = (Piece.remainder i.val).run (readRoles addr x) := by
+  intro parent x y children off j
+  apply inheritedIdleWindow_read parent w width i x y _ off j
+  intro t e lo hi child split size
+  have act := children t
+  dsimp only at act
+  clear_value size
+  revert size
+  let reads (u : Descriptor) := ∀ (size : volume prime u = volume prime parent) a,
+    y (idleTape i t) (Fin.cast size a) = Shared50RecursiveNodeRows.transpose
+      (one_dvd u.rows) (fun b => x (idleTape i t) (b.cast size)) a
+  change reads (inheritedInterval {v with afterD := v.afterD*142080} (lo*w) ((hi-lo)*w) ((64-hi)*w))
+  rw [inheritedInterval_trailingRows]
+  intro size
+  exact act
 
 end IntegerMultBounds.MathlibTM2.M6.BitNode

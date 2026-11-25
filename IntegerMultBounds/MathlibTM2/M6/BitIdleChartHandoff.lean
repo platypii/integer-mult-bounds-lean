@@ -42,20 +42,20 @@ theorem uniformIdleWordHandoff {U : Type} {Q : ℕ} (i : Fin 9)
       (src dst : Fin (142081+2) ↪ Fin H) (origin : Fin H → Option (Σ k, Fin (T k))),
     (∃ a b, a ≠ b ∧ origin a = none ∧ origin b = none) ∧
     ∀ (V : ℕ) (childRead : Job → (Fin V → ZMod 2) → (Fin V → ZMod 2) → Prop),
-      ∀ (seed : ∀ k, Stacks (T k) prime) (budget : Fin nodeChildren5.length → ℕ),
+      ∀ (seed : ∀ k, Stacks (T k) prime) (price : Job → ℕ),
       (∀ k (word : Fin V → ZMod 2) v (D : Stacks (T k) prime), D.L (slot k) = [] →
         D.R (slot k) = List.ofFn (fun j => SparseRoleCircuit.encode (word j)) →
         (∀ j, j ≠ slot k → D.L j = (seed k).L j ∧ D.R j = (seed k).R j) →
         ∃ z F n y, Exec (inner k) (code k) (mk v D) n (mk z F) ∧
           (∀ js : List _, js.Nodup → n+tapeCharge cleanupWeight js F ≤ tapeCharge cleanupWeight js D+
-            budget (idleDirectoryIndex (i,idleCopyIndex k))) ∧ z.user = v.user ∧
+            price k) ∧ z.user = v.user ∧
           Fallback.RecordPayload (slot k) (fun _ => blank) 0 y F ∧ childRead k word y) →
       let prepared := idleWindowSeed origin seed
       PackedPieceHandoffWithReserve cleanupWeight reserve V (fun x y =>
         (∀ k, childRead k (x (idleTape i k)) (y (idleTape i k))) ∧
         ∀ t, (∀ k, t ≠ idleTape i k) → y t = x t)
         host worker src dst prepared
-          ((∑ j : Fin idleCopies.length, budget (idleDirectoryIndex (i,j)))+1+(142081*(10*V+10)+1)) := by
+          ((idleCopies.map price).sum+1+(142081*(10*V+10)+1)) := by
   intro Job T P slot inner code
   obtain ⟨H,fan,host,program,source,allocate⟩ := uniformIdleWindowWithCharge i cleanupWeight T P slot inner code
   obtain ⟨worker,pack⟩ := flatWordStageWithPreservedReserve fan host program reserve
@@ -76,8 +76,7 @@ theorem uniformIdleWordHandoff {U : Type} {Q : ℕ} (i : Fin 9)
     have bad : (SweepFile.Exit.Register.crop 0 : SweepFile.Exit.Register 0 H) = .crop 1 :=
       (Fintype.equivFin _).injective h
     exact (by decide : (0 : Fin 12) ≠ 1) (SweepFile.Exit.Register.crop.inj bad)
-  intro V childRead seed budget each
-  let price := fun k => budget (idleDirectoryIndex (i,idleCopyIndex k))
+  intro V childRead seed price each
   let initial := idleWindowSeed source seed
   have run := allocate seed price childRead each
   have prepared : idleWindowSeed origin seed = flatStageSeed initial := by
@@ -89,9 +88,6 @@ theorem uniformIdleWordHandoff {U : Type} {Q : ℕ} (i : Fin 9)
       · simp [origin,Function.extend,hit]
     exact congrArg₂ (fun l r => Stacks.mk [] [] l r)
       (funext (lookup (fun p => (seed p.1).L p.2))) (funext (lookup (fun p => (seed p.1).R p.2)))
-  have ledger := sumIndexed idleCopies idleCopyIndex idleCopyIndex_at (fun j => budget (idleDirectoryIndex (i,j)))
-  change (idleCopies.map price).sum = _ at ledger
-  rw [← ledger]
   rw [prepared]
   apply pack initial
   intro x u S words fresh
@@ -128,8 +124,12 @@ theorem uniformRemainderWindowWithReserve {U : Type} {Q : ℕ} (i : Fin 9)
     uniformIdleWordHandoff i reserve T P slot inner code
   refine ⟨H,host,worker,src,dst,origin,free,?_⟩
   intro w W V seed budget each prepared x u S stored fresh
+  let price := fun k => budget (idleDirectoryIndex (i,idleCopyIndex k))
+  have ledger := sumIndexed idleCopies idleCopyIndex idleCopyIndex_at (fun j => budget (idleDirectoryIndex (i,j)))
+  change (idleCopies.map price).sum = _ at ledger
+  rw [← ledger]
   obtain ⟨z,F,n,y,ran,paid,user,out,acts,off⟩ :=
-    run V (fun k => parentIntervalRead i k.2 w W) seed budget each x u S stored fresh
+    run V (fun k => parentIntervalRead i k.2 w W) seed price each x u S stored fresh
   exact ⟨z,F,n,y,ran,paid,user,out,parentIdleWindow_read i w W x y acts off⟩
 
 theorem uniformRemainderWindow {U : Type} {Q : ℕ} (i : Fin 9) :
