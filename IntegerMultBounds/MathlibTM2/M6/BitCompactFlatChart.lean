@@ -35,8 +35,8 @@ theorem compactFlatChartWorker [M8.Machine.Net] (n : Fin 9) :
             (∀ i : Fin 142081, let j := localFan (i.castAdd 2); cleanupWeight (F.L j) (F.R j) ≤ 2*V+4) ∧ ∀ j : Fin W,
             sweepRoles n 0 j (sweepView (w := w+1) size y) =
               (Piece.stage n).run (sweepRoles n 0 j (sweepView (w := w+1) size x))) →
-        ∀ (x : Fin 142081 → Fin V → ZMod 2) u S, HelperFan fan x S →
-          (∀ i : Fin 142081, let j := fan (i.castAdd 2); cleanupWeight (S.L j) (S.R j) ≤ 2*V+4) →
+        ∀ (x : Fin 142081 → Fin (M^128*W) → ZMod 2) u S, HelperFan fan x S →
+          (∀ i : Fin 142081, let j := fan (i.castAdd 2); cleanupWeight (S.L j) (S.R j) ≤ 2*(M^128*W)+4) →
           (∀ j, (∀ i, localFan i ≠ j) → S.L (place j) = initial.L j ∧ S.R (place j) = initial.R j) →
           S.R (caller 0) = binSyms M.size M → S.R (caller 1) = binSyms W.size W →
           S.R (caller 2) = binSyms 1 1 → S.R (caller 3) = binSyms (w+1).size (w+1) →
@@ -44,12 +44,12 @@ theorem compactFlatChartWorker [M8.Machine.Net] (n : Fin 9) :
           (∀ i, S.L (entry i) = [] ∧ S.R (entry i) = []) →
           (∀ i, S.L (ret i) = [] ∧ S.R (ret i) = []) →
           ∃ z F k y, Exec host code (mk u S) k (mk z F) ∧ z.user = u.user ∧
-            CleanupBound S F k (⌈A*V*((w+1 : ℕ) : ℝ)^M8.Machine.BudgetBound.tau⌉₊+price+
-              ⌈B*V*((w+1 : ℕ) : ℝ)^M8.Machine.BudgetBound.tau⌉₊+2*(142081*(2*V+4+14*V+19)+1)) ∧
+            CleanupBound S F k (⌈A*((M^128*W : ℕ) : ℝ)*((w+1 : ℕ) : ℝ)^M8.Machine.BudgetBound.tau⌉₊+price+
+              ⌈B*((M^128*W : ℕ) : ℝ)*((w+1 : ℕ) : ℝ)^M8.Machine.BudgetBound.tau⌉₊+2*(142081*(2*(M^128*W)+4+14*(M^128*W)+19)+1)) ∧
             HelperFan fan y F ∧
-            (∀ i : Fin 142081, let j := fan (i.castAdd 2); cleanupWeight (F.L j) (F.R j) ≤ 2*V+4) ∧
+            (∀ i : Fin 142081, let j := fan (i.castAdd 2); cleanupWeight (F.L j) (F.R j) ≤ 2*(M^128*W)+4) ∧
             (∀ j, (∀ i, place i ≠ j) → (∀ i, entry i ≠ j) → F.L j = S.L j ∧ F.R j = S.R j) ∧ ∀ j : Fin W,
-              let address := fun z => (flatWindowEquiv (w+1) W (windowState (w+1) z,j)).cast size
+              let address := fun z => flatWindowEquiv (w+1) W (windowState (w+1) z,j)
               readRoles address y = (Piece.stage n).run (readRoles address x) := by
   obtain ⟨a,qa,setup⟩ := prepareSweepFan n false
   obtain ⟨b,qb,restore⟩ := initializedSweepFan n true

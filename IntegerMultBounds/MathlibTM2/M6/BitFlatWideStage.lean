@@ -57,7 +57,7 @@ theorem flatWideStage {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9)
         ScheduledChildCall (HeaderRowRun host (.call none) (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
           dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N))))
           D R p (child phase j i)) →
-      let V := (prime^(p.w+1))^16*p.stageWidth
+      let V := p.cells
       let time := fun i : ℕ => if h : i < nodeChildren5.length then
         cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node ⟨i,h⟩) else 0
       let price := work p+
@@ -91,7 +91,7 @@ theorem flatWideStage {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9)
           (∀ i : Fin 142081, let j := live (i.castAdd 2); cleanupWeight (G.L j) (G.R j) ≤ 2*V+4) ∧
           (∀ l, (∀ i, embed i ≠ l) → (∀ i, load i ≠ l) → G.L l = S.L l ∧ G.R l = S.R l) ∧
           ∀ j : Fin (p.idleWidth*142080),
-            let address := fun v => (flatWindowEquiv (p.w+1) (p.idleWidth*142080) (windowState (p.w+1) v,j)).cast p.stageCells.symm
+            let address := fun v => flatWindowEquiv (p.w+1) (p.idleWidth*142080) (windowState (p.w+1) v,j)
             readRoles address y = (Piece.stage stage).run (readRoles address x) := by
   obtain ⟨q,space,correct⟩ := correctedWideStage blocks stage registers directory counters split temp buffer D R dst host installed
   obtain ⟨a,b,s,charts⟩ := compactFlatChartWorker stage
@@ -129,7 +129,7 @@ theorem flatWideStage {U K : Type} {T : ℕ} (blocks : ℕ) (stage : Fin 9)
           change (mid (full i)).val = A+j.val at v
           omega)
         exact ⟨h.1.trans (auxFree j).1,h.2.trans (auxFree j).2⟩)
-  refine ⟨z,G,t,y,exec,bill,user,out,bounded,?_⟩
+  refine ⟨z,G,t,y,exec,by simpa only [V,p.stageCells] using bill,user,out,bounded,?_⟩
   have lift := correctedSweepRead stage p.sweepVolume data y action
   have transport (W : ℕ) (width : p.B*prime^(64*((p.w+1)*64))*p.stageFactor = W)
       (size : (prime^(p.w+1))^128*W = (prime^(p.w+1))^16*p.stageWidth) :
