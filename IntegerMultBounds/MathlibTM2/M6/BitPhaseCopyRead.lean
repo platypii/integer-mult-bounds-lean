@@ -59,20 +59,30 @@ theorem phaseSpectatorOutput {w Z : ℕ} (v : Descriptor) (width : v.width = 64)
 /-- Decode the COPY spectator in its label order: idle digits, label block,
 matrix address, then the inherited prefix, row, middle and trailing fields.
 The last physical field carries an additional fixed copy index. -/
-noncomputable def copyPhaseFields (c : CutoffNodeInput) (copy : Fin 142080) (j : Fin c.stageWidth) :
+noncomputable def copyPhaseFieldsEquiv (c : CutoffNodeInput) :
     let M := prime^(c.w+1)
-    Fin c.node.beforeRows × Fin c.rowsPerStage × Fin c.node.beforeH ×
-      Fin (M^48*c.node.between*M^64*(c.node.afterD*142080)) :=
-  let M := prime^(c.w+1)
-  let sz : c.stageWidth = (M^112*c.node.beforeH)*c.stageFactor := by
+    Fin 142080 × Fin c.stageWidth ≃ Fin c.node.beforeRows × Fin c.rowsPerStage × Fin c.node.beforeH ×
+      Fin (M^48*c.node.between*M^64*(c.node.afterD*142080)) := by
+  intro M
+  let idle := (finCongr (show M^112 = M^48*M^64 by rw [← pow_add])).trans finProdFinEquiv.symm
+  let label := finProdFinEquiv.symm.trans (idle.prodCongr (Equiv.refl (Fin c.node.beforeH)))
+  let row := (finProdFinEquiv.symm : Fin (c.node.beforeRows*c.rowsPerStage) ≃ _)
+  let arm := finProdFinEquiv.symm.trans (row.prodCongr (Equiv.refl (Fin c.node.between)))
+  let trailing := finProdFinEquiv.symm.trans (arm.prodCongr (Equiv.refl (Fin c.node.afterD)))
+  let width : c.stageWidth = (M^112*c.node.beforeH)*c.stageFactor := by
     simp only [CutoffNodeInput.stageWidth,c.label,Nat.mul_assoc,M]
-  let (label,trailing) := finProdFinEquiv.symm (j.cast sz)
-  let (idle,before) := finProdFinEquiv.symm label
-  let (head,tail) := finProdFinEquiv.symm (idle.cast (show M^112 = M^48*M^64 by rw [← pow_add]))
-  let (arm,post) := finProdFinEquiv.symm trailing
-  let (rowIndex,mid) := finProdFinEquiv.symm arm
-  let (a,row) := finProdFinEquiv.symm rowIndex
-  (a,row,before,finProdFinEquiv (finProdFinEquiv (finProdFinEquiv (head,mid),tail),finProdFinEquiv (post,copy)))
+  let unpack := ((finCongr width).trans finProdFinEquiv.symm).trans (label.prodCongr trailing)
+  let pack := ((((@finProdFinEquiv (M^48) c.node.between).prodCongr (Equiv.refl (Fin (M^64)))).trans finProdFinEquiv).prodCongr
+    (finProdFinEquiv : Fin c.node.afterD × Fin 142080 ≃ _)).trans finProdFinEquiv
+  refine ((Equiv.refl (Fin 142080)).prodCongr unpack).trans ((Equiv.mk ?_ ?_ ?_ ?_).trans
+    ((Equiv.refl _).prodCongr ((Equiv.refl _).prodCongr ((Equiv.refl _).prodCongr pack))))
+  · exact fun ⟨copy,⟨⟨head,tail⟩,before⟩,⟨⟨a,row⟩,mid⟩,post⟩ => (a,row,before,((head,mid),tail),post,copy)
+  · exact fun ⟨a,row,before,⟨⟨head,mid⟩,tail⟩,post,copy⟩ => (copy,((head,tail),before),((a,row),mid),post)
+  · intro p; rfl
+  · intro p; rfl
+
+noncomputable abbrev copyPhaseFields (c : CutoffNodeInput) (copy : Fin 142080) (j : Fin c.stageWidth) :=
+  copyPhaseFieldsEquiv c (copy,j)
 
 /-- The physical parent cell used by one packed COPY stream. -/
 noncomputable def copyPhaseCell (c : CutoffNodeInput) (copy : Fin 142080) :
@@ -83,6 +93,31 @@ noncomputable def copyPhaseCell (c : CutoffNodeInput) (copy : Fin 142080) :
     let (s,j) := copyAddress (Q := prime^(c.w+1)) z
     let (a,row,before,localIndex) := copyPhaseFields c copy j
     phaseBlockCell _ _ rfl a row before (copyAddress.symm (s,localIndex))
+
+/-- The COPY streams partition the physical word, including every inherited
+prefix and trailing cell. -/
+noncomputable def copyPhaseCellEquiv (c : CutoffNodeInput) :
+    let M := prime^(c.w+1)
+    let v : Descriptor := {c.node with rows := c.rowsPerStage, width := 64, afterD := c.node.afterD*142080}
+    Fin 142080 × Fin (M^16*c.stageWidth) ≃ Fin (volume M v) := by
+  intro M v
+  let W := M^48*v.between*M^64*v.afterD
+  let size : (v.beforeRows*v.rows*v.beforeH)*(M^16*W) = volume M v := by
+    simpa only [Nat.one_mul] using phaseBasisBlocks_cost M v rfl 1
+  let cells := ((((@finProdFinEquiv v.beforeRows v.rows).prodCongr (Equiv.refl (Fin v.beforeH))).trans finProdFinEquiv).prodCongr
+    (copyAddress (Q := M) (W := W)).symm).trans (finProdFinEquiv.trans (finCongr size))
+  let field := copyPhaseFieldsEquiv c
+  let split := (Equiv.refl (Fin 142080)).prodCongr (copyAddress (Q := M) (W := c.stageWidth))
+  let regroup := (Equiv.prodAssoc (Fin 142080) (Swap.Shear.State (Fin 8) (ZMod M)) (Fin c.stageWidth)).symm.trans ((Equiv.prodComm _ _).prodCongr (Equiv.refl _))
+  let decode := ((split.trans regroup).trans (Equiv.prodAssoc _ _ _)).trans ((Equiv.refl _).prodCongr field)
+  refine decode.trans ((Equiv.mk ?_ ?_ ?_ ?_).trans cells)
+  · exact fun ⟨s,a,row,before,j⟩ => (((a,row),before),s,j)
+  · exact fun ⟨⟨⟨a,row⟩,before⟩,s,j⟩ => (s,a,row,before,j)
+  · intro p; rfl
+  · intro p; rfl
+
+@[simp] theorem copyPhaseCellEquiv_apply (c : CutoffNodeInput) (copy : Fin 142080) (j) :
+    copyPhaseCellEquiv c (copy,j) = copyPhaseCell c copy j := rfl
 
 /-- The widened physical phase produces the specified pre- or post-COPY
 component on each of its 142080 trailing copies. -/
@@ -120,5 +155,20 @@ theorem copyPhaseHandoff (c : CutoffNodeInput) (stage : Fin 9) (run : Fin 32 × 
   intro w M v X phase stream x a b y left right copy middle
   exact invocationComponentEffects stage run _ _ _ _ (copyPhaseComponent c stage run false copy x a left)
     middle (copyPhaseComponent c stage run true copy b y right)
+
+/-- Off-register restoration on all COPY streams implies restoration of the
+entire physical owner, including its inherited rows and spectator cells. -/
+theorem copyPhaseOwnerFrame (c : CutoffNodeInput) (stage : Fin 9) (run : Fin 32 × Fin 5) :
+    let w := c.w+1
+    let M := prime^w
+    let v : Descriptor := {c.node with rows := c.rowsPerStage, width := 64, afterD := c.node.afterD*142080}
+    ∀ (x y : Fin 142081 → Fin (volume M v) → ZMod 2),
+      (∀ copy, BorrowedStep stage w (M^112*c.B) c.stageFactor run
+        (fun i => x i ∘ copyPhaseCell c copy) (fun i => y i ∘ copyPhaseCell c copy)) →
+      ∀ k, k ≠ Fin.last 142080 → (∀ j, ownerTape stage run.1 run.2 j ≠ k) → y k = x k := by
+  intro w M v x y streams k live outside
+  funext l
+  obtain ⟨⟨copy,j⟩,rfl⟩ := (copyPhaseCellEquiv c).surjective l
+  exact congrFun ((streams copy).2 k live outside) j
 
 end IntegerMultBounds.MathlibTM2.M6.BitNode
