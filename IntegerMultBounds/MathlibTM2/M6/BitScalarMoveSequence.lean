@@ -735,7 +735,7 @@ noncomputable def invocationPhaseOutput {w W : ℕ} (n : Fin 9) (p : Fin 32 × F
   let start := if afterCopy then ((Frames.edges (sectionD++sectionA) (Frames.snapshot Frames.initialRefs)).filter positiveMove).length else 0
   runIndexedPhase (scalarOwnerEffect owner) (moveOwnerEffect owner) gs cur x start
 
-private theorem invocationPhaseOutput_off {w W : ℕ} (n : Fin 9) (p : Fin 32 × Fin 5) (b : Bool)
+theorem invocationPhaseOutput_off {w W : ℕ} (n : Fin 9) (p : Fin 32 × Fin 5) (b : Bool)
     (x : Fin 142081 → Fin ((prime^w)^16*W) → ZMod 2) (k : Fin 142081)
     (outside : ∀ i, ownerTape n p.1 p.2 i ≠ k) : invocationPhaseOutput n p b x k = x k :=
   indexedPhase_off_owner _ _ _ x _ k outside

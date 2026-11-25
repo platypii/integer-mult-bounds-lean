@@ -3,6 +3,7 @@ module
 public import IntegerMultBounds.MathlibTM2.M6.BitScheduledPhaseMove
 public import IntegerMultBounds.MathlibTM2.M6.BitPhaseOwnerBanks
 public import IntegerMultBounds.MathlibTM2.M6.BitPackedScalarBlock
+public import IntegerMultBounds.MathlibTM2.M6.BitParentPhaseRead
 
 @[expose] public section
 namespace IntegerMultBounds.MathlibTM2.M6.BitNode
@@ -64,10 +65,8 @@ theorem scheduledPhaseSweep [M8.Machine.Net] {Config U : Type} :
            ∃ y z F n, Exec body code (mk u S) n (mk z F) ∧ z.user = u.user ∧
              CleanupBound S F n (scalarRate*N+(List.ofFn price).sum) ∧
              HelperFan fan y F ∧ (∀ l, F.L (fan (l.castAdd 2)) = [] ∧ F.R (fan (l.castAdd 2)) = bits (y l)) ∧ PrivateTapes fan S F ∧
-             (List.finRange _).foldr (fun (j : J) tail (a : Fin 142081 → Fin N → ZMod 2) =>
-               let b := (selectedPhaseSchedule afterCopy).1[j.val].1.foldl (scalarOwnerEffect layout) a
-               ∃ word, parentRead d (AffineFieldProgram.run (selectedWord (w c) (edge j))) (b (target j)) word ∧
-               tail (Function.update b (target j) word)) (fun a => (selectedPhaseSchedule afterCopy).2.foldl (scalarOwnerEffect layout) a = y) x := by
+             ∀ a row before, let cell := phaseBlockCell (prime^(w c)) d rfl a row before
+               (fun j => y j ∘ cell) = invocationPhaseOutput (w := w c) stage run afterCopy (fun j => x j ∘ cell) := by
   classical
   obtain ⟨states,compile⟩ := scheduledPhaseMove (Config := Config) (U := U)
   let scalar (i : (Fin 9 × (Fin 32 × Fin 5)) × Bool) := packedScalarPhase
@@ -133,6 +132,6 @@ theorem scheduledPhaseSweep [M8.Machine.Net] {Config U : Type} :
         ⟨(off l (h _).symm).1.trans (ready l h).1,(off l (h _).symm).2.trans (ready l h).2⟩⟩)
     x u S ⟨represented,words⟩ clean
   exact ⟨y,z,F,n,exec,user,by simpa only [List.ofFn_eq_map] using cost,done.1,done.2,fun l h =>
-    ⟨(privateF l h).1.trans (clean l h).1.symm,(privateF l h).2.trans (clean l h).2.symm⟩,trace⟩
+    ⟨(privateF l h).1.trans (clean l h).1.symm,(privateF l h).2.trans (clean l h).2.symm⟩,phaseBlockOutput d rfl stage run afterCopy x y trace⟩
 
 end IntegerMultBounds.MathlibTM2.M6.BitNode
