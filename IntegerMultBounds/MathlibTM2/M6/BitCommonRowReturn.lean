@@ -11,7 +11,7 @@ open Shared50ModularControl (prime)
 
 /-- Return either branch's packed rows to a fresh common fan. Copy just the
 volume prefix of its length counter, whose remaining tape can be arbitrarily long. -/
-theorem copyPackedRows {P U : Type} {T Q : ℕ} (body : P → Pr P T Q prime U)
+theorem copyPackedRowsWithFrame {P U : Type} {T Q : ℕ} (body : P → Pr P T Q prime U)
     (src dst : Fin (142081+2) ↪ Fin T) (tmp saved : Fin T)
     (apart : ∀ i j, dst i ≠ src j) (scratch : ∀ i, dst i ≠ tmp ∧ dst i ≠ saved)
     (ports : ∀ i, [src i,dst i,tmp,saved].Nodup) :
@@ -19,7 +19,8 @@ theorem copyPackedRows {P U : Type} {T Q : ℕ} (body : P → Pr P T Q prime U)
       (∀ i, S.L (dst i) = [] ∧ S.R (dst i) = []) → S.R tmp = [] → S.R saved = [] →
       ∃ z F n, Exec body code (mk u S) n (mk z F) ∧ z.user = u.user ∧
         CleanupBound S F n (142081*(8*V+6)+1+(11+(10*V.size+22))) ∧
-        ParentStageWords (fun i => dst (i.castAdd 2)) dst V x F := by
+        ParentStageWords (fun i => dst (i.castAdd 2)) dst V x F ∧
+        ∀ j, (∀ i, dst i ≠ j) → F.L j = S.L j ∧ F.R j = S.R j := by
   let owners := (Fin.castAddEmb 2 (n := 142081)).trans dst
   let counters := (Fin.natAddEmb 142081 (m := 2)).trans dst
   let order := List.finRange 2
@@ -54,12 +55,30 @@ theorem copyPackedRows {P U : Type} {T Q : ℕ} (body : P → Pr P T Q prime U)
     simpa [seedLoadBill,seed,A] using paid js nd
   have fee : CleanupBound A B (order.length+1) 11 := by simpa [order] using charge
   refine ⟨z,_,_,start.seq (mark.seq finish),last.trans user,cost.seq (fee.seq (fun js nd => ?_)),
-    fun i => (away _ (fun j _ => (ownerCounter i j).symm)).trans (vacant _).1,?_,controls⟩
+    ⟨fun i => (away _ (fun j _ => (ownerCounter i j).symm)).trans (vacant _).1,?_,controls⟩,?_⟩
   · have h := bill js nd
     change 6*V.size+6+tapeCharge cleanupWeight js _ ≤ tapeCharge cleanupWeight js B+(10*V.size+22)
     omega
   · intro i
     exact (Function.update_of_ne (ownerCounter i 1) ..).trans (stored i (fun h => (h i rfl).elim))
+
+  · intro j off
+    exact ⟨away j (fun i _ => off _), (Function.update_of_ne (off _).symm ..).trans (frame j (fun i => off _))⟩
+
+theorem copyPackedRows {P U : Type} {T Q : ℕ} (body : P → Pr P T Q prime U)
+    (src dst : Fin (142081+2) ↪ Fin T) (tmp saved : Fin T)
+    (apart : ∀ i j, dst i ≠ src j) (scratch : ∀ i, dst i ≠ tmp ∧ dst i ≠ saved)
+    (ports : ∀ i, [src i,dst i,tmp,saved].Nodup) :
+    ∃ code, ∀ (V : ℕ) (x : Fin 142081 → Fin V → ZMod 2) u S, ParentStageWords (fun i => src (i.castAdd 2)) src V x S →
+      (∀ i, S.L (dst i) = [] ∧ S.R (dst i) = []) → S.R tmp = [] → S.R saved = [] →
+      ∃ z F n, Exec body code (mk u S) n (mk z F) ∧ z.user = u.user ∧
+        CleanupBound S F n (142081*(8*V+6)+1+(11+(10*V.size+22))) ∧
+        ParentStageWords (fun i => dst (i.castAdd 2)) dst V x F := by
+  obtain ⟨code,copy⟩ := copyPackedRowsWithFrame body src dst tmp saved apart scratch ports
+  refine ⟨code,?_⟩
+  intro V x u S rows vacant ht hs
+  obtain ⟨z,F,n,exec,user,paid,out,_⟩ := copy V x u S rows vacant ht hs
+  exact ⟨z,F,n,exec,user,paid,out⟩
 
 /-- A header branch with any private output layout can return to the same
 fixed suffix. Its own code executes entirely on the original tapes. -/

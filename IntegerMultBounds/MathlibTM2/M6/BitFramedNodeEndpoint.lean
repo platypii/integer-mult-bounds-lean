@@ -124,4 +124,31 @@ theorem framedWideNodeEndpoint :
   rw [← bill]
   exact result x u S words (wideWorkerSeed_loaded fan parent src p S loaded free)
 
+/-- Close the width induction when both branches run at the same installed row entry. -/
+theorem framedRowDispatch {P U : Type} {T Q : ℕ} (host : P → Pr P T Q prime U) (entry : P)
+    (base : Fin rowT ↪ Fin T) (out : Fin (142081+2) ↪ Fin T) (wide band : Pr P T Q prime U)
+    (installed : host entry = recursiveBandDispatch (rowCompare.trans base) wide band)
+    (blocks : ℕ) (D R : ℝ) (room : 1 ≤ D) :
+    let valid := fun p : CutoffNodeInput => p.root.Positive ∧ 142080^(p.depth+1) ∣ p.root.rows ∧
+      p.root.beforeH = blocks*prime^(64*p.root.width) ∧ p.cutoff < p.node.width
+    let price := fun p : CutoffNodeInput => cutoffTreeBudget D R p.cutoff (p.depth-p.path.length) p.node
+    let run := fun code => MoveRowRun host code base out
+    (∀ p, valid p → 49*(p.w+1) ≤ 64*p.cutoff →
+      run band p (cutoffTreeBudget (D-1) R p.cutoff (p.depth-p.path.length) p.node)) →
+    (∀ p, valid p → 64*p.cutoff < 49*(p.w+1) →
+      (∀ c : CutoffNodeInput, c.node.width < p.node.width → valid c → run (.call entry) c (price c)) →
+      run wide p (wideRowBudget D R p)) →
+    ∀ p, valid p → run (.call entry) p (price p) := by
+  intro valid price run stopped step p
+  induction width : p.node.width using Nat.strong_induction_on generalizing p with
+  | h w ih =>
+    intro ok
+    apply headerRowDispatchAt host entry (rowFan.trans base) out (base ∘ rowHeaders) (rowCompare.trans base)
+      (fun _ S => ∀ j, j ∉ Set.range base → S.L j = [] ∧ S.R j = [])
+      wide band installed D R room p ok.2.2.2 (stopped p ok)
+    intro above
+    apply step p ok above
+    intro c smaller
+    exact ih c.node.width (width ▸ smaller) c rfl
+
 end IntegerMultBounds.MathlibTM2.M6.BitNode
