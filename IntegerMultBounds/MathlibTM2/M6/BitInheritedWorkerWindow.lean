@@ -41,7 +41,8 @@ private theorem childReadAtVolume {P U : Type} {N Q price V : ℕ} (lane : Descr
           (fun b => word (b.cast size)) a := by
   subst V
   intro slot seed word u D left right ready
-  obtain ⟨z,F,n,exec,paid,user,out⟩ := seededInheritedWorker body entry lane cut run word u D left right ready
+  obtain ⟨z,F,n,exec,paid,user,out⟩ := seededInheritedWorker body entry lane cut run word u D
+    (recordPayload_of_encodedWord slot word D left right) ready
   exact ⟨z,F,n,_,exec,paid,user,out,fun _ => rfl⟩
 
 theorem windowEffect {A U : Type} {T Q V price : ℕ}

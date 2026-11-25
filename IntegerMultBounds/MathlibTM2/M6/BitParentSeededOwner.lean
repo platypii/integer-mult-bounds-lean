@@ -61,7 +61,8 @@ theorem parentSeededOwner {Config P U : Type} {N Q : ℕ} (lo hi : ℕ)
     exact ⟨l,h.trans (Function.extend_apply' (intervalSeedWords (v c) (cut c)) base j (not_exists.mpr miss))⟩
   have unit := (rest (r 16) (apart _ _).symm (fun i =>
     r.injective.ne ((by decide : ∀ i, parentHeaderSources i ≠ 16) i))).2
-  apply run c word u S headers (by rw [unit]; rfl) _ _ _ left right
+  refine (run c word u S headers (by rw [unit]; rfl) ?_ ?_ ?_
+    (recordPayload_of_encodedWord slot word S left right)).elim ?_
   · intro k ne miss
     have h := (rest (r k) (apart _ _).symm (fun i => r.injective.ne (miss i).symm)).2
     change S.R (r k) = (if k.val = 16 then _ else _) at h
@@ -71,5 +72,7 @@ theorem parentSeededOwner {Config P U : Type} {N Q : ℕ} (lo hi : ℕ)
     have h := rest (bank i) (bank.injective.ne ne) (fun j => (apart i _).symm)
     simpa only [show (bank i).val ≠ 16 by change 29+i.val ≠ 16; omega,ite_false] using h
   · exact rest spare (outside _).symm (fun j => (freeSpare _).symm)
+  · rintro z ⟨F,n,exec,user,paid,out,_⟩
+    exact ⟨z,F,n,exec,user,paid,out⟩
 
 end IntegerMultBounds.MathlibTM2.M6.BitNode

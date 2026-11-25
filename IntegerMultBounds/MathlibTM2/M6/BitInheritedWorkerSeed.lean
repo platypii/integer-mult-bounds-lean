@@ -19,6 +19,13 @@ noncomputable def inheritedWorkerSeed (N : ℕ) (lane : Descriptor) (cut : List 
     (fun i => if i.val = 2 ∨ i.val = 28 then binSyms 1 1 else
       if i.val = 53 then binSyms 0 0 else [])⟩
 
+theorem recordPayload_of_encodedWord {T V : ℕ} (slot : Fin T) (word : Fin V → ZMod 2)
+    (S : Stacks T prime) (left : S.L slot = [])
+    (right : S.R slot = List.ofFn (fun k => SparseRoleCircuit.encode (word k))) :
+    RecordPayload slot (fun _ => blank) 0 word S := by
+  intro z
+  rw [encodedOwnerCell,left,right,sub_zero,readAt_nil_left,putWord_blank_zero]
+
 theorem seededInheritedWorker {P U : Type} {N Q budget : ℕ}
     (body : P → Pr P (72+N) Q prime U) (entry : P) (lane : Descriptor) (cut : List (Fin (prime+4)))
     (worker : IntervalWorkerExec body entry lane 0 0 budget cut) :
@@ -27,13 +34,13 @@ theorem seededInheritedWorker {P U : Type} {N Q budget : ℕ}
     let wide := {lane with afterD := lane.afterD*142080}
     let seed := inheritedWorkerSeed N lane cut
     ∀ (word : Fin (volume prime wide) → ZMod 2) u D,
-      D.L slot = [] → D.R slot = List.ofFn (fun k => SparseRoleCircuit.encode (word k)) →
+      RecordPayload slot (fun _ => blank) 0 word D →
       (∀ k, k ≠ slot → D.L k = seed.L k ∧ D.R k = seed.R k) →
       ∃ z F n, Exec body (body entry) (mk u D) n (mk z F) ∧
         (∀ js : List _, js.Nodup → n+tapeCharge cleanupWeight js F ≤ tapeCharge cleanupWeight js D+budget) ∧
         z.user = u.user ∧ RecordPayload slot (fun _ => blank) 0
           (Shared50RecursiveNodeRows.transpose (one_dvd wide.rows) word) F := by
-  intro bank slot wide seed word u D left right privateTapes
+  intro bank slot wide seed word u D stored privateTapes
   let ports := inheritedHeaderPort.trans bank
   have value (k : Fin 7) : D.R (ports k) = intervalSeedWords lane cut k := by
     have ne : ports k ≠ slot := bank.injective.ne (show inheritedHeaderPort k ≠ 24 from (by decide : ∀ k, inheritedHeaderPort k ≠ 24) k)
@@ -46,9 +53,6 @@ theorem seededInheritedWorker {P U : Type} {N Q budget : ℕ}
     exact ⟨l,by simpa only [seed,inheritedWorkerSeed,show inheritedHeaderPort.trans (Fin.castAddEmb N) = ports from rfl,Function.extend,not_exists.mpr away,dite_false] using r⟩
   have fixed (k : Fin 72) (ne : k ≠ 24) (away : ∀ i, inheritedHeaderPort i ≠ k) :=
     other (bank k) (bank.injective.ne ne) (fun i => bank.injective.ne (away i))
-  have stored : RecordPayload slot (fun _ => blank) 0 word D := by
-    intro z
-    rw [encodedOwnerCell,left,right,sub_zero,readAt_nil_left,putWord_blank_zero]
   apply Exists.imp (fun z h => ?_) (worker word u D (by simpa [bank] using (fixed 2 (by decide) (by decide)).2)
     (by simpa [bank] using (fixed 53 (by decide) (by decide)).2)
     (by simpa [bank] using (fixed 28 (by decide) (by decide)).2)
