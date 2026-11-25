@@ -1,5 +1,6 @@
 module
 
+public import IntegerMultBounds.MathlibTM2.M6.BitInstalledChildPayload
 public import IntegerMultBounds.MathlibTM2.M6.BitCopyPayloadBank
 public import IntegerMultBounds.MathlibTM2.M6.BitCopyBasisInterval
 
@@ -159,6 +160,7 @@ theorem installedBasisInterval {U K : Type} {T : ℕ} (blocks : ℕ)
     HeaderRowClosure host none wide (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
       dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))
       blocks D R ∧
+    (∃ code, RestoredChildPrograms blocks registers directory counters split source temp buffer D R dst host code) ∧
     BasisIntervalsOn blocks registers directory counters split source temp buffer D R dst host := by
   obtain ⟨q,build⟩ := installedRestoredMove (U := U) (K := K) blocks registers directory counters split source temp buffer unique sourceOff
   classical
@@ -173,13 +175,13 @@ theorem installedBasisInterval {U K : Type} {T : ℕ} (blocks : ℕ)
   obtain ⟨N,P,D,R,install⟩ := build room
   refine ⟨N,P,D,R,?_⟩
   intro caller regs fields count bank payload tmp buf r cut place Label Prog fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity wide workers
-  obtain ⟨dst,host,code,labels,closure,run⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity wide workers
-  refine ⟨dst,host,labels,closure,?_⟩
+  obtain ⟨dst,host,children,labels,closure,run⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity wide workers
+  refine ⟨dst,host,labels,closure,⟨children,run⟩,?_⟩
   unfold BasisIntervalsOn
   intro _caller _regs _fields _count _bank _payload _tmp _buf _r _cut _place _Label
   intro H worker ports owner share table stage phase j spec src
   let i := spec.child stage phase
-  obtain ⟨program,setup,swaps,rate,compile⟩ := intervalPayloadBank worker (code i) (place payload) swapCapacity spec.lo spec.hi spec.ordered spec.fits
+  obtain ⟨program,setup,swaps,rate,compile⟩ := intervalPayloadBank worker (children i) (place payload) swapCapacity spec.lo spec.hi 8 (by decide) spec.ordered spec.fits
   obtain ⟨L,embed,fan,a,b,shared,privateBank,privateA,privateB,seeds,wrap⟩ := basis j src (spec.owner stage phase)
   refine ⟨A j,B' j,L,embed,fan,a,b,shared,privateBank,privateA,privateB,seeds,?_⟩
   have fits : need j ≤ Q := (Finset.le_sup (f := need) (Finset.mem_univ j)).trans allFit
@@ -191,63 +193,20 @@ theorem installedBasisInterval {U K : Type} {T : ℕ} (blocks : ℕ)
   let size := phaseIntervalChild_volume spec.ordered spec.fits (p.w+1) W
   have rank : nodeChildren5[index.val] = spec.hi-spec.lo := spec.rank stage phase
   obtain ⟨op,atIndex⟩ := BandMoveAt.atIndex (eligible := fun _ => True) p blocks pos rows label index active trivial
-  let reset := parentMoveReset r fields cut count tmp buf
-  have resetMap : (parentMoveReset ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers) directory
-      (registers 38) counters temp buffer).map caller = reset := by
-    simp only [reset,parentMoveReset,parentMoveScratch,List.map_append,List.map_ofFn,List.map_cons,List.map_nil]
-    rfl
-  have miss (j) (h : j ∈ reset) : j ≠ payload := by
-    rintro rfl
-    rw [← resetMap] at h
-    obtain ⟨k,hk,eq⟩ := List.mem_map.mp h
-    exact sourceOff (caller.injective eq ▸ hk)
-  have separate {a b : ℕ} (i : Fin a) (j : Fin b) : j.natAdd a ≠ i.castAdd b := by
-    intro eq
-    have h := congrArg Fin.val eq
-    change a+j.val = i.val at h
-    omega
-  have transfer {S F : Stacks H prime} (same : ∀ j, j ≠ place payload → S.L j = F.L j ∧ S.R j = F.R j)
-      (h : valid S) : valid F := by
-    refine ⟨h.1.restore (fun j hj => ?_),?_,?_,?_⟩
-    · obtain ⟨l,r⟩ := same _ (place.injective.ne (miss _ hj))
-      exact ⟨l.symm,r.symm⟩
-    · intro j
-      obtain ⟨l,r⟩ := same _ (place.injective.ne (payloadBank j).symm)
-      exact ⟨l.symm.trans (h.2.1 j).1,r.symm.trans (h.2.1 j).2⟩
-    · intro j
-      obtain ⟨l,r⟩ := same _ (place.injective.ne (separate source j))
-      exact ⟨l.symm.trans (h.2.2.1 j).1,r.symm.trans (h.2.2.1 j).2⟩
-    · intro j
-      obtain ⟨l,r⟩ := same _ (separate payload j)
-      exact ⟨l.symm.trans (h.2.2.2 j).1,r.symm.trans (h.2.2.2 j).2⟩
+  obtain ⟨transfer,childRun⟩ := RestoredChildPrograms.payload blocks registers directory counters split source temp buffer
+    sourceOff D R dst host children run index p op atIndex pos rows label payloadBank off (fun above => recurse (rank ▸ above))
   have width : op.record.width = lane.width := by
     change op.child.node.width = (spec.hi-spec.lo)*(p.w+1)
     rw [op.node,atIndex]
     change nodeChildren5[index.val]*(p.node.width/64) = _
     rw [rank,p.width,Nat.mul_div_cancel_left _ (by decide : 0 < 64)]
-  have execute := compile p op width record dest q price valid
-    (fun same => transfer (fun k h => ⟨(same k h).1.symm,(same k h).2.symm⟩))
-  have runInterval := execute (by
-    intro x u S data h
-    obtain ⟨z,F,n,exec,user,cost,out,_,ctrl,bankFree,suffix,archive⟩ := run op.index p op.child op.node pos rows label
-      op.root op.depth op.path op.cutoff op.active (fun above => by
-        rw [atIndex,rank] at above
-        have child := recurse above op.child (atIndex ▸ op.node) op.root op.depth (atIndex ▸ op.path) op.cutoff op.active
-        simpa only [op.depth,op.path,op.cutoff,op.node,atIndex,List.length_append,List.length_singleton] using child) x u S h.1 h.2.2.2 data (fun k => (h.2.1 k).1)
-      (fun k => (h.2.1 k).2) off h.2.2.1
-    rw [atIndex] at exec cost
-    refine ⟨z,F,n,exec,user,?_,op.castOutput _ _ _ out,ctrl,bankFree,suffix,archive⟩
-    intro js nd
-    apply (cost js nd).trans
-    apply Nat.add_le_add_left
-    have arithmetic (tree cells stock tapes : ℕ) :
-        tree+2000000000*cells+3*stock+4*tapes+2+1100*cells ≤
-        tree+2000001100*cells+4*tapes+2+3*stock := by omega
-    dsimp only [price,embStk,Function.comp_apply,place,payload,caller]
-    exact arithmetic (cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node index)) p.cells (cleanupWeight (S.L (place payload)) (S.R (place payload))) (N+intervalSplitTapes+1))
-  apply convert (p.w+1) W (Nat.pos_of_mul_pos_left (show 0 < V by
+  have stagePositive : 0 < W := Nat.pos_of_mul_pos_left (show 0 < V by
     rw [show V = p.cells from p.stageCells]
-    exact Nat.mul_pos (pow_pos (pow_pos Shared50ModularControl.prime_prime.pos _) _) (Nat.mul_pos p.idlePositive (by decide)))) x u S (price+rate*(1+(setup+swaps*swapVolumeRate p.w)*p.cells)) live pre post
+    exact Nat.mul_pos (pow_pos (pow_pos Shared50ModularControl.prime_prime.pos _) _) (Nat.mul_pos p.idlePositive (by decide)))
+  have execute := compile p op W stagePositive p.stageCells width record dest q price valid
+    (fun same => transfer (fun k h => ⟨(same k h).1.symm,(same k h).2.symm⟩))
+  have runInterval := execute childRun
+  apply convert (p.w+1) W stagePositive x u S (price+rate*(1+(setup+swaps*swapVolumeRate p.w)*p.cells)) live pre post
   intro loaded v D' word basisFrame
   have frame k (ne : k ≠ src) := And.intro ((basisFrame k ne).1.trans (seedFrame k ne).1) ((basisFrame k ne).2.trans (seedFrame k ne).2)
   suffices result : ∃ z F n, Exec table program (mk v D') n (mk z F) ∧ z.user = v.user ∧

@@ -12,17 +12,16 @@ local notation "N" => rowSwapBlock.tapes+35
 
 def PackedIntervalRun [M8.Machine.Net] {P U : Type} {T Q : ℕ}
     (body : P → Pr P T Q prime U) (worker : Pr P T Q prime U) (slot : Fin T)
-    (code : Pr P (N+T) Q prime U) (setup swaps rate lo hi : ℕ) (ordered : lo ≤ hi) (fits : hi ≤ 8)
+    (code : Pr P (N+T) Q prime U) (setup swaps rate lo hi axes W : ℕ) (ordered : lo ≤ hi) (fits : hi ≤ axes)
     (p : CutoffNodeInput) {eligible} (op : BandMoveAt p eligible) : Prop :=
     let ports := Fin.castAddEmb T (n := N)
     let source := (scheduledRecordPorts (Function.Embedding.refl (Fin N))) 24
     let place := Record.payloadBank source slot
     let host := fun j => embProg place id (body j)
-    let W := p.stageWidth
     let M := prime^(p.w+1)
-    let lane := phaseIntervalChild lo hi (p.w+1) W
-    let size := phaseIntervalChild_volume ordered fits (p.w+1) W
-    let ready := fun record dest q => RecordReady (b := prime) (w := p.w) (W := W) (d := 16)
+    let lane := phaseIntervalChild lo hi (p.w+1) W axes
+    let size := intervalChild_volume ordered fits (p.w+1) W
+    let ready := fun record dest q => RecordReady (b := prime) (w := p.w) (W := W) (d := axes+axes)
       (scheduledRecordPorts ports) M.size W.size record SparseRoleCircuit.encode (fun _ => blank) dest 0 q
     let clean := fun S : Stacks (N+T) prime => ∀ k : Fin N, 35 ≤ k.val → S.L (ports k) = [] ∧ S.R (ports k) = []
     ∀ (record : List (Fin (prime+4))) (dest : ℤ → Fin 4) (q : ℤ) (price : ℕ) (valid : Stacks T prime → Prop),
@@ -43,10 +42,11 @@ permutations. Its caller's descriptor, destination, and swap scratch survive
 the call even when the child uses its whole private bank. -/
 theorem intervalPayloadBank [M8.Machine.Net] {P U : Type} {T Q : ℕ}
     (body : P → Pr P T Q prime U) (worker : Pr P T Q prime U) (slot : Fin T)
-    (capacity : rowSwapBlock.states ≤ Q) (lo hi : ℕ) (ordered : lo ≤ hi) (fits : hi ≤ 8) :
+    (capacity : rowSwapBlock.states ≤ Q) (lo hi axes : ℕ) (positive : 0 < axes) (ordered : lo ≤ hi) (fits : hi ≤ axes) :
     ∃ (code : Pr P (N+T) Q prime U) (setup swaps rate : ℕ), ∀ (p : CutoffNodeInput) {eligible} (op : BandMoveAt p eligible),
-      op.record.width = (phaseIntervalChild lo hi (p.w+1) p.stageWidth).width →
-      PackedIntervalRun body worker slot code setup swaps rate lo hi ordered fits p op := by
+      ∀ W, 0 < W → (prime^(p.w+1))^(axes+axes)*W = p.cells →
+      op.record.width = (phaseIntervalChild lo hi (p.w+1) W axes).width →
+      PackedIntervalRun body worker slot code setup swaps rate lo hi axes W ordered fits p op := by
   let ports := Fin.castAddEmb T (n := N)
   let source := (scheduledRecordPorts (Function.Embedding.refl (Fin N))) 24
   let place := Record.payloadBank source slot
@@ -59,20 +59,20 @@ theorem intervalPayloadBank [M8.Machine.Net] {P U : Type} {T Q : ℕ}
     change N+k.val = i.val at h
     omega
   have priv k (h : k ≠ slot) : place k = k.natAdd N := Record.payloadBank_private _ _ _ h
-  obtain ⟨code,setup,swaps,rate,pack⟩ := scheduledIntervalPack host (embProg place id worker) ports capacity lo hi ordered fits
+  obtain ⟨code,setup,swaps,rate,pack⟩ := scheduledIntervalPack host (embProg place id worker) ports capacity lo hi axes ordered fits positive
   refine ⟨code,setup,swaps,rate,?_⟩
-  intro p eligible op width
+  intro p eligible op W pos cells width
   unfold PackedIntervalRun
-  intro _ _ _ _ W M lane size ready clean record dest q price valid transfer child
+  intro _ _ _ _ M lane size ready clean record dest q price valid transfer child
   intro input start initial words clear available
-  refine pack p op width record dest q price (fun S => valid (embStk place S)) ?_ ?_ input start initial words clear available
+  refine pack p op W pos cells width record dest q price (fun S => valid (embStk place S)) ?_ ?_ input start initial words clear available
   · intro S F frame
     apply transfer
     intro k ne
     simpa only [embStk,Function.comp_apply,priv k ne] using frame (k.natAdd N) (fun i => (apart k i).symm)
   · intro x u S stored free fresh
     have data : RecordPayload slot (fun _ => blank) 0 x (embStk place S) := by
-      apply castPayload p.stageCells
+      apply castPayload cells
       intro k
       simpa only [embStk,Function.comp_apply,shared,recordPort,List.map_ofFn] using stored.src k
     obtain ⟨v,D,n,exec,user,bill,out,ok⟩ := child x (embDn place u) _ data fresh
@@ -92,7 +92,7 @@ theorem intervalPayloadBank [M8.Machine.Net] {P U : Type} {T Q : ℕ}
       exact CleanupBound.place place frame bill
     · apply stored.returnPayload (fun i ne => preserved _ (fun eq => ne (Fin.ext (congrArg (fun j : Fin N => j.val) eq))))
       intro k
-      have word := recordPayload_castInput p.stageCells _ _ _ out k
+      have word := recordPayload_castInput cells _ _ _ out k
       simpa only [embStk,Function.comp_apply,shared,recordPort,List.map_ofFn] using word.symm
     · intro i hi
       have ne : i ≠ source := fun eq => by subst i; change 35 ≤ 24 at hi; omega

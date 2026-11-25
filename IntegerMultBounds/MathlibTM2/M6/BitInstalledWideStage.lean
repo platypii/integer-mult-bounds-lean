@@ -1,6 +1,7 @@
 module
 
 public import IntegerMultBounds.MathlibTM2.M6.BitInstalledInvocation
+public import IntegerMultBounds.MathlibTM2.M6.BitInstalledIdlePack
 
 @[expose] public section
 namespace IntegerMultBounds.MathlibTM2.M6.BitNode
@@ -240,6 +241,7 @@ theorem installedWideStages {U K : Type} {T : ℕ} (blocks : ℕ)
     HeaderRowClosure host none wide (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
       dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))
       blocks D R ∧
+    (∀ stage (j : Fin idleCopies.length), IdlePackOn blocks registers directory counters split source temp buffer D R dst host stage idleCopies[j.val].2 (idleDirectoryIndex (stage,j))) ∧
     ∀ stage, WideStageOn blocks stage registers directory counters split temp buffer D R dst host := by
   obtain ⟨states,build⟩ := installedStageBlocks (U := U) (K := K) blocks registers directory counters split source temp buffer unique sourceOff
   refine ⟨states,?_⟩
@@ -247,9 +249,13 @@ theorem installedWideStages {U K : Type} {T : ℕ} (blocks : ℕ)
   obtain ⟨N,P,D,R,install⟩ := build room
   refine ⟨N,P,D,R,?_⟩
   intro caller regs fields count bank payload tmp buf r cut Label Prog fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity wide workers
-  obtain ⟨dst,host,labels,closure,copy,scalar⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity wide workers
-  refine ⟨dst,host,labels,closure,fun stage => ?_⟩
-  exact installedWideStage blocks stage registers directory counters split source temp buffer unique sourceOff
-    copy (scalar stage) bankOff payloadBank
+  obtain ⟨dst,host,labels,closure,children,copy,scalar⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity wide workers
+  refine ⟨dst,host,labels,closure,?_,fun stage => ?_⟩
+  · obtain ⟨program,run⟩ := children
+    intro stage j
+    exact installedIdlePack blocks registers directory counters split source temp buffer sourceOff D R dst host
+      program run swapCapacity stage idleCopies[j.val].2 (idleDirectoryIndex (stage,j)) (idleDirectoryIndex_rank stage j) payloadBank
+  · exact installedWideStage blocks stage registers directory counters split source temp buffer unique sourceOff
+      copy (scalar stage) bankOff payloadBank
 
 end IntegerMultBounds.MathlibTM2.M6.BitNode

@@ -48,6 +48,7 @@ theorem installedStageBlocks {U K : Type} {T : ℕ} (blocks : ℕ)
     HeaderRowClosure host none wide (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
       dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))
       blocks D R ∧
+    (∃ code, RestoredChildPrograms blocks registers directory counters split source temp buffer D R dst host code) ∧
     CopyFanoutsOn blocks registers directory counters split source temp buffer D R dst host ∧
     ∀ stage phase afterCopy, ScalarMoveBlocksOn blocks stage phase afterCopy registers directory counters split source temp buffer D R dst host := by
   classical
@@ -61,8 +62,8 @@ theorem installedStageBlocks {U K : Type} {T : ℕ} (blocks : ℕ)
   obtain ⟨N,P,D,R,install⟩ := build ((le_max_left ..).trans room)
   refine ⟨N,P,D,R,?_⟩
   intro caller regs fields count bank payload tmp buf r cut place Label Prog fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity wide workers
-  obtain ⟨dst,host,labels,closure,make⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity wide workers
-  refine ⟨dst,host,labels,closure,?_⟩
+  obtain ⟨dst,host,labels,closure,children,make⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity wide workers
+  refine ⟨dst,host,labels,closure,children,?_⟩
   obtain ⟨copyRoom,scalarRoom⟩ := max_le_iff.mp ((le_max_right ..).trans room)
   refine ⟨copy copyRoom make,?_⟩
   intro stage phase afterCopy

@@ -39,6 +39,56 @@ theorem MoveControls.restore {T p r fields cut count tmp buf} {S F : Stacks T pr
       exact (head 7).2.trans (ready.inherited _ h g)
   · exact (head 3).2.trans ready.stop
 
+/-- Packed recursive child programs on a fixed dispatcher, with the parent controls restored. -/
+def RestoredChildPrograms {U K : Type} {T : ℕ} (blocks : ℕ)
+    (registers : Fin 39 ↪ Fin T) (directory : Fin 6 → Fin T) (counters : Fin 9 ↪ Fin T)
+    (split : Fin (intervalSplitTapes+1) ↪ Fin T) (source temp buffer : Fin T)
+    {N Q : ℕ} {P : Type} (D R : ℝ) (dst : Fin (142081+2) ↪ Fin (T+N))
+    (host : Option (P ⊕ K) → Pr (Option (P ⊕ K)) (T+N) Q prime U)
+    (code : Fin nodeChildren5.length → Pr (Option (P ⊕ K)) ((T+N)+10) Q prime U) : Prop :=
+    let caller := Fin.castAddEmb N (n := T)
+    let regs := registers.trans caller
+    let fields := caller ∘ directory
+    let count := counters.trans caller
+    let bank := split.trans caller
+    let payload := caller source
+    let tmp := caller temp
+    let buf := caller buffer
+    let r := (Fin.castLEEmb (by decide : 38 ≤ 39)).trans regs
+    let cut := regs 38
+    let place := Fin.castAddEmb 10 (n := T+N)
+    ∀ (i : Fin nodeChildren5.length) (p c : CutoffNodeInput)
+      (child : c.node = scheduledChild prime p.node i),
+      p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
+      p.root.beforeH = blocks*prime^(64*p.root.width) → c.root = p.root → c.depth = p.depth →
+      c.path = p.path++[i] → c.cutoff = p.cutoff → c.cutoff < c.node.width →
+      (4096*p.cutoff < 49*(nodeChildren5[i.val]*(p.w+1)) →
+        HeaderRowRun host (.call none) (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
+          dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))
+          c (cutoffTreeBudget D R c.cutoff (c.depth-c.path.length) c.node)) →
+      ∀ x : Fin p.cells → ZMod 2, ∀ u (initial : Stacks ((T+N)+10) prime),
+      let S := embStk place initial
+      MoveControls p r fields cut count tmp buf S →
+      (∀ j : Fin 10, initial.L (j.natAdd (T+N)) = [] ∧ initial.R (j.natAdd (T+N)) = []) →
+      RecordPayload payload (fun _ => blank) 0 x S →
+      (∀ j, S.L (bank j) = []) → (∀ j, S.R (bank j) = []) →
+      (∀ k j, bank k ≠ moveSeedHeaders r fields cut j) →
+      let record := packedDescriptor c.node.width (CopyChildLayout.spectators c.node)
+      let mass : volume prime record = p.cells := by
+        rw [← scheduledChildVolume p i, ← child]
+        simp only [record,volume,packedDescriptor,CopyChildLayout.spectators]
+        ring
+      (∀ j : Fin N, S.L (j.natAdd T) = [] ∧ S.R (j.natAdd T) = []) →
+      ∃ z G n, Exec (fun j => embProg place id (host j)) (code i) (mk u initial) n (mk z G) ∧ z.user = u.user ∧
+        CleanupBound initial G n (cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node i)+2000000000*p.cells+3*cleanupWeight (S.L payload) (S.R payload)+4*(N+intervalSplitTapes+1)+2+1100*p.cells) ∧
+        RecordPayload (place payload) (fun _ => blank) 0
+          (Shared50RecursiveNodeRows.transpose (one_dvd record.rows) (fun j => x (j.cast mass))) G ∧
+        cleanupWeight (G.L (place payload)) (G.R (place payload)) ≤ 1192*p.cells+4 ∧
+        MoveControls p r fields cut count tmp buf (embStk place G) ∧
+        (∀ j, G.L (place (bank j)) = [] ∧ G.R (place (bank j)) = []) ∧
+        (∀ j : Fin N, G.L (place (j.natAdd T)) = [] ∧ G.R (place (j.natAdd T)) = []) ∧
+        ∀ j : Fin 10, G.L (j.natAdd (T+N)) = [] ∧ G.R (j.natAdd (T+N)) = []
+
 theorem installedRestoredMove {U K : Type} {T : ℕ} (blocks : ℕ)
     (registers : Fin 39 ↪ Fin T) (directory : Fin 6 → Fin T) (counters : Fin 9 ↪ Fin T)
     (split : Fin (intervalSplitTapes+1) ↪ Fin T) (source temp buffer : Fin T)
@@ -72,37 +122,7 @@ theorem installedRestoredMove {U K : Type} {T : ℕ} (blocks : ℕ)
     HeaderRowClosure host none wide (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
       dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))
       blocks D R ∧
-    ∀ (i : Fin nodeChildren5.length) (p c : CutoffNodeInput)
-      (child : c.node = scheduledChild prime p.node i),
-      p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
-      p.root.beforeH = blocks*prime^(64*p.root.width) → c.root = p.root → c.depth = p.depth →
-      c.path = p.path++[i] → c.cutoff = p.cutoff → c.cutoff < c.node.width →
-      (4096*p.cutoff < 49*(nodeChildren5[i.val]*(p.w+1)) →
-        HeaderRowRun host (.call none) (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
-          dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))
-          c (cutoffTreeBudget D R c.cutoff (c.depth-c.path.length) c.node)) →
-      ∀ x : Fin p.cells → ZMod 2, ∀ u (initial : Stacks ((T+N)+10) prime),
-      let S := embStk place initial
-      MoveControls p r fields cut count tmp buf S →
-      (∀ j : Fin 10, initial.L (j.natAdd (T+N)) = [] ∧ initial.R (j.natAdd (T+N)) = []) →
-      RecordPayload payload (fun _ => blank) 0 x S →
-      (∀ j, S.L (bank j) = []) → (∀ j, S.R (bank j) = []) →
-      (∀ k j, bank k ≠ moveSeedHeaders r fields cut j) →
-      let record := packedDescriptor c.node.width (CopyChildLayout.spectators c.node)
-      let mass : volume prime record = p.cells := by
-        rw [← scheduledChildVolume p i, ← child]
-        simp only [record,volume,packedDescriptor,CopyChildLayout.spectators]
-        ring
-      (∀ j : Fin N, S.L (j.natAdd T) = [] ∧ S.R (j.natAdd T) = []) →
-      ∃ z G n, Exec (fun j => embProg place id (host j)) (code i) (mk u initial) n (mk z G) ∧ z.user = u.user ∧
-        CleanupBound initial G n (cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node i)+2000000000*p.cells+3*cleanupWeight (S.L payload) (S.R payload)+4*(N+intervalSplitTapes+1)+2+1100*p.cells) ∧
-        RecordPayload (place payload) (fun _ => blank) 0
-          (Shared50RecursiveNodeRows.transpose (one_dvd record.rows) (fun j => x (j.cast mass))) G ∧
-        cleanupWeight (G.L (place payload)) (G.R (place payload)) ≤ 1192*p.cells+4 ∧
-        MoveControls p r fields cut count tmp buf (embStk place G) ∧
-        (∀ j, G.L (place (bank j)) = [] ∧ G.R (place (bank j)) = []) ∧
-        (∀ j : Fin N, G.L (place (j.natAdd T)) = [] ∧ G.R (place (j.natAdd T)) = []) ∧
-        ∀ j : Fin 10, G.L (j.natAdd (T+N)) = [] ∧ G.R (j.natAdd (T+N)) = [] := by
+    RestoredChildPrograms blocks registers directory counters split source temp buffer D R dst host code := by
   let localR := (Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers
   let slots := parentMoveReset localR directory (registers 38) counters temp buffer
   obtain ⟨q,build⟩ := installedBandMove (U := U) (K := K) blocks registers directory counters split source temp buffer slots unique sourceOff
@@ -121,6 +141,8 @@ theorem installedRestoredMove {U K : Type} {T : ℕ} (blocks : ℕ)
     List.nodup_ofFn.mp (List.nodup_append.mp nd).1
   choose code run using fun i => scheduledMoveResetReturn host (raw i) r fields cut count tmp buf inject
   refine ⟨dst,host,code,labels,closure,?_⟩
+  unfold RestoredChildPrograms
+  intro caller regs fields count bank payload tmp buf r cut place
   intro i p c child pos rows label root depth path cutoff active childCall x u initial S controls archive data bl br off record mass suffix
   obtain ⟨left,vacant,clock,radix,middle,inherited,parentStop⟩ := controls
   have stop : S.R cut = binSyms c.root.width.size c.cutoff := by simpa only [root,cutoff] using parentStop
