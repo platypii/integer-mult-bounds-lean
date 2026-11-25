@@ -10,6 +10,33 @@ open IntegerMultBounds.Machine IntegerMultBounds.Networks Stack Host Cover.Fallb
 open Cover RecursiveInterchangeLayout Certificates.PR589 M8.Machine.Segments
 open Shared50ModularControl (prime)
 
+/-- A phase's header banks viewed through the very same tape embeddings as
+its interval programs. Only the header writer uses the intermediate banks. -/
+structure PhaseHeaderLayout {n T : ℕ} (A B : Fin n → List (FlatCoordinateSchedule.Op 16))
+    (a : ∀ j, Fin (FlatCoordinateCleanSchedule.tapeCount (A j)) ↪ Fin T)
+    (b : ∀ j, Fin (FlatCoordinateCleanSchedule.tapeCount (B j)) ↪ Fin T)
+    (ports : Fin n → Fin (rowSwapBlock.tapes+35) ↪ Fin T) (base : Fin n → Fin rowT ↪ Fin T)
+    (out : Fin n → Fin (142081+2) ↪ Fin T) (fan : Fin (142081+2) ↪ Fin T) where
+  L : ℕ
+  H : Fin n → ℕ
+  inner : ∀ j, Fin L ↪ Fin (H j)
+  record : Fin (rowSwapBlock.tapes+35) ↪ Fin L
+  row : Fin rowT ↪ Fin L
+  result : Fin (142081+2) ↪ Fin L
+  rows : SiteIntervalLayout record row result
+  owner : ∀ j, Fin (142081+2) ↪ Fin (H j)
+  pre : ∀ j, Fin (FlatCoordinateCleanSchedule.tapeCount (A j)) ↪ Fin (H j)
+  post : ∀ j, Fin (FlatCoordinateCleanSchedule.tapeCount (B j)) ↪ Fin (H j)
+  header : ∀ j, SiteHeaderLayout (inner j) record (owner j) (A j) (B j) (pre j) (post j)
+  bank : ∀ j, Fin (H j) ↪ Fin T
+  atOwner : ∀ j h, bank j (owner j h) = fan h
+  atPre : ∀ j, (pre j).trans (bank j) = a j
+  atPost : ∀ j, (post j).trans (bank j) = b j
+  atRecord : ∀ j, (record.trans (inner j)).trans (bank j) = ports j
+  atRow : ∀ j, (row.trans (inner j)).trans (bank j) = base j
+  atResult : ∀ j, (result.trans (inner j)).trans (bank j) = out j
+  separate : ∀ i k, (∀ h, owner i h ≠ k) → ∀ j, j ≠ i → ∀ l, bank j l ≠ bank i k
+
 /-- Allocate a finite family of interval sites around the same owner fan. The
 disjointness of the cleared tape lists persists under placement in the node. -/
 theorem placeIntervalSites {J : Type} [Fintype J] (owner : J → Fin 142081) {L : ℕ}
@@ -31,15 +58,10 @@ theorem placeIntervalSites {J : Type} [Fintype J] (owner : J → Fin 142081) {L 
     let leave := fun j => (b j).trans outer
     let work := fun j => scalarWindowWork (enter j) (leave j) (ports.trans (embed j))
       (row.trans (embed j)) (result.trans (embed j)) full
-    (∃ (H : J → ℕ) (inner : ∀ j, Fin (N+L) ↪ Fin (H j))
-        (owners : ∀ j, Fin (142081+2) ↪ Fin (H j)) (bank : ∀ j, Fin (H j) ↪ Fin T)
-        (pre : ∀ j, Fin (FlatCoordinateCleanSchedule.tapeCount (A j)) ↪ Fin (H j))
-        (post : ∀ j, Fin (FlatCoordinateCleanSchedule.tapeCount (B j)) ↪ Fin (H j)),
-      (∀ j, Nonempty (SiteHeaderLayout (inner j) ports (owners j) (A j) (B j) (pre j) (post j))) ∧
-      (∀ j, (inner j).trans (bank j) = embed j ∧ (pre j).trans (bank j) = enter j ∧
-        (post j).trans (bank j) = leave j ∧ (owners j).trans (bank j) = full) ∧
-      (∀ j k, bank j k ∈ Set.range outer) ∧
-      ∀ i k, (∀ h, owners i h ≠ k) → ∀ j, j ≠ i → ∀ l, bank j l ≠ bank i k) ∧
+    (∀ {n : ℕ} (part : Fin n ↪ J), ∃ headers : PhaseHeaderLayout (A ∘ part) (B ∘ part)
+      (fun j => enter (part j)) (fun j => leave (part j)) (fun j => ports.trans (embed (part j)))
+      (fun j => row.trans (embed (part j))) (fun j => result.trans (embed (part j))) full,
+      ∀ j k, headers.bank j k ∈ Set.range outer) ∧
     (∀ j, SiteBasisLayout (A j) (B j) (enter j) (leave j) (ports.trans (embed j))
       (row.trans (embed j)) (result.trans (embed j)) full (owner j)) ∧
     (∀ j k, k ∈ work j → k ∉ Set.range full ∧ k ∈ Set.range outer) ∧
@@ -72,8 +94,17 @@ theorem placeIntervalSites {J : Type} [Fintype J] (owner : J → Fin 142081) {L 
     rcases ((mem j k).mp hk).2 with ⟨i,rfl⟩ | ⟨i,rfl⟩ | ⟨i,rfl⟩ | ⟨i,rfl⟩ | ⟨i,rfl⟩
     all_goals exact ⟨_,rfl⟩
   have other j k (ne : k ≠ (owner j).castAdd 2) := (placed j).fanOff k ne
-  refine ⟨⟨H,inner,owners,place,pre,post,headers,fun j => ⟨rfl,rfl,rfl,eqFan j⟩,
-    fun _ _ => ⟨_,rfl⟩,fun i k off j ne l => outer.injective.ne ((separate i k off).2 j ne l)⟩,placed,?_,?_,?_,?_⟩
+  refine ⟨?_,placed,?_,?_,?_,?_⟩
+  · intro n part
+    refine ⟨{ L := N+L, H := H ∘ part, inner := fun j => inner (part j), record := ports,
+              row := row, result := result, rows := localLayout, owner := fun j => owners (part j),
+              pre := fun j => pre (part j), post := fun j => post (part j),
+              header := fun j => (headers (part j)).some, bank := fun j => place (part j),
+              atOwner := fun j k => congrArg outer (atOwner (part j) k),
+              atPre := fun _ => rfl, atPost := fun _ => rfl, atRecord := fun _ => rfl,
+              atRow := fun _ => rfl, atResult := fun _ => rfl,
+              separate := fun i k off j ne l => outer.injective.ne
+                ((separate (part i) k off).2 (part j) (part.injective.ne ne) l) },fun _ _ => ⟨_,rfl⟩⟩
   · intro j k hk
     obtain ⟨l,rfl⟩ := inside j k hk
     exact ⟨((mem ..).mp hk).1,⟨_,rfl⟩⟩
@@ -163,7 +194,7 @@ private theorem recordSeedStock (p : CutoffNodeInput) i :
 
 /-- Execute the shared header writer on the allocated scalar banks. Its private
 basis outputs are read through the same embeddings as the installed MOVE. -/
-theorem writeScalarHeaders {n L T Q : ℕ} {P U : Type} (host : P → Pr P T Q prime U)
+theorem writeScalarHeaders {n L T Q : ℕ} {P U : Type}
     (H : Fin n → ℕ) (inner : ∀ j, Fin L ↪ Fin (H j)) (ports : Fin (rowSwapBlock.tapes+35) ↪ Fin L)
     (row : Fin rowT ↪ Fin L) (out : Fin (142081+2) ↪ Fin L) (rows : SiteIntervalLayout ports row out)
     (fan : ∀ j, Fin (142081+2) ↪ Fin (H j)) (A B : Fin n → List (FlatCoordinateSchedule.Op 16))
@@ -180,7 +211,7 @@ theorem writeScalarHeaders {n L T Q : ℕ} {P U : Type} (host : P → Pr P T Q p
       k ∈ Set.range (header j).pre ∨ k ∈ Set.range (header j).post
     let work := fun j => scalarWindowWork ((a j).trans (bank j)) ((b j).trans (bank j))
       ((regs j).trans (bank j)) ((row.trans (inner j)).trans (bank j)) ((out.trans (inner j)).trans (bank j)) full
-    ∃ code, ∀ (p : CutoffNodeInput) u (S : Stacks T prime),
+    ∃ code, ∀ (host : P → Pr P T Q prime U) (p : CutoffNodeInput) u (S : Stacks T prime),
       let w := p.w
       let W := p.stageWidth
       let M := prime^(w+1)
@@ -211,11 +242,17 @@ theorem writeScalarHeaders {n L T Q : ℕ} {P U : Type} (host : P → Pr P T Q p
     · exact (header i).owned.recordPrivate l ne
     · exact (header i).owned.reversePrivate l
     · exact (header i).owned.forwardPrivate l)
-  obtain ⟨code,run⟩ := loadCompactWorkerHeaders host H regs (fun i => (header i).worker) bank fan caller cut
+  obtain ⟨code,run⟩ := loadCompactWorkerHeaders (Empty.elim : Empty → Pr Empty T Q prime U) H regs (fun i => (header i).worker) bank fan caller cut
     away offCut tmp saved (fun i => (header i).owned) apart
-  refine ⟨code,?_⟩
-  intro p u S w W M inst cutoff pos modulus width unit atom scratch buffer empty
-  obtain ⟨z,F,t,exec,user,paid,stored,frame⟩ := run w W u S pos modulus width unit atom scratch buffer empty
+  let idBank := Function.Embedding.refl (Fin T)
+  refine ⟨embProg idBank Empty.elim code,?_⟩
+  intro host p u S w W M inst cutoff pos modulus width unit atom scratch buffer empty
+  obtain ⟨v,E,t,innerExec,same,paid,stored,frame⟩ := run w W u S pos modulus width unit atom scratch buffer empty
+  obtain ⟨z,F,exec,_,lifted,view,_⟩ := exec_emb idBank.injective (body' := host) (ι := Empty.elim)
+    (fun e => nomatch e) innerExec u (by cases u; simp [idBank,embDn,Function.comp_def]) S rfl
+  change F = E at view
+  subst E
+  have user := lifted.trans same
   have banks j := recordBasisStacks_banks (regs j) (header j).pre (header j).post
     (fun i => (header j).preOff (ports i)) (fun i => (header j).postOff (ports i)) (header j).separate
     (moveRecordSeed w W (S.R cut) [] []) (basisHeaderStacks (A j) (w+1) W) (basisHeaderStacks (B j) (w+1) W)
@@ -316,6 +353,59 @@ theorem writeScalarHeaders {n L T Q : ℕ} {P U : Type} (host : P → Pr P T Q p
 
 -- The existential seed construction is available in 905d02fa.
 
+def PhaseHeaderLayout.writes {n T A B a b ports base out fan}
+    (layout : @PhaseHeaderLayout n T A B a b ports base out fan) j (k : Fin (layout.H j)) : Prop :=
+  (∃ i : Fin (rowSwapBlock.tapes+35), i.val ≠ 24 ∧ (layout.record.trans (layout.inner j)) i = k) ∨
+    k ∈ Set.range (layout.header j).pre ∨ k ∈ Set.range (layout.header j).post
+
+theorem PhaseHeaderLayout.writer {n T A B a b ports base out fan}
+    (layout : @PhaseHeaderLayout n T A B a b ports base out fan)
+    {P U : Type} {Q : ℕ} (caller : Fin 6 ↪ Fin T) (cut : Fin T)
+    (away : ∀ j l k, layout.bank j l ≠ caller k) (offCut : ∀ j l, layout.bank j l ≠ cut)
+    (tmp : cut ≠ caller 4) (saved : cut ≠ caller 5) :
+    ∃ code, ∀ (host : P → Pr P T Q prime U) (p : CutoffNodeInput) u (S : Stacks T prime),
+      let W := p.stageWidth
+      let M := prime^(p.w+1)
+      let _ : NeZero M := ⟨pow_ne_zero _ Shared50ModularControl.prime_prime.ne_zero⟩
+      let archive := binSyms (A := prime) p.root.width.size p.cutoff
+      S.R cut = archive → 0 < W → S.R (caller 0) = binSyms M.size M → S.R (caller 1) = binSyms W.size W →
+      S.R (caller 2) = binSyms 1 1 → S.R (caller 3) = binSyms (p.w+1).size (p.w+1) →
+      S.R (caller 4) = [] → S.R (caller 5) = [] →
+      (∀ j k, layout.writes j k → S.L (layout.bank j k) = [] ∧ S.R (layout.bank j k) = []) →
+      ∃ z F t, Exec host code (Host.mk u S) t (Host.mk z F) ∧ z.user = u.user ∧
+        CleanupBound S F t (178*n*p.cells+n*(8*archive.length+6)+2) ∧
+        (∀ j (k : Fin (rowSwapBlock.tapes+35)), k.val ≠ 24 → let X := moveRecordSeed p.w W archive [] []
+          F.L (ports j k) = X.L k ∧ F.R (ports j k) = X.R k) ∧
+        (∀ j, CopyBasisWorkspace (p.w+1) W (A j) (a j) F ∧ CopyBasisWorkspace (p.w+1) W (B j) (b j) F) ∧
+        (∀ k, cleanupWeight (F.L k) (F.R k) ≤ max (600*p.cells) (cleanupWeight (S.L k) (S.R k))) ∧
+        (∀ j k, F.L (base j k) = S.L (base j k) ∧ F.R (base j k) = S.R (base j k)) ∧
+        (∀ j k, F.L (out j k) = S.L (out j k) ∧ F.R (out j k) = S.R (out j k)) ∧
+        ∀ k, (∀ j, k ∉ scalarWindowWork (a j) (b j) (ports j) (base j) (out j) fan) →
+          F.L k = S.L k ∧ F.R k = S.R k := by
+  obtain ⟨code,run⟩ := writeScalarHeaders (P := P) (U := U) (Q := Q) layout.H layout.inner layout.record
+    layout.row layout.result layout.rows layout.owner A B layout.pre layout.post layout.header layout.bank fan
+    layout.atOwner caller cut away offCut tmp saved layout.separate
+  refine ⟨code,?_⟩
+  intro host p u S W M inst archive cutoff pos modulus width unit atom scratch buffer blankWork
+  obtain ⟨z,F,t,exec,user,paid,written,basis,stock,_,rowEq,outEq,frame,_⟩ :=
+    run host p u S cutoff pos modulus width unit atom scratch buffer blankWork
+  refine ⟨z,F,t,exec,user,by simpa only [cutoff,p.stageCells] using paid,?_,?_,stock,?_,?_,?_⟩
+  · intro j k ne
+    rw [← layout.atRecord j,← cutoff]
+    exact written j k ne
+  · intro j
+    simpa only [layout.atPre,layout.atPost] using basis j
+  · intro j k
+    rw [← layout.atRow j]
+    exact rowEq j k
+  · intro j k
+    rw [← layout.atResult j]
+    exact outEq j k
+  · intro k off
+    apply frame k
+    intro j
+    simpa only [layout.atPre,layout.atPost,layout.atRecord,layout.atRow,layout.atResult] using off j
+
 /-- The header writer initializes every record port except the live payload.
 Embed the canonical seed to witness the record read at this window. -/
 theorem writtenWindowRecord {T w W : ℕ} (ports : Fin (rowSwapBlock.tapes+35) ↪ Fin T)
@@ -393,6 +483,51 @@ theorem preparedPhaseEntry {J : Type} {T V : ℕ} {p : CutoffNodeInput} {rate : 
     · exact (auxEq 1).2.trans old.saved
   exact ⟨start,tmp,entryReady⟩
 
+def InstalledScalarPhaseExecution {P U : Type} {T Q : ℕ} (stage : Fin 9) (phase : StageRun) (afterCopy : Bool)
+    (intervals : NodeIntervalSite → Pr P T Q prime U) (entry : P)
+    (allPorts : NodeIntervalSite → Fin (rowSwapBlock.tapes+35) ↪ Fin T)
+    (allRows : NodeIntervalSite → Fin rowT ↪ Fin T) (fixed : Fin rowT ↪ Fin T)
+    (allResults : NodeIntervalSite → Fin (142081+2) ↪ Fin T) (returned fan : Fin (142081+2) ↪ Fin T)
+    (aux : Fin 2 ↪ Fin T) (slots : List (Fin T)) (source : Fin 6 ↪ Fin T) (cut : Fin T)
+    (work : Fin (selectedPhaseSchedule afterCopy).1.length → List (Fin T))
+    (basisRate scalarRate : Fin (selectedPhaseSchedule afterCopy).1.length → ℕ)
+    (blankHeaders : Stacks T prime → Prop) (phaseCode : Pr P T Q prime U) : Prop :=
+    let J := Fin (selectedPhaseSchedule afterCopy).1.length
+    let spec := fun j : J => basisOccurrence (.inr (selectedPhaseIndex afterCopy j))
+    let index := fun j : J => (Sum.inl (stage,phase,Sum.inr (selectedPhaseIndex afterCopy j)) : NodeIntervalSite)
+    let base := allRows ∘ index
+    let out := allResults ∘ index
+    ∀ (host : P → Pr P T Q prime U) (setup : NodeIntervalSite → ℕ → ℕ) (swaps : NodeIntervalSite → ℕ),
+    ScheduledIntervalsRun host intervals entry allPorts allRows fixed allResults returned aux slots setup swaps →
+    ∀ rate,
+    let limit := rate+(List.ofFn scalarRate).sum
+    600 ≤ rate →
+    ∀ (p : CutoffNodeInput) blocks, p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
+    p.root.beforeH = blocks*prime^(64*p.root.width) → 64*p.cutoff < 49*(p.w+1) →
+    ∀ D R : ℝ, (∀ c : CutoffNodeInput, c.node.width < p.node.width → c.root.Positive →
+      142080^(c.depth+1) ∣ c.root.rows → c.root.beforeH = blocks*prime^(64*c.root.width) →
+      c.cutoff < c.node.width → MoveRowRun host (.call entry) fixed returned c
+        (cutoffTreeBudget D R c.cutoff (c.depth-c.path.length) c.node)) →
+    let price := fun j => cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1))
+      (scheduledChild prime p.node ((spec j).child stage phase))+
+      (setup (index j) (limit+scalarRate j+(basisRate j+78))+swaps (index j)*swapVolumeRate p.w+basisRate j+390+3*(limit+scalarRate j)+scalarRate j+
+        142081*(limit+33)+(work j).length*limit+2)*p.cells
+    let W := p.stageWidth
+    let M := prime^(p.w+1)
+    let order := List.finRange (selectedPhaseSchedule afterCopy).1.length
+    let archive := binSyms (A := prime) p.root.width.size p.cutoff
+    ∀ x u (caller : Stacks T prime) (parent : J → Stacks rowT prime),
+    caller.R cut = archive → 0 < W → caller.R (source 0) = binSyms M.size M →
+    caller.R (source 1) = binSyms W.size W → caller.R (source 2) = binSyms 1 1 →
+    caller.R (source 3) = binSyms (p.w+1).size (p.w+1) → caller.R (source 4) = [] → caller.R (source 5) = [] →
+    blankHeaders caller →
+    ScalarWindowReturn fan [] x 0 caller caller → caller.L (aux 0) = [] →
+    (∀ j, SiteMoveReady (base j) fixed (out j) returned aux slots p rate caller (parent j)) →
+    ∃ z F n, Exec host phaseCode (mk u caller) n (mk z F) ∧
+      z.user = u.user ∧ CleanupBound caller F n ((178*order.length*p.cells+order.length*(8*archive.length+6)+2)+((List.ofFn price).sum+1)) ∧
+      ScalarWindowReturn fan (order.flatMap work) (invocationPhaseOutput (w := p.w+1) (W := W) stage phase afterCopy x)
+        ((List.ofFn scalarRate).sum*p.cells) caller F
+
 /-- Compose the installed MOVE programs for a selected phase, charging each
 recursive child and each window's local work once. -/
 theorem installedScalarPhaseRun (stage : Fin 9) (phase : StageRun) (afterCopy : Bool) :
@@ -418,42 +553,12 @@ theorem installedScalarPhaseRun (stage : Fin 9) (phase : StageRun) (afterCopy : 
       k ∉ Set.range fan ∧ ∀ j, k ∉ work j) →
     (∀ j, states j ≤ Q ∧ stateCount (FlatCoordinateCleanSchedule.program (A j)) ≤ Q ∧
       stateCount (FlatCoordinateCleanSchedule.program (B j)) ≤ Q) →
-    ∃ (code : J → Pr P T Q prime U) (scalarRate : J → ℕ), ∀ host (setup : NodeIntervalSite → ℕ → ℕ) (swaps : NodeIntervalSite → ℕ),
-    ScheduledIntervalsRun host intervals entry allPorts allRows fixed allResults returned aux slots setup swaps →
-    ∀ rate,
-    let limit := rate+(List.ofFn scalarRate).sum
-    600 ≤ rate →
-    ∀ (p : CutoffNodeInput) blocks, p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
-    p.root.beforeH = blocks*prime^(64*p.root.width) → 64*p.cutoff < 49*(p.w+1) →
-    ∀ D R : ℝ, (∀ c : CutoffNodeInput, c.node.width < p.node.width → c.root.Positive →
-      142080^(c.depth+1) ∣ c.root.rows → c.root.beforeH = blocks*prime^(64*c.root.width) →
-      c.cutoff < c.node.width → MoveRowRun host (.call entry) fixed returned c
-        (cutoffTreeBudget D R c.cutoff (c.depth-c.path.length) c.node)) →
-    let price := fun j => cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1))
-      (scheduledChild prime p.node ((spec j).child stage phase))+
-      (setup (index j) (limit+scalarRate j+(basisRate j+78))+swaps (index j)*swapVolumeRate p.w+basisRate j+390+3*(limit+scalarRate j)+scalarRate j+
-        142081*(limit+33)+(work j).length*limit+2)*p.cells
-    let W := p.stageWidth
-    let M := prime^(p.w+1)
-    let _ : NeZero M := ⟨pow_ne_zero _ Shared50ModularControl.prime_prime.ne_zero⟩
-    let order := List.finRange (selectedPhaseSchedule afterCopy).1.length
-    ∀ (writer : Pr P T Q prime U) x u v (caller S : Stacks T prime) elapsed bill (parent : J → Stacks rowT prime),
-    Exec host writer (mk u caller) elapsed (mk v S) → v.user = u.user → CleanupBound caller S elapsed bill →
-    (∀ k, cleanupWeight (S.L k) (S.R k) ≤ max (600*p.cells) (cleanupWeight (caller.L k) (caller.R k))) →
-    (∀ k, (∀ j, k ∉ work j) →
-      S.L k = caller.L k ∧ S.R k = caller.R k) →
-    (∀ j k, S.L (base j k) = caller.L (base j k) ∧ S.R (base j k) = caller.R (base j k)) →
-    (∀ j k, S.L (out j k) = caller.L (out j k) ∧ S.R (out j k) = caller.R (out j k)) →
-    ScalarWindowReturn fan [] x 0 caller caller → caller.L (aux 0) = [] →
-    (∀ j, SiteMoveReady (base j) fixed (out j) returned aux slots p rate caller (parent j)) →
-    (∀ j, CopyBasisWorkspace (p.w+1) W (A j) (a j) S ∧ CopyBasisWorkspace (p.w+1) W (B j) (b j) S) →
-    (∀ j (k : Fin (rowSwapBlock.tapes+35)), k.val ≠ 24 →
-      let X := moveRecordSeed p.w W (binSyms (A := prime) p.root.width.size p.cutoff) [] []
-      S.L (ports j k) = X.L k ∧ S.R (ports j k) = X.R k) →
-    ∃ z F n, Exec host (writer.seq (order.foldr (fun j tail => (code j).seq tail) (.act .done))) (mk u caller) n (mk z F) ∧
-      z.user = u.user ∧ CleanupBound caller F n (bill+((List.ofFn price).sum+1)) ∧
-      ScalarWindowReturn fan (order.flatMap work) (invocationPhaseOutput (w := p.w+1) (W := W) stage phase afterCopy x)
-        ((List.ofFn scalarRate).sum*p.cells) caller F := by
+    ∀ (headers : PhaseHeaderLayout A B a b ports base out fan) (source : Fin 6 ↪ Fin T) (cut : Fin T),
+    (∀ j l k, headers.bank j l ≠ source k) → (∀ j l, headers.bank j l ≠ cut) →
+    cut ≠ source 4 → cut ≠ source 5 →
+    ∃ (phaseCode : Pr P T Q prime U) (scalarRate : J → ℕ), InstalledScalarPhaseExecution stage phase afterCopy
+      intervals entry allPorts allRows fixed allResults returned fan aux slots source cut work basisRate scalarRate
+      (fun S => ∀ j k, headers.writes j k → S.L (headers.bank j k) = [] ∧ S.R (headers.bank j k) = []) phaseCode := by
   classical
   intro J spec index
   choose A B basisRate states install using installedSiteScalarMove stage phase afterCopy
@@ -475,21 +580,26 @@ theorem installedScalarPhaseRun (stage : Fin 9) (phase : StageRun) (afterCopy : 
       have ends := not_or.mp banksOff.2
       exact ⟨(common _ (Or.inr (Or.inr ⟨k,rfl⟩))).1,off.1,rest.1,banksOff.1,ends⟩)
     (cap j).1 (cap j).2.1 (cap j).2.2
-  refine ⟨code,scalarRate,?_⟩
-  intro host setup swaps interval rate limit large p blocks pos rows label wide D R smaller price W M inst order
-    writer x u v caller S elapsed bill parent write writerUser writerBill stockBound exterior rowEq outEq compact auxBlank initial basis written
+  intro headers source cut away offCut tmpCut savedCut
+  obtain ⟨writer,prepare⟩ := headers.writer (P := P) (U := U) (Q := Q) source cut away offCut tmpCut savedCut
+  refine ⟨writer.seq ((List.finRange (selectedPhaseSchedule afterCopy).1.length).foldr
+    (fun j tail => (code j).seq tail) (.act .done)),scalarRate,?_⟩
+  intro host setup swaps interval rate limit large p blocks pos rows label wide D R smaller price W M order archive
+    x u caller parent cutoff posW modulus width unit atom scratchFree savedFree empty compact auxBlank initial
+  letI : NeZero (prime^(p.w+1)) := ⟨pow_ne_zero _ Shared50ModularControl.prime_prime.ne_zero⟩
+  obtain ⟨v,S,elapsed,write,writerUser,writerBill,written,basis,stockBound,rowEq,outEq,exterior⟩ :=
+    prepare host p u caller cutoff posW modulus width unit atom scratchFree savedFree empty
   have shared k (hk : k ∈ Set.range fan ∨ k ∈ Set.range fixed ∨ k ∈ Set.range returned ∨ k ∈ Set.range aux) :=
     exterior k (hk.elim (fun inside j used => ((mem j _).1 used).1 inside) (fun h => (common k h).2))
   have fanEq k := shared (fan k) (Or.inl ⟨k,rfl⟩)
   obtain ⟨start,tmp,entryReady⟩ := preparedPhaseEntry large stockBound shared rowEq outEq compact auxBlank initial
-  let archive := binSyms (A := prime) p.root.width.size p.cutoff
   choose seed record seedAt clean using fun j => writtenWindowRecord (ports j) archive S (written j)
   suffices phaseRun : ∃ z F n, Exec host (order.foldr (fun j tail => (code j).seq tail) (.act .done)) (mk v S) n (mk z F) ∧
       z.user = v.user ∧ CleanupBound S F n ((List.ofFn price).sum+1) ∧
       ScalarWindowReturn fan (order.flatMap work) (invocationPhaseOutput (w := p.w+1) (W := W) stage phase afterCopy x)
         ((List.ofFn scalarRate).sum*p.cells) S F by
     obtain ⟨z,F,n,exec,user,paid,result⟩ := phaseRun
-    refine ⟨z,F,_,write.seq exec,user.trans writerUser,writerBill.seq paid,result.fanData,result.words,?_,result.empty,?_⟩
+    refine ⟨z,F,_,write.seq exec,user.trans writerUser,by simpa only [order,List.length_finRange] using writerBill.seq paid,result.fanData,result.words,?_,result.empty,?_⟩
     · intro i
       simpa only [(fanEq _).1,(fanEq _).2] using result.counters i
     · intro k off unused

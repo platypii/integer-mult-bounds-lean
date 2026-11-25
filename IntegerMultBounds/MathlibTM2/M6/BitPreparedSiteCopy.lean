@@ -199,6 +199,46 @@ private theorem copyWindowBill (child localRate targets rate tapes V : ℕ) (pos
   ring_nf
   omega
 
+def CopyPhaseExecution {P U : Type} {T Q : ℕ} (stage : Fin 9) (phase : StageRun)
+    (intervals : NodeIntervalSite → Pr P T Q prime U) (entry : P)
+    (ports : NodeIntervalSite → Fin (rowSwapBlock.tapes+35) ↪ Fin T)
+    (base : NodeIntervalSite → Fin rowT ↪ Fin T) (fixed : Fin rowT ↪ Fin T)
+    (out : NodeIntervalSite → Fin (142081+2) ↪ Fin T) (returned fan : Fin (142081+2) ↪ Fin T)
+    (aux : Fin 2 ↪ Fin T) (slots : List (Fin T)) (source : Fin 6 ↪ Fin T) (cut : Fin T)
+    (ctr : CopyIndex → Fin 2 ↪ Fin T) (core work : CopyIndex → List (Fin T)) (basisRate : CopyIndex → ℕ)
+    (blankHeaders : Stacks T prime → Prop) (code : Pr P T Q prime U) : Prop :=
+    ∀ (host : P → Pr P T Q prime U) (setup : NodeIntervalSite → ℕ → ℕ) (swaps : NodeIntervalSite → ℕ),
+    ScheduledIntervalsRun host intervals entry ports base fixed out returned aux slots setup swaps →
+    ∀ rate : ℕ, 600 ≤ rate →
+    ∀ (p : CutoffNodeInput) (blocks : ℕ), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
+    p.root.beforeH = blocks*prime^(64*p.root.width) → 64*p.cutoff < 49*(p.w+1) →
+    ∀ D R : ℝ, (∀ c : CutoffNodeInput, c.node.width < p.node.width → c.root.Positive →
+      142080^(c.depth+1) ∣ c.root.rows → c.root.beforeH = blocks*prime^(64*c.root.width) →
+      c.cutoff < c.node.width → MoveRowRun host (.call entry) fixed returned c
+        (cutoffTreeBudget D R c.cutoff (c.depth-c.path.length) c.node)) →
+    let W := p.stageWidth
+    let M := prime^(p.w+1)
+    let archive := binSyms (A := prime) p.root.width.size p.cutoff
+    let loadRate := 13*(75*142088+6)
+    let price := fun j : CopyIndex => cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1))
+      (scheduledChild prime p.node ((basisOccurrence (.inl j)).child stage phase))+
+      (setup ((.inl (stage,phase,.inl j))) (rate+loadRate+(basisRate j+78))+swaps ((.inl (stage,phase,.inl j)))*swapVolumeRate p.w+
+        basisRate j+390+3*(rate+loadRate)+13*(76*(Copy.lifecycles[j.val].targets.length+2)*142088+12)+
+        142081*(rate+33)+(core j).length*rate+46)*p.cells
+    ∀ (x : Fin 142081 → Fin (M^16*W) → ZMod 2) (u : HS T Q prime U) (caller : Stacks T prime) (parent : CopyIndex → Stacks rowT prime),
+    caller.R cut = archive → 0 < W → caller.R (source 0) = binSyms M.size M →
+    caller.R (source 1) = binSyms W.size W → caller.R (source 2) = binSyms 1 1 →
+    caller.R (source 3) = binSyms (p.w+1).size (p.w+1) → caller.R (source 4) = [] → caller.R (source 5) = [] →
+    blankHeaders caller →
+    ScalarWindowReturn fan [] x 0 caller caller →
+    (∀ j i, caller.L (ctr j i) = [] ∧ caller.R (ctr j i) = []) →
+    (∀ j, SiteMoveReady (base ((.inl (stage,phase,.inl j)))) fixed (out ((.inl (stage,phase,.inl j)))) returned aux slots p rate caller (parent j)) →
+    caller.L (aux 0) = [] →
+    ∃ (z : HS T Q prime U) (F : Stacks T prime) (n : ℕ) (y : Fin 142081 → Fin (M^16*W) → ZMod 2), Exec host code (mk u caller) n (mk z F) ∧ z.user = u.user ∧
+      CleanupBound caller F n ((178*Copy.lifecycles.length*p.cells+Copy.lifecycles.length*(8*archive.length+6)+2)+((List.ofFn price).sum+1)) ∧
+      ScalarWindowReturn fan ((List.finRange Copy.lifecycles.length).flatMap work) y 0 caller F ∧
+      InvocationComponentEffect stage phase (p.w+1) (M^112*p.B) p.stageFactor 1 x y
+
 /-- Run the nine installed COPY windows on one dispatch table, starting from
 their prepared headers. Every window clears its own counters and workspace. -/
 theorem installedCopyPhaseRun (stage : Fin 9) (phase : StageRun) :
@@ -237,45 +277,12 @@ theorem installedCopyPhaseRun (stage : Fin 9) (phase : StageRun) :
       k ∉ Set.range fan ∧ ∀ j, k ∉ core j) →
     (∀ j, states j ≤ Q ∧ stateCount (FlatCoordinateCleanSchedule.program (A j)) ≤ Q ∧
       stateCount (FlatCoordinateCleanSchedule.program (B j)) ≤ Q) →
-    ∃ code : Pr P T Q prime U, ∀ (host : P → Pr P T Q prime U) (setup : NodeIntervalSite → ℕ → ℕ) (swaps : NodeIntervalSite → ℕ),
-    ScheduledIntervalsRun host intervals entry ports base fixed out returned aux slots setup swaps →
-    ∀ rate, 600 ≤ rate →
-    ∀ (p : CutoffNodeInput) blocks, p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
-    p.root.beforeH = blocks*prime^(64*p.root.width) → 64*p.cutoff < 49*(p.w+1) →
-    ∀ D R : ℝ, (∀ c : CutoffNodeInput, c.node.width < p.node.width → c.root.Positive →
-      142080^(c.depth+1) ∣ c.root.rows → c.root.beforeH = blocks*prime^(64*c.root.width) →
-      c.cutoff < c.node.width → MoveRowRun host (.call entry) fixed returned c
-        (cutoffTreeBudget D R c.cutoff (c.depth-c.path.length) c.node)) →
-    let W := p.stageWidth
-    let M := prime^(p.w+1)
-    let _ : NeZero M := ⟨pow_ne_zero _ Shared50ModularControl.prime_prime.ne_zero⟩
-    let archive := binSyms (A := prime) p.root.width.size p.cutoff
-    let X := moveRecordSeed p.w W archive [] []
-    let loadRate := 13*(75*142088+6)
-    let price := fun j : CopyIndex => cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1))
-      (scheduledChild prime p.node ((spec j).child stage phase))+
-      (setup (index j) (rate+loadRate+(basisRate j+78))+swaps (index j)*swapVolumeRate p.w+
-        basisRate j+390+3*(rate+loadRate)+13*(76*(Copy.lifecycles[j.val].targets.length+2)*142088+12)+
-        142081*(rate+33)+(core j).length*rate+46)*p.cells
-    ∀ (writer : Pr P T Q prime U) x u v (caller S : Stacks T prime) elapsed bill (parent : CopyIndex → Stacks rowT prime),
-    Exec host writer (mk u caller) elapsed (mk v S) → v.user = u.user → CleanupBound caller S elapsed bill →
-    (∀ k, cleanupWeight (S.L k) (S.R k) ≤ max (600*p.cells) (cleanupWeight (caller.L k) (caller.R k))) →
-    (∀ k, (∀ j, k ∉ core j) → S.L k = caller.L k ∧ S.R k = caller.R k) →
-    (∀ j k, let l := base (index j) k
-      S.L l = caller.L l ∧ S.R l = caller.R l) →
-    (∀ j k, let l := out (index j) k
-      S.L l = caller.L l ∧ S.R l = caller.R l) →
-    ScalarWindowReturn fan [] x 0 caller caller →
-    (∀ j i, caller.L (ctr j i) = [] ∧ caller.R (ctr j i) = []) →
-    (∀ j (k : Fin (rowSwapBlock.tapes+35)), k.val ≠ 24 →
-      S.L (ports (index j) k) = X.L k ∧ S.R (ports (index j) k) = X.R k) →
-    (∀ j, SiteMoveReady (base (index j)) fixed (out (index j)) returned aux slots p rate caller (parent j)) →
-    (∀ j, CopyBasisWorkspace (p.w+1) W (A j) (a j) S ∧ CopyBasisWorkspace (p.w+1) W (B j) (b j) S) →
-    caller.L (aux 0) = [] →
-    ∃ z F n y, Exec host (writer.seq code) (mk u caller) n (mk z F) ∧ z.user = u.user ∧
-      CleanupBound caller F n (bill+((List.ofFn price).sum+1)) ∧
-      ScalarWindowReturn fan ((List.finRange Copy.lifecycles.length).flatMap work) y 0 caller F ∧
-      InvocationComponentEffect stage phase (p.w+1) (M^112*p.B) p.stageFactor 1 x y := by
+    ∀ (headers : PhaseHeaderLayout A B a b (ports ∘ index) (base ∘ index) (out ∘ index) fan)
+      (source : Fin 6 ↪ Fin T) (cut : Fin T),
+    (∀ (j : CopyIndex) (l : Fin (headers.H j)) (k : Fin 6), headers.bank j l ≠ source k) → (∀ (j : CopyIndex) (l : Fin (headers.H j)), headers.bank j l ≠ cut) →
+    cut ≠ source 4 → cut ≠ source 5 →
+    ∃ code : Pr P T Q prime U, CopyPhaseExecution stage phase intervals entry ports base fixed out returned fan aux slots source cut
+      ctr core work basisRate (fun S => ∀ j k, headers.writes j k → S.L (headers.bank j k) = [] ∧ S.R (headers.bank j k) = []) code := by
   classical
   intro index spec
   choose A B basisRate states install using preparedSiteCopy stage phase
@@ -320,10 +327,13 @@ theorem installedCopyPhaseRun (stage : Fin 9) (phase : StageRun) :
     (fun k hk => ((mem j _).1 (baseIn j k hk)).1) (fun k => ((mem j _).1 (outIn j k)).1)
     (fun k => (common _ (Or.inr (Or.inr ⟨k,rfl⟩))).2 j)
     (cap j).1 (cap j).2.1 (cap j).2.2
-  refine ⟨(List.finRange Copy.lifecycles.length).foldr (fun j tail => (code j).seq tail) (.act .done),?_⟩
-  intro host setup swaps table rate large p blocks pos rows label wide D R smaller W M inst archive X loadRate price
-    writer x u v caller S elapsed bill parent write writerUser writerBill stockBound exterior rowEq outEq
-    compact blankCtr written initial basis auxBlank
+  intro headers source cut away offCut tmpCut savedCut
+  obtain ⟨writer,prepare⟩ := headers.writer (P := P) (U := U) (Q := Q) source cut away offCut tmpCut savedCut
+  refine ⟨writer.seq ((List.finRange Copy.lifecycles.length).foldr (fun j tail => (code j).seq tail) (.act .done)),?_⟩
+  intro host setup swaps table rate large p blocks pos rows label wide D R smaller W M archive loadRate price
+    x u caller parent cutoff posW modulus width unit atom scratchFree savedFree empty compact blankCtr initial auxBlank
+  obtain ⟨v,S,elapsed,write,writerUser,writerBill,written,basis,stockBound,rowEq,outEq,exterior⟩ :=
+    prepare host p u caller cutoff posW modulus width unit atom scratchFree savedFree empty
   have held k (hk : k ∈ Set.range fan ∨ k ∈ Set.range fixed ∨ k ∈ Set.range returned ∨ k ∈ Set.range aux) :=
     exterior k (hk.elim (fun inside j used => ((mem j _).1 used).1 inside) (fun h => (common k h).2))
   have fanEq k := held (fan k) (Or.inl ⟨k,rfl⟩)
