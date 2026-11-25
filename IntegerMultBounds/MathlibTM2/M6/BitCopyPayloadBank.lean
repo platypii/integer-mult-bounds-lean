@@ -59,17 +59,21 @@ theorem intervalPayloadBank [M8.Machine.Net] {P U : Type} {T Q : ℕ}
     change N+k.val = i.val at h
     omega
   have priv k (h : k ≠ slot) : place k = k.natAdd N := Record.payloadBank_private _ _ _ h
-  obtain ⟨code,setup,swaps,rate,pack⟩ := scheduledIntervalPack host (embProg place id worker) ports capacity lo hi axes ordered fits positive
+  obtain ⟨code,setup,swaps,rate,pack⟩ := scheduledIntervalPack (embProg place id worker) ports capacity lo hi axes ordered fits positive
   refine ⟨code,setup,swaps,rate,?_⟩
   intro p eligible op W pos cells width
   unfold PackedIntervalRun
   intro _ _ _ _ M lane size ready clean record dest q price valid transfer child
   intro input start initial words clear available
-  refine pack p op W pos cells width record dest q price (fun S => valid (embStk place S)) ?_ ?_ input start initial words clear available
-  · intro S F frame
+  have preserve {S F : Stacks (N+T) prime}
+      (frame : ∀ j, (∀ i, ports i ≠ j) → F.L j = S.L j ∧ F.R j = S.R j) :
+      valid (embStk place S) → valid (embStk place F) := by
     apply transfer
     intro k ne
     simpa only [embStk,Function.comp_apply,priv k ne] using frame (k.natAdd N) (fun i => (apart k i).symm)
+  refine pack host p op W pos cells width record dest q price
+    (fun S => valid (embStk place S)) (fun S => valid (embStk place S)) (fun S => valid (embStk place S))
+    (fun frame _ => preserve frame) (fun frame => preserve frame) ?_ input start initial words clear available
   · intro x u S stored free fresh
     have data : RecordPayload slot (fun _ => blank) 0 x (embStk place S) := by
       apply castPayload cells

@@ -1,0 +1,163 @@
+module
+
+public import IntegerMultBounds.MathlibTM2.M6.BitInstalledSiteMove
+import IntegerMultBounds.MathlibTM2.Host.ClosedProgramStock
+
+@[expose] public section
+namespace IntegerMultBounds.MathlibTM2.M6.BitNode
+open IntegerMultBounds.Machine IntegerMultBounds.Networks Stack Host Cover.Fallback M8.RevMachine
+open Cover RecursiveInterchangeLayout Certificates.PR589 M8.Machine.Segments
+open Shared50ModularControl (prime)
+
+/-- The actual forward pass increases the stock on each saved tape by at
+most its time times the fixed push bound of the coordinate program. -/
+private theorem intervalPackStock (U : Type) {T Q : ℕ} (ports : Fin (rowSwapBlock.tapes+35) ↪ Fin T)
+    (capacity : rowSwapBlock.states ≤ Q) (lo hi axes : ℕ) (positive : 0 < axes) :
+    ∃ setup swaps : ℕ, ∀ (p : CutoffNodeInput) W, 0 < W →
+      (prime^(p.w+1))^(axes+axes)*W = p.cells → ∀ S E,
+      IntervalPackedFrom U ports capacity lo hi axes p.w W S E →
+      ∀ j, cleanupWeight (E.L j) (E.R j) ≤ cleanupWeight (S.L j) (S.R j)+
+        (setup+swaps*swapVolumeRate p.w)*p.cells := by
+  let prog : Pr Empty T Q prime U := statePlacedNormalized ports capacity swapStates_pos Empty.elim
+    (packSchedule (axes+axes) (intervalPackSchedule lo (hi-lo) (axes-hi+lo)))
+  let factor := 1+6*Fast.Main.mnProgPush prog
+  obtain ⟨a,b,time⟩ := intervalPassTime_le U lo hi axes positive
+  refine ⟨factor*(1+a),factor*b,?_⟩
+  intro p W pos cells S E ⟨u,v,n,elapsed,exec⟩ j
+  have bill := nativeCleanupBound exec (WordCmd.empty_native prog) [j] (by simp)
+  change n+(cleanupWeight (E.L j) (E.R j)+0) ≤ cleanupWeight (S.L j) (S.R j)+0+factor*n at bill
+  have bound := elapsed.trans (time p.w W pos)
+  rw [cells] at bound
+  have nonzero : 0 < p.cells := by have := p.remainderSetup_le 1; omega
+  have scaled := Nat.mul_le_mul_left factor (show n ≤ (1+a+b*swapVolumeRate p.w)*p.cells by
+    exact bound.trans (by rw [show (1+a+b*swapVolumeRate p.w)*p.cells =
+        p.cells+(a+b*swapVolumeRate p.w)*p.cells by ring]; omega))
+  rw [show (factor*(1+a)+factor*b*swapVolumeRate p.w)*p.cells =
+      factor*((1+a+b*swapVolumeRate p.w)*p.cells) by ring]
+  omega
+
+/-- Both coordinate passes and the installed MOVE execute on the dispatcher's
+tapes. Only the source word is shared between the record and the child site. -/
+theorem installedSiteInterval {P U : Type} {T Q : ℕ} (worker : Pr P T Q prime U)
+    (ports : Fin (rowSwapBlock.tapes+35) ↪ Fin T) (base fixed : Fin rowT ↪ Fin T)
+    (out returned : Fin (142081+2) ↪ Fin T) (aux : Fin 2 ↪ Fin T) (slots : List (Fin T))
+    (entry : P) (i : Fin nodeChildren5.length) (rate : ℕ) (large : 600 ≤ rate)
+    (shared : (scheduledRecordPorts ports) 24 = base rowSource)
+    (privatePort : ∀ j : Fin (rowSwapBlock.tapes+35), j.val ≠ 24 → ports j ∉ Set.range base ∧ ports j ∉ Set.range out)
+    (freeFixed : ∀ j, fixed j ∉ Set.range ports) (freeReturn : ∀ j, returned j ∉ Set.range ports)
+    (freeOut : ∀ j, out j ∉ Set.range ports) (freeAux : ∀ j, aux j ∉ Set.range ports)
+    (capacity : rowSwapBlock.states ≤ Q) (lo hi axes : ℕ) (ordered : lo ≤ hi) (fits : hi ≤ axes)
+    (positive : 0 < axes) (rank : nodeChildren5[i.val] = hi-lo) :
+    ∃ (code : Pr P T Q prime U) (setup swaps : ℕ), ∀ host,
+    SiteMoveRun host worker entry base fixed out returned aux slots i →
+    ∀ (p : CutoffNodeInput) (blocks : ℕ), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
+    p.root.beforeH = blocks*prime^(64*p.root.width) → 64*p.cutoff < 49*(p.w+1) →
+    ∀ D R : ℝ, (∀ c : CutoffNodeInput, c.node.width < p.node.width → c.root.Positive →
+      142080^(c.depth+1) ∣ c.root.rows → c.root.beforeH = blocks*prime^(64*c.root.width) →
+      c.cutoff < c.node.width → MoveRowRun host (.call entry) fixed returned c
+        (cutoffTreeBudget D R c.cutoff (c.depth-c.path.length) c.node)) →
+    ∀ W, 0 < W → let M := prime^(p.w+1)
+    (cells : M^(axes+axes)*W = p.cells) →
+    let lane := phaseIntervalChild lo hi (p.w+1) W axes
+    let size := intervalChild_volume ordered fits (p.w+1) W
+    ∀ record dest q,
+    let ready := RecordReady (b := prime) (w := p.w) (W := W) (d := axes+axes)
+      (scheduledRecordPorts ports) M.size W.size record SparseRoleCircuit.encode (fun _ => blank) dest 0 q
+    let clean := fun S : Stacks T prime => ∀ j : Fin (rowSwapBlock.tapes+35), 35 ≤ j.val → S.L (ports j) = [] ∧ S.R (ports j) = []
+    ∀ (input : Fin (volume prime lane) → ZMod 2) u S,
+    ready (fun j => input (j.cast size.symm)) S → clean S →
+    ∀ parent, SiteMoveReady base fixed out returned aux slots p rate S parent →
+    ∃ z F n, Exec host code (mk u S) n (mk z F) ∧ z.user = u.user ∧
+      CleanupBound S F n (cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1))
+        (scheduledChild prime p.node i)+(setup+swaps*swapVolumeRate p.w)*p.cells+
+        3*cleanupWeight (S.L (base rowSource)) (S.R (base rowSource))) ∧
+      ready (fun j => Shared50RecursiveNodeRows.transpose (one_dvd lane.rows) input (j.cast size.symm)) F ∧
+      clean F ∧ ∀ j, j ∉ Set.range ports → j ∉ Set.range base → j ∉ Set.range out →
+        F.L j = S.L j ∧ F.R j = S.R j := by
+  obtain ⟨code,setup,swaps,packRate,pack⟩ := scheduledIntervalPack worker ports capacity lo hi axes ordered fits positive
+  obtain ⟨a,b,growth⟩ := intervalPackStock U ports capacity lo hi axes positive
+  let localSetup := siteMoveRate slots.length (rate+a)+packRate*(1+setup)
+  let localSwaps := ((prime+9)+3)*(slots.length+1)*b+packRate*swaps
+  refine ⟨code,localSetup,localSwaps,?_⟩
+  intro host move p blocks pos rows label wide D R smaller W width M cells lane size record dest q ready clean input u S stored empty parent initial
+  let r := rate+(a+b*swapVolumeRate p.w)
+  obtain ⟨op,atIndex,run⟩ := (move r (by dsimp [r]; omega)).wide p blocks pos rows label wide D R smaller
+  have laneWidth : op.record.width = lane.width := by
+    change op.child.node.width = (hi-lo)*(p.w+1)
+    rw [op.node,atIndex]
+    change nodeChildren5[i.val]*(p.node.width/64) = _
+    rw [rank,p.width,Nat.mul_div_cancel_left _ (by decide)]
+  let before := fun E : Stacks T prime => ∀ j, j ∉ Set.range ports → E.L j = S.L j ∧ E.R j = S.R j
+  let after := fun E : Stacks T prime => ∀ j, j ∉ Set.range ports → j ∉ Set.range base → j ∉ Set.range out →
+    E.L j = S.L j ∧ E.R j = S.R j
+  let packed := fun E => IntervalPackedFrom U ports capacity lo hi axes p.w W S E ∧ before E
+  rw [← shared]
+  let price := cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node i)
+  suffices packedRun : ∃ z F n, Exec host code (mk u S) n (mk z F) ∧ z.user = u.user ∧
+      CleanupBound S F n (price+siteMoveRate slots.length r*p.cells+
+        3*cleanupWeight (S.L ((scheduledRecordPorts ports) 24)) (S.R ((scheduledRecordPorts ports) 24))+
+        packRate*(1+(setup+swaps*swapVolumeRate p.w)*p.cells)) ∧
+      ready (fun j => Shared50RecursiveNodeRows.transpose (one_dvd lane.rows) input (j.cast size.symm)) F ∧
+      clean F ∧ after F by
+    obtain ⟨z,F,n,exec,user,bill,result,scratch,frame⟩ := packedRun
+    refine ⟨z,F,n,exec,user,?_,result,scratch,frame⟩
+    intro js nd
+    apply (bill js nd).trans
+    apply Nat.add_le_add_left
+    have nonzero : 0 < p.cells := by have := p.remainderSetup_le 1; omega
+    have h := Nat.mul_le_mul_left packRate nonzero
+    dsimp only [r,localSetup,localSwaps,siteMoveRate,price]
+    ring_nf at h ⊢
+    omega
+  apply pack host p op W width cells laneWidth record dest q (price+siteMoveRate slots.length r*p.cells)
+    (fun E => E = S) packed after _ _ _ input u S stored empty rfl
+  · intro E F frame exec eq
+    subst E
+    exact ⟨exec,fun j off => frame j (fun k e => off ⟨k,e⟩)⟩
+  · intro E F frame post j off hb ho
+    have h := frame j (fun k e => off ⟨k,e⟩)
+    exact ⟨h.1.trans (post j off hb ho).1,h.2.trans (post j off hb ho).2⟩
+  · intro x a E words scratch pre
+    have extra := growth p W width cells S E pre.1
+    have grow j (h : cleanupWeight (S.L j) (S.R j) ≤ rate*p.cells) :
+        cleanupWeight (E.L j) (E.R j) ≤ r*p.cells := by
+      dsimp [r]
+      rw [Nat.add_mul]
+      exact (extra j).trans (Nat.add_le_add_right h _)
+    have blankAt {j} (off : j ∉ Set.range ports) (h : S.L j = [] ∧ S.R j = []) :=
+      And.intro ((pre.2 j off).1.trans h.1) ((pre.2 j off).2.trans h.2)
+    have site : SiteMoveReady base fixed out returned aux slots p r E parent := by
+      refine ⟨initial.controls,initial.empty,?_,grow _ initial.payload,
+        fun j hj off => grow j (initial.exterior j hj off),
+        fun j => blankAt (freeFixed j) (initial.fixedFree j),
+        fun j => blankAt (freeReturn j) (initial.returnedFree j),
+        fun j => blankAt (freeOut j) (initial.outFree j),
+        (pre.2 _ (freeAux 0)).2.trans initial.tmp,(pre.2 _ (freeAux 1)).2.trans initial.saved⟩
+      intro j ne
+      have off : base j ∉ Set.range ports := by
+        rintro ⟨k,eq⟩
+        by_cases src : k.val = 24
+        · have same : ports k = (scheduledRecordPorts ports) 24 := congrArg ports (Fin.ext src)
+          exact ne (base.injective (eq.symm.trans (same.trans shared)))
+        · exact (privatePort k src).1 ⟨j,eq.symm⟩
+      exact ⟨(pre.2 _ off).1.trans (initial.loaded j ne).1,(pre.2 _ off).2.trans (initial.loaded j ne).2⟩
+    have data : RecordPayload (base rowSource) (fun _ => blank) 0 x E := by
+      apply castPayload cells
+      intro j
+      simpa only [shared,List.map_ofFn] using words.src j
+    obtain ⟨z,F,n,exec,user,bill,result,_,frame⟩ := run x a E parent data site
+    have keep (j : Fin (rowSwapBlock.tapes+35)) (ne : j.val ≠ 24) := frame (ports j) (privatePort j ne).1 (privatePort j ne).2
+    refine ⟨z,F,n,exec,user,?_,?_,?_,?_⟩
+    · intro js nd
+      exact (bill js nd).trans (by omega)
+    · apply words.returnPayload (fun j ne => keep _ (fun eq => ne (Fin.ext eq)))
+      intro j
+      simpa only [shared,List.map_ofFn] using (recordPayload_castInput cells _ _ _ result j).symm
+    · intro j hj
+      have h := keep j (by omega)
+      exact ⟨h.1.trans (scratch j hj).1,h.2.trans (scratch j hj).2⟩
+    · intro j off hb ho
+      have h := frame j hb ho
+      exact ⟨h.1.trans (pre.2 j off).1,h.2.trans (pre.2 j off).2⟩
+
+end IntegerMultBounds.MathlibTM2.M6.BitNode
