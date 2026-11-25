@@ -98,6 +98,12 @@ theorem packedWideNode {T Q b c : ℕ} {P U : Type} (body : P → Pr P T Q prime
     simp [cleanupWeight,words.left i,words.right i]) headers free
   exact ⟨z,F,n,y,exec,paid,user,out,packedOutputOfNodeReads x y (fun j => act _ ⟨j,rfl⟩)⟩
 
+/-- The worker starts with the parent controls and the nine saved source words. -/
+noncomputable def wideWorkerSeed {T b : ℕ} (parent : Fin b ↪ Fin T) (source : Fin 9 ↪ Fin T)
+    (p : CutoffNodeInput) (C : Stacks b prime) : Stacks T prime :=
+  ⟨[],[],Function.extend parent C.L (fun _ => []),
+    Function.extend parent C.R (Function.extend source (fun i => sweepSeedWords p i.succ) (fun _ => []))⟩
+
 /-- Place the initialized parent registers and nine source words on the worker's
 physical tapes. All remaining private tapes start empty. -/
 theorem packedWideNodeFromControls {T Q b : ℕ} {P U : Type} (body : P → Pr P T Q prime U)
@@ -110,34 +116,30 @@ theorem packedWideNodeFromControls {T Q b : ℕ} {P U : Type} (body : P → Pr P
     let host := fun f => embProg place id (body f)
     ∃ code, ∀ (p : CutoffNodeInput) (C : Stacks b prime),
       MoveControls p r fields cut count tmp buf C →
-      ∃ seed : Stacks T prime, ∀ price,
+      ∀ price,
         WideProgramRun body program fan parent source p.cells
           (fun D S => MoveControls p r fields cut count tmp buf D ∧ ∀ i, S.R i = sweepSeedWords p i.succ)
           (Set.range (fun j : Fin (p.idleWidth*142080) => fun v =>
             flatWindowEquiv (p.w+1) (p.idleWidth*142080) (windowState (p.w+1) v,j))) nodeProgram price →
         PackedPieceHandoffWithCharge cleanupWeight p.cells (packedChildOutput (p.w+1) p.cells)
-          host code (fan.trans place) (returnedFan fan) (flatStageSeed seed) (price+(142081*(10*p.cells+10)+1)) := by
+          host code (fan.trans place) (returnedFan fan) (flatStageSeed (wideWorkerSeed parent source p C)) (price+(142081*(10*p.cells+10)+1)) := by
   classical
   intro place host
   obtain ⟨code,pack⟩ := packedWideNode body program fan parent source
   refine ⟨code,?_⟩
   intro p C controls
-  let words := fun i : Fin 9 => sweepSeedWords p i.succ
-  let seed : Stacks T prime := ⟨[],[],Function.extend parent C.L (fun _ => []),
-    Function.extend parent C.R (Function.extend source words (fun _ => []))⟩
-  refine ⟨seed,?_⟩
   intro price run
-  apply pack p _ seed price _ run
+  apply pack p _ (wideWorkerSeed parent source p C) price _ run
   intro S matchSeed
   have atParent j := matchSeed _ (fun i => fp i j)
   have atSource j := matchSeed _ (fun i => fs i j)
   refine ⟨⟨controls.restore (fun j _ => by
-    simpa only [seed,embStk,Function.comp_apply,parent.injective.extend_apply] using atParent j),?_⟩,?_⟩
+    simpa only [wideWorkerSeed,embStk,Function.comp_apply,parent.injective.extend_apply] using atParent j),?_⟩,?_⟩
   · intro j
-    simpa only [seed,embStk,Function.comp_apply,Function.extend_apply' _ _ _ (not_exists.mpr (fun i => ps i j)),
-      source.injective.extend_apply,words] using (atSource j).2
+    simpa only [wideWorkerSeed,embStk,Function.comp_apply,Function.extend_apply' _ _ _ (not_exists.mpr (fun i => ps i j)),
+      source.injective.extend_apply] using (atSource j).2
   · intro j away offParent offSource
-    simpa only [seed,Function.extend_apply' _ _ _ (not_exists.mpr offParent),
+    simpa only [wideWorkerSeed,Function.extend_apply' _ _ _ (not_exists.mpr offParent),
       Function.extend_apply' _ _ _ (not_exists.mpr offSource)] using matchSeed j away
 
 end IntegerMultBounds.MathlibTM2.M6.BitNode

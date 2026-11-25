@@ -27,7 +27,7 @@ theorem loadRecordMoveControls {P U : Type} {T Q : ℕ} (body : P → Pr P T Q p
       S.R a = [] → S.R b = [] →
       ∃ z F t, Exec body code (mk u S) t (mk z F) ∧ z.user = u.user ∧
         CleanupBound S F t (300*p.cells) ∧ MoveControls p r fields cut count tmp buf F ∧
-        F.L = S.L ∧ ∀ j, (∀ i, dst i ≠ j) → F.R j = S.R j := by
+        F.R (r 0) = List.replicate p.w blank ∧ F.L = S.L ∧ ∀ j, (∀ i, dst i ≠ j) → F.R j = S.R j := by
   intro dst src apart ports
   have nd := List.nodup_append.mp unique
   let bank : Fin 8 ↪ Fin T := ⟨dst,List.nodup_ofFn.mp nd.1⟩
@@ -60,6 +60,6 @@ theorem loadRecordMoveControls {P U : Type} {T Q : ℕ} (body : P → Pr P T Q p
   change 2*seedLoadBill (fun i => F.R (dst i))+4*8+1 ≤ 600*p.cells at budget
   rw [eq] at budget
   exact ⟨z,F,t,exec,user,fun js nd => (paid js nd).trans (Nat.add_le_add_left
-    (show seedLoadBill seed.R ≤ 300*p.cells by omega) _),ctrl,rfl,off⟩
+    (show seedLoadBill seed.R ≤ 300*p.cells by omega) _),ctrl,(val 0).trans (words 9),rfl,off⟩
 
 end IntegerMultBounds.MathlibTM2.M6.BitNode
