@@ -39,12 +39,6 @@ theorem FramedWideProgram.append {pieces tail : List Piece}
   · exact left p blocks pos rows align wide D R smaller
   · exact right p blocks pos rows align wide D R smaller
 
-private theorem stageCharge (time : ℕ → ℕ) (stage : Fin 9) :
-    ([Piece.stage stage].map (wideChildBill time)).sum =
-      ((List.range' (stageChildStart stage) (stageRuns.flatMap (fun _ => Geometry.Moves.localPaid)).length).map time).sum := by
-  rw [List.map_cons,List.map_nil,List.sum_cons,List.sum_nil,Nat.add_zero]
-  rfl
-
 theorem FramedWideProgram.bank {pieces : List Piece} (before : FramedWideProgram host entry base out pieces)
     (room : wideNodeStates ≤ Q) (piece : Piece) (mem : piece ∈ nodeProgram)
     (kind : (∃ d s, piece = .bridge d s) ∨ piece = .exchangeSides) :
@@ -83,32 +77,10 @@ theorem framedProgramStage :
     (chain : SuspendedBank host (entryCode.seq (clearWorkTapes (frameSlots ports))) (frameSlots ports) framed)
     (stage : Fin 9), preparedWideStates stage ≤ Q →
     FramedWideProgram host entryCode base out [.stage stage] := by
-  obtain ⟨need,make⟩ := framedPreparedStage
+  obtain ⟨need,make⟩ := framedChartedStage
   refine ⟨need,?_⟩
   intro P U T Q enough host base out apart ports baseOff outOff entryCode framed chain stage room
-  have build := make enough host base out apart ports baseOff outOff entryCode framed chain stage room
-  obtain ⟨H,fan,parent,src,_,F,body,code,L,lb,fs,ps,_,fp,_,_,run⟩ := build
-  refine ⟨H,fan,parent,src,F,body,code,fun p => L p+8*p.root.width.size,?_,fs,ps,fp,?_⟩
-  · obtain ⟨C,h⟩ := lb
-    refine ⟨C+142,fun p => ?_⟩
-    have dim := p.remainderSetup_le 1
-    have bound : 8*p.root.width.size ≤ 142*p.cells := by omega
-    have volume : (p.cells : ℝ) ≤ p.cells*((p.w+1 : ℕ) : ℝ)^M8.Machine.BudgetBound.tau :=
-      le_mul_of_one_le_right (Nat.cast_nonneg _) (Real.one_le_rpow
-        (by exact_mod_cast Nat.le_add_left 1 p.w) M8.Machine.BudgetBound.exponent_range.1.le)
-    have digit := (Nat.cast_le (α := ℝ)).mpr bound
-    rw [Nat.cast_mul,Nat.cast_mul] at digit
-    rw [Nat.cast_add,Nat.cast_mul,add_mul]
-    exact add_le_add (h p) (digit.trans (mul_le_mul_of_nonneg_left volume (by positivity)))
-  intro p blocks pos rows align wide D R smaller V time x u S live stock headers free
-  obtain ⟨z,F,t,y,exec,user,paid,done,weight,cp,sp,_,_,_,act⟩ :=
-    run p blocks pos rows align wide D R smaller x u S live stock headers.1 headers.2 free
-  have digits := headers.1.stop
-  change S.R (parent (rowRegisters 38)) = _ at digits
-  rw [digits,length_binSyms] at paid
-  refine ⟨z,F,t,y,exec,user,?_,done,weight,cp,sp,fun _ ⟨j,eq⟩ => eq ▸ act j⟩
-  rw [stageCharge]
-  exact paid
+  exact (make enough host base out apart ports baseOff outOff entryCode framed chain stage room).toProgram
 
 theorem framedWidePrefix :
     ∃ need : ℕ, ∀ {P U : Type} {T Q : ℕ}, need ≤ Q → ∀ (host : P → Pr P T Q prime U)
@@ -138,5 +110,41 @@ theorem framedWidePrefix :
   have e := advance d 5 4 2 3 (by simp [nodeProgram])
   have f := advance e 6 5 2 3 (by simp [nodeProgram])
   exact f.append (single 7)
+
+theorem framedWideNodeProgram :
+    ∃ need : ℕ, ∀ {P U : Type} {T Q : ℕ}, need ≤ Q → ∀ (host : P → Pr P T Q prime U)
+    (base : Fin rowT ↪ Fin T) (out : Fin (142081+2) ↪ Fin T) (apart : ∀ i j, base i ≠ out j)
+    (ports : Fin 8 ↪ Fin T) (baseOff : ∀ j, base j ∉ frameSlots ports)
+    (outOff : ∀ j, out j ∉ frameSlots ports) (entryCode framed : Pr P T Q prime U)
+    (chain : SuspendedBank host (entryCode.seq (clearWorkTapes (frameSlots ports))) (frameSlots ports) framed),
+    (let q := 7+(CyclicRowCycle.states 142080+5)+4; q+q ≤ Q) → rowSwapBlock.states ≤ Q →
+    wideNodeStates ≤ Q → FramedWideProgram host entryCode base out nodeProgram := by
+  obtain ⟨prefixNeed,makePrefix⟩ := framedWidePrefix
+  obtain ⟨stageNeed,stage⟩ := framedChartedStage
+  refine ⟨max prefixNeed stageNeed,?_⟩
+  intro P U T Q enough host base out apart ports baseOff outOff entryCode framed chain capacity swapRoom room
+  have start := makePrefix ((le_max_left ..).trans enough) host base out apart ports baseOff outOff entryCode framed chain capacity swapRoom room
+  have eight := stage ((le_max_right ..).trans enough) host base out apart ports baseOff outOff entryCode framed chain 8 ((stageStates_le 8).trans room)
+  let appendWindow := FramedChartedProgram.appendWindow host base out apart ports baseOff outOff entryCode framed chain capacity swapRoom
+  have six := appendWindow _ 6 eight
+  have seven := appendWindow _ 7 six
+  have live := appendWindow _ 8 seven
+  let Segment := FramedWideProgram host entryCode base out
+  have core : Segment (nodeProgram.take 24) := start.append live.toProgram
+  have before : Segment (nodeProgram.take 25) := by
+    obtain ⟨H,fan,parent,src,F,body,code,L,lb,fs,ps,fp,run⟩ := core
+    refine ⟨H,fan,parent,src,F,body,code,L,lb,fs,ps,fp,?_⟩
+    intro p blocks pos rows align wide D R smaller V time x u S data stock headers free
+    obtain ⟨z,G,t,y,exec,user,paid,done,weight,cp,sp,act⟩ :=
+      run p blocks pos rows align wide D R smaller x u S data stock headers free
+    have pieces : nodeProgram.take 25 = nodeProgram.take 24 ++ [.remainder 9] := rfl
+    rw [pieces,List.map_append,List.sum_append,show ([Piece.remainder 9].map (wideChildBill time)).sum = 0 from rfl,Nat.add_zero]
+    refine ⟨z,G,t,y,exec,user,paid,done,weight,cp,sp,?_⟩
+    intro addr member
+    simpa only [runPieces,List.foldl_append,List.foldl_cons,List.foldl_nil,terminalIdle_run] using act addr member
+  have a := before.bank room (.bridge 3 2) (by simp [nodeProgram]) (Or.inl ⟨3,2,rfl⟩)
+  have b := a.bank room (.bridge 2 1) (by simp [nodeProgram]) (Or.inl ⟨2,1,rfl⟩)
+  have c := b.bank room (.bridge 1 0) (by simp [nodeProgram]) (Or.inl ⟨1,0,rfl⟩)
+  exact c.bank room .exchangeSides (by simp [nodeProgram]) (Or.inr rfl)
 
 end IntegerMultBounds.MathlibTM2.M6.BitNode
