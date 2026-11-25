@@ -531,6 +531,18 @@ theorem preparedPhaseEntry {J : Type} {T V : ℕ} {p : CutoffNodeInput} {rate : 
     · exact (auxEq 1).2.trans old.saved
   exact ⟨start,tmp,entryReady⟩
 
+noncomputable def installedMoveWindowPrice {T : ℕ} (stage : Fin 9) (phase : StageRun) (afterCopy : Bool)
+    (work : Fin (selectedPhaseSchedule afterCopy).1.length → List (Fin T))
+    (basisRate scalarRate : Fin (selectedPhaseSchedule afterCopy).1.length → ℕ)
+    (setup : NodeIntervalSite → ℕ → ℕ) (swaps : NodeIntervalSite → ℕ) (limit : ℕ) (p : CutoffNodeInput) (D R : ℝ) :
+    Fin (selectedPhaseSchedule afterCopy).1.length → ℕ :=
+  let spec := fun j => basisOccurrence (.inr (selectedPhaseIndex afterCopy j))
+  let index := fun j => (Sum.inl (stage,phase,Sum.inr (selectedPhaseIndex afterCopy j)) : NodeIntervalSite)
+  fun j => cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1))
+      (scheduledChild prime p.node ((spec j).child stage phase))+
+      (setup (index j) (limit+scalarRate j+(basisRate j+78))+swaps (index j)*swapVolumeRate p.w+basisRate j+390+3*(limit+scalarRate j)+scalarRate j+
+        142081*(limit+33)+(work j).length*limit+2)*p.cells
+
 def InstalledScalarPhaseExecution {P U : Type} {T Q : ℕ} (stage : Fin 9) (phase : StageRun) (afterCopy : Bool)
     (intervals : NodeIntervalSite → Pr P T Q prime U) (entry : P)
     (allPorts : NodeIntervalSite → Fin (rowSwapBlock.tapes+35) ↪ Fin T)
@@ -556,10 +568,7 @@ def InstalledScalarPhaseExecution {P U : Type} {T Q : ℕ} (stage : Fin 9) (phas
       142080^(c.depth+1) ∣ c.root.rows → c.root.beforeH = blocks*prime^(64*c.root.width) →
       c.cutoff < c.node.width → MoveRowRun host (.call entry) fixed returned c
         (cutoffTreeBudget D R c.cutoff (c.depth-c.path.length) c.node)) →
-    let price := fun j => cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1))
-      (scheduledChild prime p.node ((spec j).child stage phase))+
-      (setup (index j) (limit+scalarRate j+(basisRate j+78))+swaps (index j)*swapVolumeRate p.w+basisRate j+390+3*(limit+scalarRate j)+scalarRate j+
-        142081*(limit+33)+(work j).length*limit+2)*p.cells
+    let price := installedMoveWindowPrice stage phase afterCopy work basisRate scalarRate setup swaps limit p D R
     let W := p.stageWidth
     let M := prime^(p.w+1)
     let order := List.finRange (selectedPhaseSchedule afterCopy).1.length

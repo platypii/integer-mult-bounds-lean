@@ -199,6 +199,17 @@ private theorem copyWindowBill (child localRate targets rate tapes V : ℕ) (pos
   ring_nf
   omega
 
+noncomputable def installedCopyWindowPrice {T : ℕ} (stage : Fin 9) (phase : StageRun) 
+    (core : CopyIndex → List (Fin T)) (basisRate : CopyIndex → ℕ)
+    (setup : NodeIntervalSite → ℕ → ℕ) (swaps : NodeIntervalSite → ℕ) (rate : ℕ) (p : CutoffNodeInput) (D R : ℝ) :
+    CopyIndex → ℕ :=
+  let loadRate := 13*(75*142088+6)
+  fun j : CopyIndex => cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1))
+      (scheduledChild prime p.node ((basisOccurrence (.inl j)).child stage phase))+
+      (setup (.inl (stage,phase,.inl j)) (rate+loadRate+(basisRate j+78))+swaps (.inl (stage,phase,.inl j))*swapVolumeRate p.w+
+        basisRate j+390+3*(rate+loadRate)+13*(76*(Copy.lifecycles[j.val].targets.length+2)*142088+12)+
+        142081*(rate+33)+(core j).length*rate+46)*p.cells
+
 def CopyPhaseExecution {P U : Type} {T Q : ℕ} (stage : Fin 9) (phase : StageRun)
     (intervals : NodeIntervalSite → Pr P T Q prime U) (entry : P)
     (ports : NodeIntervalSite → Fin (rowSwapBlock.tapes+35) ↪ Fin T)
@@ -219,12 +230,7 @@ def CopyPhaseExecution {P U : Type} {T Q : ℕ} (stage : Fin 9) (phase : StageRu
     let W := p.stageWidth
     let M := prime^(p.w+1)
     let archive := binSyms (A := prime) p.root.width.size p.cutoff
-    let loadRate := 13*(75*142088+6)
-    let price := fun j : CopyIndex => cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1))
-      (scheduledChild prime p.node ((basisOccurrence (.inl j)).child stage phase))+
-      (setup ((.inl (stage,phase,.inl j))) (rate+loadRate+(basisRate j+78))+swaps ((.inl (stage,phase,.inl j)))*swapVolumeRate p.w+
-        basisRate j+390+3*(rate+loadRate)+13*(76*(Copy.lifecycles[j.val].targets.length+2)*142088+12)+
-        142081*(rate+33)+(core j).length*rate+46)*p.cells
+    let price := installedCopyWindowPrice stage phase core basisRate setup swaps rate p D R
     ∀ (x : Fin 142081 → Fin (M^16*W) → ZMod 2) (u : HS T Q prime U) (caller : Stacks T prime) (parent : CopyIndex → Stacks rowT prime),
     PhaseHeaderSource source cut p caller → 0 < W →
     blankHeaders caller →
@@ -328,7 +334,7 @@ theorem installedCopyPhaseRun (stage : Fin 9) (phase : StageRun) :
   intro headers source cut away offCut tmpCut savedCut
   obtain ⟨writer,prepare⟩ := headers.writer (P := P) (U := U) (Q := Q) source cut away offCut tmpCut savedCut
   refine ⟨writer.seq ((List.finRange Copy.lifecycles.length).foldr (fun j tail => (code j).seq tail) (.act .done)),?_⟩
-  intro host setup swaps table rate large p blocks pos rows label wide D R smaller W M archive loadRate price
+  intro host setup swaps table rate large p blocks pos rows label wide D R smaller W M archive price
     x u caller parent input posW empty compact blankCtr initial auxBlank
   obtain ⟨v,S,elapsed,write,writerUser,writerBill,written,basis,stockBound,rowEq,outEq,exterior⟩ :=
     prepare host p u caller input.cutoff posW input.modulus input.width input.unit input.atom input.scratch input.saved empty
