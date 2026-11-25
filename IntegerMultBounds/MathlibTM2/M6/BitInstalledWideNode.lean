@@ -968,14 +968,14 @@ def BasisPayloadEffect {P U : Type} {T L Q : ℕ}
           x helper (copyAddress.symm (s,h))
 
 /-- Apply the selected basis changes around the framed interval worker. -/
-theorem scheduledRowBasisConversion {P U : Type} {T Q : ℕ} (host : P → Pr P T Q prime U)
+theorem scheduledRowBasisConversion (j : CopyIndex ⊕ MoveIndex) :
+    ∃ A B' : List (FlatCoordinateSchedule.Op 16), ∀ {P U : Type} {T Q : ℕ} (host : P → Pr P T Q prime U)
     (base : Fin rowT ↪ Fin T) (out : Fin (142081+2) ↪ Fin T) (apart : ∀ i j, base i ≠ out j)
     (ports : Fin 8 ↪ Fin T) (baseOff : ∀ j, base j ∉ frameSlots ports)
     (outOff : ∀ j, out j ∉ frameSlots ports) (entry framed : Pr P T Q prime U)
     (chain : SuspendedBank host (entry.seq (clearWorkTapes (frameSlots ports))) (frameSlots ports) framed)
     (capacity : let q := 7+(CyclicRowCycle.states 142080+5)+4; q+q ≤ Q)
-    (swapRoom : rowSwapBlock.states ≤ Q) (stage : Fin 9) (phase : StageRun)
-    (j : CopyIndex ⊕ MoveIndex) :
+    (swapRoom : rowSwapBlock.states ≤ Q) (stage : Fin 9) (phase : StageRun),
     let spec := basisOccurrence j
     let index := spec.child stage phase
     let N := rowSwapBlock.tapes+35
@@ -983,7 +983,7 @@ theorem scheduledRowBasisConversion {P U : Type} {T Q : ℕ} (host : P → Pr P 
     let src := (scheduledRecordPorts ports) 24
     let share := Record.payloadBank ((scheduledRecordPorts (Function.Embedding.refl (Fin N))) 24) (base rowSource)
     let table := fun l => embProg share id (host l)
-    ∃ (A B' : List (FlatCoordinateSchedule.Op 16)) (L : ℕ) (embed : Fin (N+T) ↪ Fin L)
+    ∃ (L : ℕ) (embed : Fin (N+T) ↪ Fin L)
       (fan : Fin (142081+2) ↪ Fin L) (a : Fin (FlatCoordinateCleanSchedule.tapeCount A) ↪ Fin L)
       (b : Fin (FlatCoordinateCleanSchedule.tapeCount B') ↪ Fin L),
     let helper := spec.owner stage phase
@@ -1007,11 +1007,13 @@ theorem scheduledRowBasisConversion {P U : Type} {T Q : ℕ} (host : P → Pr P 
     let price := cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node index)+
       (prime+9)*(600*p.cells)+2000001100*p.cells+3*(1192*p.cells+4)+4*T+2
     BasisPayloadEffect table code ports src share embed fan A B' a b helper spec available p price setup swaps rate basisRate ) := by
+  obtain ⟨A,B',basis⟩ := placedBasisInterval _ _ _ (basisOccurrence j).ordered (basisOccurrence j).fits (basisOccurrence j).profile
+  refine ⟨A,B',?_⟩
+  intro P U T Q host base out apart archive baseOff outOff entry framed chain capacity swapRoom stage phase
   intro spec index N ports src share table
   obtain ⟨worker,program,setup,swaps,rate,run⟩ := scheduledRowBasisPayload host base out apart _ baseOff outOff entry framed chain capacity swapRoom stage phase j
-  obtain ⟨A,B',basis⟩ := placedBasisInterval _ _ _ spec.ordered spec.fits spec.profile
   obtain ⟨L,embed,fan,a,b,shared,privateBank,privateA,privateB,seeds,wrap⟩ := basis src (spec.owner stage phase)
-  refine ⟨A,B',L,embed,fan,a,b,shared,privateBank,privateA,privateB,seeds,?_⟩
+  refine ⟨L,embed,fan,a,b,shared,privateBank,privateA,privateB,seeds,?_⟩
   intro qa qb
   obtain ⟨code,basisRate,convert⟩ := wrap table program qa qb
   refine ⟨code,setup,swaps,rate,basisRate,?_⟩

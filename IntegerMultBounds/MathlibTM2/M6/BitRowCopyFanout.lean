@@ -22,7 +22,7 @@ def RowCopyFanoutEffect {P U : Type} {T L Q : ℕ}
     let ext := Fin.castAddEmb 2 (n := L)
     let full := fan.trans ext
     let helper := Fin.last 142080
-    let life := Copy.lifecycles[j.val]
+    let life := Copy.lifecycles[j.val]'j.isLt
     let W := p.stageWidth
     let M := prime^(p.w+1)
     let _ : NeZero M := ⟨pow_ne_zero _ Shared50ModularControl.prime_prime.ne_zero⟩
@@ -53,14 +53,14 @@ def RowCopyFanoutEffect {P U : Type} {T L Q : ℕ}
             (p.w+1) ((prime^(p.w+1))^112*p.B) p.stageFactor x out
 
 /-- Execute the selected COPY lifecycle using the framed basis worker. -/
-theorem scheduledRowCopyFanout {P U : Type} {T Q : ℕ} (host : P → Pr P T Q prime U)
+theorem scheduledRowCopyFanout :
+    ∃ need : ℕ, ∀ {P U : Type} {T Q : ℕ}, need ≤ Q → ∀ (host : P → Pr P T Q prime U)
     (base : Fin rowT ↪ Fin T) (out : Fin (142081+2) ↪ Fin T) (apart : ∀ i j, base i ≠ out j)
     (ports : Fin 8 ↪ Fin T) (baseOff : ∀ j, base j ∉ frameSlots ports)
     (outOff : ∀ j, out j ∉ frameSlots ports) (entry framed : Pr P T Q prime U)
     (chain : SuspendedBank host (entry.seq (clearWorkTapes (frameSlots ports))) (frameSlots ports) framed)
-    (capacity : let q := 7+(CyclicRowCycle.states 142080+5)+4; q+q ≤ Q)
-    (swapRoom : rowSwapBlock.states ≤ Q) (stage : Fin 9) (phase : StageRun)
-    (j : CopyIndex) :
+    (stage : Fin 9) (phase : StageRun)
+    (j : CopyIndex),
     let spec := basisOccurrence (.inl j)
     let index := spec.child stage phase
     let N := rowSwapBlock.tapes+35
@@ -74,7 +74,6 @@ theorem scheduledRowCopyFanout {P U : Type} {T Q : ℕ} (host : P → Pr P T Q p
     let helper := Fin.last 142080
     embed src = fan (helper.castAdd 2) ∧
     (∀ k, k ≠ src → ∀ i, fan i ≠ embed k) ∧ CopyBasisSeedLayout embed fan A B' a b ∧
-    ∃ need : ℕ, need ≤ Q →
     ∃ (code : Pr P (L+2) Q prime U) (setup swaps rate basisRate : ℕ),
     ∀ (p : CutoffNodeInput) (blocks : ℕ), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
     p.root.beforeH = blocks*prime^(64*p.root.width) → 64*p.cutoff < 49*(p.w+1) →
@@ -89,22 +88,33 @@ theorem scheduledRowCopyFanout {P U : Type} {T Q : ℕ} (host : P → Pr P T Q p
     let price := cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node index)+
       (prime+9)*(600*p.cells)+2000001100*p.cells+3*(1192*p.cells+4)+4*T+2
     RowCopyFanoutEffect table code ports src share embed fan A B' a b stage phase j available p price setup swaps rate basisRate := by
+  classical
+  choose A B' basis using fun j : CopyIndex => scheduledRowBasisConversion (.inl j)
+  let I := Fin 9 × StageRun × CopyIndex
+  choose ls rs load finish fanout using fun i : I => copyFanoutWithLoadBound i.1 i.2.1.1 i.2.1.2
+    Copy.lifecycles[i.2.2.val] (List.getElem_mem ..)
+  let states := fun i : I => max (max (stateCount (FlatCoordinateCleanSchedule.program (A i.2.2)))
+    (stateCount (FlatCoordinateCleanSchedule.program (B' i.2.2)))) (max (ls i) (rs i))
+  let q := 7+(CyclicRowCycle.states 142080+5)+4
+  refine ⟨max (Finset.univ.sup states) (max (q+q) rowSwapBlock.states),?_⟩
+  intro P U T Q enough host base out apart archive baseOff outOff entry framed chain stage phase j
+  obtain ⟨allFit,coreFit⟩ := max_le_iff.mp enough
+  obtain ⟨capacity,swapRoom⟩ := max_le_iff.mp coreFit
   intro spec index N ports src share table
-  let life := Copy.lifecycles[j.val]
-  obtain ⟨A,B',L,embed,fan,a,b,shared,privateBank,privateA,privateB,seeds,wrap⟩ :=
-    scheduledRowBasisConversion host base out apart _ baseOff outOff entry framed chain capacity swapRoom stage phase (.inl j)
-  obtain ⟨ls,rs,load,finish,fanout⟩ := copyFanoutWithLoadBound stage phase.1 phase.2 life (List.getElem_mem ..)
-  let basisStates := max (stateCount (FlatCoordinateCleanSchedule.program A)) (stateCount (FlatCoordinateCleanSchedule.program B'))
-  refine ⟨A,B',L,embed,fan,a,b,shared,privateBank,seeds,max basisStates (max ls rs),?_⟩
-  intro room
+  let life := Copy.lifecycles[j.val]'j.isLt
+  let ix : I := (stage,phase,j)
+  obtain ⟨L,embed,fan,a,b,shared,privateBank,privateA,privateB,seeds,wrap⟩ :=
+    basis j host base out apart archive baseOff outOff entry framed chain capacity swapRoom stage phase
+  have room : states ix ≤ Q := (Finset.le_sup (f := states) (Finset.mem_univ ix)).trans allFit
   obtain ⟨basisFit,fanFit⟩ := max_le_iff.mp room
   obtain ⟨left,right⟩ := max_le_iff.mp fanFit
   obtain ⟨qa,qb⟩ := max_le_iff.mp basisFit
+  refine ⟨A j,B' j,L,embed,fan,a,b,shared,privateBank,seeds,?_⟩
   obtain ⟨convert,setup,swaps,rate,basisRate,run⟩ := wrap qa qb
   let ext := Fin.castAddEmb 2 (n := L)
   let helper := Fin.last 142080
-  let window := (embProg fan Empty.elim (foreign (liftQ (load) left))).seq
-    (convert.seq (embProg fan Empty.elim (foreign (liftQ (finish) right))))
+  let window := (embProg fan Empty.elim (foreign (liftQ (load ix) left))).seq
+    (convert.seq (embProg fan Empty.elim (foreign (liftQ (finish ix) right))))
   let hsrc := fan (helper.castAdd 2)
   refine ⟨(embProg ext id window).seq (compactOwner (ext hsrc) ((0 : Fin 2).natAdd L) ((1 : Fin 2).natAdd L)),setup,swaps,rate,basisRate,?_⟩
   intro p blocks pos rows label wide D R smaller available price
@@ -128,19 +138,19 @@ theorem scheduledRowCopyFanout {P U : Type} {T Q : ℕ} (host : P → Pr P T Q p
   have positive : 0 < V := by
     rw [show V = p.cells from p.stageCells]
     exact Nat.mul_pos (pow_pos (pow_pos Shared50ModularControl.prime_prime.pos _) _) (Nat.mul_pos p.idlePositive (by decide))
-  obtain ⟨z,F,n,exec,paid,user,out,_⟩ := fanout fan [] (by simp) left right (fun j => embProg embed id (table j)) convert budget true
+  obtain ⟨z,F,n,exec,paid,user,out,_⟩ := fanout ix fan [] (by simp) left right (fun j => embProg embed id (table j)) convert budget true
     (fun _ => False) x (Nat.pos_of_mul_pos_left positive) (embDn ext u) S live (by as_aux_lemma =>
       intro v E loaded frame growth
       have fromSeed k (outside : ∀ j, fan j ≠ k) :=
         And.intro ((frame k outside).1.trans (privatePort k outside).1)
           ((frame k outside).2.trans (privatePort k outside).2)
       have bankOK k (ne : k ≠ src) := fromSeed _ (privateBank k ne)
-      have before : work A a E := by
+      have before : work (A j) a E := by
         intro k ne h
         obtain ⟨l,r⟩ := fromSeed _ (privateA k ne)
         rw [l,r]
         exact pre k ne h
-      have after : work B' b E := by
+      have after : work (B' j) b E := by
         intro k ne h
         obtain ⟨l,r⟩ := fromSeed _ (privateB k ne)
         rw [l,r]
