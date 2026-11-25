@@ -33,6 +33,73 @@ theorem sumIndexed {α : Type} (xs : List α) (index : α → Fin xs.length)
 
 /-- Compile the physical remainder once from its single-owner workers. At
 each runtime width the budget follows the actual idle directory indices. -/
+theorem uniformIdleWordHandoff {U : Type} {Q : ℕ} (i : Fin 9)
+    (reserve : (Fin 2 → List (Fin (prime+4))) → (Fin 2 → List (Fin (prime+4))) → ℕ) :
+    let Job := (Fin 32 × Fin 5) × Fin 222
+    ∀ (T : Job → ℕ) (P : Job → Type) (slot : ∀ k, Fin (T k))
+      (inner : ∀ k, P k → Pr (P k) (T k) Q prime U) (code : ∀ k, Pr (P k) (T k) Q prime U),
+    ∃ (H : ℕ) (host : (Σ k, P k) → Pr (Σ k, P k) H Q prime U) (worker : Pr (Σ k, P k) H Q prime U)
+      (src dst : Fin (142081+2) ↪ Fin H) (origin : Fin H → Option (Σ k, Fin (T k))),
+    (∃ a b, a ≠ b ∧ origin a = none ∧ origin b = none) ∧
+    ∀ (V : ℕ) (childRead : Job → (Fin V → ZMod 2) → (Fin V → ZMod 2) → Prop),
+      ∀ (seed : ∀ k, Stacks (T k) prime) (budget : Fin nodeChildren5.length → ℕ),
+      (∀ k (word : Fin V → ZMod 2) v (D : Stacks (T k) prime), D.L (slot k) = [] →
+        D.R (slot k) = List.ofFn (fun j => SparseRoleCircuit.encode (word j)) →
+        (∀ j, j ≠ slot k → D.L j = (seed k).L j ∧ D.R j = (seed k).R j) →
+        ∃ z F n y, Exec (inner k) (code k) (mk v D) n (mk z F) ∧
+          (∀ js : List _, js.Nodup → n+tapeCharge cleanupWeight js F ≤ tapeCharge cleanupWeight js D+
+            budget (idleDirectoryIndex (i,idleCopyIndex k))) ∧ z.user = v.user ∧
+          Fallback.RecordPayload (slot k) (fun _ => blank) 0 y F ∧ childRead k word y) →
+      let prepared := idleWindowSeed origin seed
+      PackedPieceHandoffWithReserve cleanupWeight reserve V (fun x y =>
+        (∀ k, childRead k (x (idleTape i k)) (y (idleTape i k))) ∧
+        ∀ t, (∀ k, t ≠ idleTape i k) → y t = x t)
+        host worker src dst prepared
+          ((∑ j : Fin idleCopies.length, budget (idleDirectoryIndex (i,j)))+1+(142081*(10*V+10)+1)) := by
+  intro Job T P slot inner code
+  obtain ⟨H,fan,host,program,source,allocate⟩ := uniformIdleWindowWithCharge i cleanupWeight T P slot inner code
+  obtain ⟨worker,pack⟩ := flatWordStageWithPreservedReserve fan host program reserve
+  let place := SweepFile.Exit.chart 0 H
+  classical
+  let origin := Function.extend place source (fun _ => none)
+  refine ⟨_,fun f => embProg place id (host f),worker,fan.trans place,returnedFan fan,origin,?_,?_⟩
+  · let crop := fun j : Fin 12 => (Fintype.equivFin (SweepFile.Exit.Register 0 H)) (.crop j)
+    have empty (j) : origin (crop j) = none := by
+      have outside : ¬ ∃ k, place k = crop j := by
+        rintro ⟨k,h⟩
+        have bad : SweepFile.Exit.Register.chart k = (.crop j : SweepFile.Exit.Register 0 H) :=
+          (Fintype.equivFin _).injective h
+        cases bad
+      simp [origin,outside]
+    refine ⟨crop 0,crop 1,?_,empty 0,empty 1⟩
+    intro h
+    have bad : (SweepFile.Exit.Register.crop 0 : SweepFile.Exit.Register 0 H) = .crop 1 :=
+      (Fintype.equivFin _).injective h
+    exact (by decide : (0 : Fin 12) ≠ 1) (SweepFile.Exit.Register.crop.inj bad)
+  intro V childRead seed budget each
+  let price := fun k => budget (idleDirectoryIndex (i,idleCopyIndex k))
+  let initial := idleWindowSeed source seed
+  have run := allocate seed price childRead each
+  have prepared : idleWindowSeed origin seed = flatStageSeed initial := by
+    have lookup (f : (Σ k, Fin (T k)) → List (Fin (prime+4))) (j) :
+        (origin j).elim [] f = Function.extend place (fun k => (source k).elim [] f) (fun _ => []) j := by
+      by_cases hit : ∃ k, place k = j
+      · obtain ⟨k,rfl⟩ := hit
+        simp [origin,place.injective.extend_apply]
+      · simp [origin,Function.extend,hit]
+    exact congrArg₂ (fun l r => Stacks.mk [] [] l r)
+      (funext (lookup (fun p => (seed p.1).L p.2))) (funext (lookup (fun p => (seed p.1).R p.2)))
+  have ledger := sumIndexed idleCopies idleCopyIndex idleCopyIndex_at (fun j => budget (idleDirectoryIndex (i,j)))
+  change (idleCopies.map price).sum = _ at ledger
+  rw [← ledger]
+  rw [prepared]
+  apply pack initial
+  intro x u S words fresh
+  obtain ⟨F,z,n,y,ran,paid,user,out,counters,acts,off⟩ := run x S u words.helperFan
+    (fun k => ⟨words.left (idleTape i k),words.right (idleTape i k)⟩) fresh
+  exact ⟨z,F,n,y,ran,fun js unique => by simpa only [Nat.add_assoc] using paid js unique,
+    user,out,congrArg₂ reserve (funext (fun j => (counters j).1)) (funext (fun j => (counters j).2)),⟨acts,off⟩⟩
+
 theorem uniformRemainderWindowWithReserve {U : Type} {Q : ℕ} (i : Fin 9)
     (reserve : (Fin 2 → List (Fin (prime+4))) → (Fin 2 → List (Fin (prime+4))) → ℕ) :
     let Job := (Fin 32 × Fin 5) × Fin 222
@@ -57,48 +124,13 @@ theorem uniformRemainderWindowWithReserve {U : Type} {Q : ℕ} (i : Fin 9)
         host worker src dst prepared
           ((∑ j : Fin idleCopies.length, budget (idleDirectoryIndex (i,j)))+1+(142081*(10*V+10)+1)) := by
   intro Job T P slot inner code
-  obtain ⟨H,fan,host,program,source,allocate⟩ := uniformIdleWindowWithCharge i cleanupWeight T P slot inner code
-  obtain ⟨worker,pack⟩ := flatWordStageWithPreservedReserve fan host program reserve
-  let place := SweepFile.Exit.chart 0 H
-  classical
-  let origin := Function.extend place source (fun _ => none)
-  refine ⟨_,fun f => embProg place id (host f),worker,fan.trans place,returnedFan fan,origin,?_,?_⟩
-  · let crop := fun j : Fin 12 => (Fintype.equivFin (SweepFile.Exit.Register 0 H)) (.crop j)
-    have empty (j) : origin (crop j) = none := by
-      have outside : ¬ ∃ k, place k = crop j := by
-        rintro ⟨k,h⟩
-        have bad : SweepFile.Exit.Register.chart k = (.crop j : SweepFile.Exit.Register 0 H) :=
-          (Fintype.equivFin _).injective h
-        cases bad
-      simp [origin,outside]
-    refine ⟨crop 0,crop 1,?_,empty 0,empty 1⟩
-    intro h
-    have bad : (SweepFile.Exit.Register.crop 0 : SweepFile.Exit.Register 0 H) = .crop 1 :=
-      (Fintype.equivFin _).injective h
-    exact (by decide : (0 : Fin 12) ≠ 1) (SweepFile.Exit.Register.crop.inj bad)
-  intro w W V seed budget each
-  let price := fun k => budget (idleDirectoryIndex (i,idleCopyIndex k))
-  let initial := idleWindowSeed source seed
-  have run := allocate seed price (fun k => parentIntervalRead i k.2 w W) each
-  have prepared : idleWindowSeed origin seed = flatStageSeed initial := by
-    have lookup (f : (Σ k, Fin (T k)) → List (Fin (prime+4))) (j) :
-        (origin j).elim [] f = Function.extend place (fun k => (source k).elim [] f) (fun _ => []) j := by
-      by_cases hit : ∃ k, place k = j
-      · obtain ⟨k,rfl⟩ := hit
-        simp [origin,place.injective.extend_apply]
-      · simp [origin,Function.extend,hit]
-    exact congrArg₂ (fun l r => Stacks.mk [] [] l r)
-      (funext (lookup (fun p => (seed p.1).L p.2))) (funext (lookup (fun p => (seed p.1).R p.2)))
-  have ledger := sumIndexed idleCopies idleCopyIndex idleCopyIndex_at (fun j => budget (idleDirectoryIndex (i,j)))
-  change (idleCopies.map price).sum = _ at ledger
-  rw [← ledger]
-  rw [prepared]
-  apply pack initial
-  intro x u S words fresh
-  obtain ⟨F,z,n,y,ran,paid,user,out,counters,acts,off⟩ := run x S u words.helperFan
-    (fun k => ⟨words.left (idleTape i k),words.right (idleTape i k)⟩) fresh
-  exact ⟨z,F,n,y,ran,fun js unique => by simpa only [Nat.add_assoc] using paid js unique,
-    user,out,congrArg₂ reserve (funext (fun j => (counters j).1)) (funext (fun j => (counters j).2)),parentIdleWindow_read i w W x y acts off⟩
+  obtain ⟨H,host,worker,src,dst,origin,free,run⟩ :=
+    uniformIdleWordHandoff i reserve T P slot inner code
+  refine ⟨H,host,worker,src,dst,origin,free,?_⟩
+  intro w W V seed budget each prepared x u S stored fresh
+  obtain ⟨z,F,n,y,ran,paid,user,out,acts,off⟩ :=
+    run V (fun k => parentIntervalRead i k.2 w W) seed budget each x u S stored fresh
+  exact ⟨z,F,n,y,ran,paid,user,out,parentIdleWindow_read i w W x y acts off⟩
 
 theorem uniformRemainderWindow {U : Type} {Q : ℕ} (i : Fin 9) :
     let Job := (Fin 32 × Fin 5) × Fin 222

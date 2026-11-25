@@ -516,6 +516,24 @@ private theorem intervalSlices_rank {n lo hi M : ℕ} [NeZero M]
   have castRank {m : ℕ} (e : m = n) : (FlatCoordinateLayout.rank (x ∘ Fin.cast e)).val = (FlatCoordinateLayout.rank x).val := by subst m; rfl
   exact castRank size
 
+theorem intervalSlices_swap_rank {n lo hi M : ℕ} [NeZero M]
+    (ordered : lo ≤ hi) (fits : hi ≤ n) (x y : Fin n → ZMod M) :
+    let a := fun i : Fin lo => x ⟨i.val,by omega⟩
+    let h := fun i : Fin (hi-lo) => y ⟨lo+i.val,by omega⟩
+    let u := fun i : Fin (n-hi) => x ⟨hi+i.val,by omega⟩
+    (FlatCoordinateLayout.rank (Fin.addCases (Fin.addCases a h) u)).val =
+      (FlatCoordinateLayout.rank (fun i => if lo ≤ i.val ∧ i.val < hi then y i else x i)).val := by
+  intro a h u
+  let swap (i : Fin n) := if lo ≤ i.val ∧ i.val < hi then y i else x i
+  have eq := intervalSlices_rank ordered fits swap
+  have left (i : Fin lo) : swap ⟨i.val,by omega⟩ = a i := by
+    simp [swap,a,show ¬ lo ≤ i.val by omega]
+  have mid (i : Fin (hi-lo)) : swap ⟨lo+i.val,by omega⟩ = h i := by
+    simp [swap,h,show lo ≤ lo+i.val ∧ lo+i.val < hi by omega]
+  have right (i : Fin (n-hi)) : swap ⟨hi+i.val,by omega⟩ = u i := by
+    simp [swap,u,show ¬ hi+i.val < hi by omega]
+  simpa only [left,mid,right] using eq
+
 /-- The concrete child reads arbitrary full fields in absolute coordinates.
 Only digits in the scheduled interval cross between the two fields. -/
 theorem remainderInterval_fullRead {lo hi w K : ℕ} (ordered : lo ≤ hi) (fits : hi ≤ 64)
@@ -535,13 +553,7 @@ theorem remainderInterval_fullRead {lo hi w K : ℕ} (ordered : lo ≤ hi) (fits
   have crossed (a b : Fin 64 → ZMod (prime^w)) :
       (FlatCoordinateLayout.rank (Fin.addCases (Fin.addCases (pre a) (active b)) (tail a))).val =
         (FlatCoordinateLayout.rank (swap a b)).val := by
-    have left : pre (swap a b) = pre a := by funext i; simp [pre,swap,show ¬ lo ≤ i.val by omega]
-    have middle : active (swap a b) = active b := by
-      funext i; simp [active,swap,show lo ≤ lo+i.val ∧ lo+i.val < hi by omega]
-    have right : tail (swap a b) = tail a := by funext i; simp [tail,swap,show ¬ hi+i.val < hi by omega]
-    have eq := pack (swap a b)
-    change (FlatCoordinateLayout.rank (Fin.addCases (Fin.addCases (pre _) (active _)) (tail _))).val = _ at eq
-    rwa [left,middle,right] at eq
+    exact intervalSlices_swap_rank ordered fits a b
   have read := intervalAddress_transpose 64 x (pre h) (pre d) (active h) (active d) (tail h) (tail d) t
   rw [← ext_apply (Shared50RecursiveNodeRows.transpose (one_dvd _) x) (RecursiveInterchangeScaling.index (intervalAddress 64 (pre h) (pre d) (active d) (active h) (tail h) (tail d) t)), ← ext_apply x _] at read
   simp only [intervalAddress_index] at read

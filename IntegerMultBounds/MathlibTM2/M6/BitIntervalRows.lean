@@ -76,6 +76,23 @@ theorem inheritedInterval_transpose {α : Type*} (v : Descriptor) (p w s : ℕ)
     (fun i => word (i.cast size)) (addr h d)
   change Shared50RecursiveNodeRows.transpose (one_dvd child.rows) (fun i => word (i.cast size)) (RecursiveInterchangeScaling.index (addr d h)) = word ((RecursiveInterchangeScaling.index (addr h d)).cast size) at swap
   simpa only [physical,Fin.cast_cast,Fin.cast_refl,id_eq] using swap
+
+/-- Read a narrowed transpose using the parent window’s spectator index. -/
+theorem inheritedInterval_fields {α : Type*} (v : Descriptor) (p w s : ℕ)
+    (split : v.width = p+w+s) (word : Fin (volume prime v) → α)
+    (j : Fin (CopyChildLayout.spectators v)) (hp dp : Fin (prime^p))
+    (hs ds : Fin (prime^s)) (h d : Fin (prime^w)) :
+    let child := inheritedInterval v p w s
+    let size := inheritedInterval_volume v p w s split
+    let fieldSize : prime^p*prime^w*prime^s = prime^v.width := by rw [split,pow_add,pow_add]
+    let field := fun u x z => (finProdFinEquiv (finProdFinEquiv (u,x),z)).cast fieldSize
+    let cell := fun a b => RecursiveInterchangeScaling.index ((CopyChildLayout.fields v).symm ((a,b),j))
+    Shared50RecursiveNodeRows.transpose (one_dvd child.rows) (fun i => word (i.cast size))
+      ((cell (field hp d hs) (field dp h ds)).cast size.symm) =
+      word (cell (field hp h hs) (field dp d ds)) := by
+  intro child size fieldSize field cell
+  exact inheritedInterval_transpose v p w s split word
+    ((CopyChildLayout.fields v).symm ((field hp h hs,field dp d ds),j)) hp dp hs ds h d
 end
 
 open RecursiveInterchangeLayout RecursiveInterchangeScaling in
