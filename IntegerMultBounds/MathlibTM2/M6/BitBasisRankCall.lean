@@ -62,14 +62,14 @@ def parentRead {w V : ℕ} (v : Descriptor)
 open M8.Machine.Segments in
 /-- Execute both certified basis scans around one charged interval call.
 All three programs share the owner; the middle budget enters with coefficient one. -/
-theorem parentPhaseMove {P U : Type} {T Q : ℕ} (edge : ℕ × ℕ) (checked : Geometry.Moves.CheckedPair edge)
-    (body : P → Pr P T Q prime U) (r : Fin 6 ↪ Fin T) :
+theorem parentPhaseMove (edge : ℕ × ℕ) (checked : Geometry.Moves.CheckedPair edge) :
     let lo := min (Geometry.Dimensions.value edge.1) (Geometry.Dimensions.value edge.2)
     let hi := max (Geometry.Dimensions.value edge.1) (Geometry.Dimensions.value edge.2)
     ∃ (C : Matrix (Fin 8) (Fin 8) ℚ) (rev : CopyBasisPass C.adjugate) (fwd : CopyBasisPass C),
     let A := description _ rev.good
     let B := description _ fwd.good
-    ∀ (ca : stateCount (FlatCoordinateCleanSchedule.program A) ≤ Q) (cb : stateCount (FlatCoordinateCleanSchedule.program B) ≤ Q)
+    ∀ {P U : Type} {T Q : ℕ} (body : P → Pr P T Q prime U) (r : Fin 6 ↪ Fin T)
+      (ca : stateCount (FlatCoordinateCleanSchedule.program A) ≤ Q) (cb : stateCount (FlatCoordinateCleanSchedule.program B) ≤ Q)
       (pa : Fin (FlatCoordinateCleanSchedule.tapeCount A) ↪ Fin T) (pb : Fin (FlatCoordinateCleanSchedule.tapeCount B) ↪ Fin T),
     pa (segmentSource A) = r 1 → pb (segmentSource B) = r 1 →
     (∀ j, pa j ≠ r 0 ∧ pa j ≠ r 2) → (∀ j, pb j ≠ r 0 ∧ pb j ≠ r 2) →
@@ -96,7 +96,7 @@ theorem parentPhaseMove {P U : Type} {T Q : ℕ} (edge : ℕ × ℕ) (checked : 
   intro lo hi
   obtain ⟨C,shape,rev,fwd⟩ := modular_move_profile.choose_spec.1 edge checked
   refine ⟨C,rev,fwd,?_⟩
-  intro A B ca cb pa pb sa sb oa ob
+  intro A B P U T Q body r ca cb pa pb sa sb oa ob
   obtain ⟨ra,enter⟩ := parentBasisScan _ rev body r ca pa sa oa
   obtain ⟨rb,leave⟩ := parentBasisScan _ fwd body r cb pb sb ob
   refine ⟨ra+14+rb,?_⟩
