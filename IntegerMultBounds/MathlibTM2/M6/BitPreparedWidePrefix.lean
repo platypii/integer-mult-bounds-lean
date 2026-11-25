@@ -2,6 +2,7 @@ module
 
 public import IntegerMultBounds.MathlibTM2.M6.BitPreparedWidePair
 public import IntegerMultBounds.MathlibTM2.M6.BitWideStageWindow
+public import IntegerMultBounds.MathlibTM2.M6.BitWideBankPiece
 
 @[expose] public section
 namespace IntegerMultBounds.MathlibTM2.M6.BitNode
@@ -13,7 +14,7 @@ noncomputable local instance widePrefixNet : M8.Machine.Net := BinaryRadixEqualS
 
 local notation "B" => rowSwapBlock.tapes+35
 
-/-- The first three entries of the selected node schedule on one owner bank. -/
+/-- The first four entries of the selected node schedule on one owner bank. -/
 theorem preparedWidePrefix {U K : Type} {T : ℕ} (blocks : ℕ)
     (registers : Fin 39 ↪ Fin T) (directory : Fin 6 → Fin T) (counters : Fin 9 ↪ Fin T)
     (split : Fin (intervalSplitTapes+1) ↪ Fin T) (idleSource temp buffer : Fin T)
@@ -80,11 +81,12 @@ theorem preparedWidePrefix {U K : Type} {T : ℕ} (blocks : ℕ)
           ∀ j : Fin (p.idleWidth*142080),
             let addr := fun v =>
               flatWindowEquiv (p.w+1) (p.idleWidth*142080) (windowState (p.w+1) v,j)
-            readRoles addr y = runPieces (nodeProgram.take 3) (readRoles addr x) := by
+            readRoles addr y = runPieces (nodeProgram.take 4) (readRoles addr x) := by
   obtain ⟨states,pair⟩ := preparedWidePair blocks 0 1 registers directory counters split temp buffer D R dst host first second
-  refine ⟨states,?_⟩
+  obtain ⟨bs,buildBridge⟩ := wideBankPiece (.bridge 0 1) (by simp [nodeProgram]) (Or.inl ⟨0,1,rfl⟩)
+  refine ⟨max states bs,?_⟩
   intro cap caller regs fields count bank r cut reset unique so bo sb
-  obtain ⟨C,full,control,seed,old,flat,F,table,code,cost,bound,fs,cs,sf,fc,ff,cf,stages⟩ := pair cap
+  obtain ⟨C,full,control,seed,old,flat,F,table,code,cost,bound,fs,cs,sf,fc,ff,cf,stages⟩ := pair ((le_max_left ..).trans cap)
   let G := B+((T+N)+10)
   let front := Fin.castAddEmb G (n := C)
   obtain ⟨idle,setup,swaps,rate,run⟩ := wideStageWindow blocks registers directory counters split idleSource temp buffer D R
@@ -99,11 +101,27 @@ theorem preparedWidePrefix {U K : Type} {T : ℕ} (blocks : ℕ)
   let idleBody := fun label : Fin idleCopies.length × Option (P ⊕ K) =>
       embProg id (Prod.mk label.1) (idleTable label.1 label.2)
   let machine := Sum.elim (fun f => embProg front Sum.inl (table f)) (fun f => embProg id Sum.inr (idleBody f))
-  refine ⟨C+G,full.trans front,control.trans front,seed.trans front,old.trans front,flat.trans front,_,machine,(embProg front Sum.inl code).seq (embProg id Sum.inr idle),cost,setup,swaps,rate,
-    bound,fun i j => front.injective.ne (fs i j),fun i j => front.injective.ne (cs i j),fun i j => front.injective.ne (sf i j),
+  have size : 2 ≤ G := by dsimp only [G]; omega
+  let temps := (Fin.castLEEmb size).trans (Fin.natAddEmb C)
+  have apart (i : Fin C) (j : Fin G) : front i ≠ j.natAdd C := by
+    intro eq
+    have h := congrArg Fin.val eq
+    change i.val = C+j.val at h
+    omega
+  obtain ⟨bridge,linear,bridgeRun⟩ := buildBridge machine (full.trans front) (temps 0) (temps 1)
+    (fun i => apart _ _) (fun i => apart _ _) (temps.injective.ne (by decide)) ((le_max_right ..).trans cap)
+  refine ⟨C+G,full.trans front,control.trans front,seed.trans front,old.trans front,flat.trans front,_,machine,((embProg front Sum.inl code).seq (embProg id Sum.inr idle)).seq bridge,(fun p => cost p+linear*p.cells),setup,swaps,rate,
+    ?_,fun i j => front.injective.ne (fs i j),fun i j => front.injective.ne (cs i j),fun i j => front.injective.ne (sf i j),
     fun i j => front.injective.ne (fc i j),fun i j => front.injective.ne (ff i j),fun i j => front.injective.ne (cf i j),?_⟩
+  · obtain ⟨A,bounded⟩ := bound
+    refine ⟨A+linear,fun p => ?_⟩
+    have power : 1 ≤ ((p.w+1 : ℕ) : ℝ)^M8.Machine.BudgetBound.tau :=
+      Real.one_le_rpow (by exact_mod_cast Nat.succ_le_succ (Nat.zero_le p.w)) M8.Machine.BudgetBound.exponent_range.1.le
+    rw [Nat.cast_add,Nat.cast_mul]
+    rw [add_mul]
+    exact add_le_add (bounded p) (mul_le_mul_of_nonneg_left (le_mul_of_one_le_right (Nat.cast_nonneg _) power) (Nat.cast_nonneg _))
   intro p pos rows align off child wide rec V time price idx idleRec W M idlePrice x u S rep weight ctrl words empty
-  obtain ⟨v,E,m,a,start,same,paid,owners,stock,keepC,keepS,frame,chart,temps,act⟩ :=
+  obtain ⟨v,E,m,a,start,same,paid,owners,stock,keepC,keepS,frame,chart,chartScratch,act⟩ :=
     stages p pos rows align off (by omega) rec x (embDn front u) (embStk front S) rep weight ctrl words
       (fun l f c s => empty _ (fun i => front.injective.ne (f i)) (fun i => front.injective.ne (c i)) (fun i => front.injective.ne (s i)))
   let saved (l : Fin C) := (∀ i, full i ≠ l) ∧ (∀ i, old i ≠ l) ∧ (∀ i, flat i ≠ l) ∨ l ∈ Set.range control ∨ l ∈ Set.range seed
@@ -116,25 +134,44 @@ theorem preparedWidePrefix {U K : Type} {T : ℕ} (blocks : ℕ)
       exact keepS i
     obtain ⟨f,o,b⟩ := h.resolve_right (fun k => k.elim hc hs)
     exact frame l f (fun i eq => hc ⟨i,eq⟩) (fun i eq => hs ⟨i,eq⟩) o b
-  have apart (i : Fin C) (j : Fin G) : front i ≠ j.natAdd C := by
-    intro eq
-    have h := congrArg Fin.val eq
-    change i.val = C+j.val at h
-    omega
   obtain ⟨y,L,z,t,exec,bill,user,quiet,out,compact,action⟩ := run p pos rows align off wide idleRec x u S
     (cost p+16*(S.R (front (control cut))).length+price 0+price 1)
     (fun state => (Piece.stage 1).run ((Piece.stage 0).run state)) saved
-    ⟨v,E,m,a,start,same,paid,owners,stock,kept,fun j _ => keepC j,chart,temps,act⟩
+    ⟨v,E,m,a,start,same,paid,owners,stock,kept,fun j _ => keepC j,chart,chartScratch,act⟩
     (fun j => empty _ (fun _ => apart _ _) (fun _ => apart _ _) (fun _ => apart _ _)) ctrl
-  refine ⟨z,L,t,y,exec,user,bill,out,compact,?_,?_,?_,fun j => by simpa only [Fin.val_zero,nodeProgram, List.take_succ_cons, List.take_zero, runPieces, List.foldl_cons, List.foldl_nil] using action j⟩
+  have scratch (i : Fin 2) : L.L (temps i) = [] ∧ L.R (temps i) = [] := by
+    have h := quiet (temps i) (fun j => apart _ _) (fun j eq => False.elim (apart j _ eq))
+    have blank := empty (temps i) (fun _ => apart _ _) (fun _ => apart _ _) (fun _ => apart _ _)
+    exact ⟨h.1.trans blank.1,h.2.trans blank.2⟩
+  have positive : 0 < (prime^(p.w+1))^128*(p.idleWidth*142080) := Nat.mul_pos (pow_pos (pow_pos Shared50ModularControl.prime_prime.pos _) _)
+    (Nat.mul_pos p.idlePositive (by decide))
+  obtain ⟨z',F',m',out',step,last,localBill,ready,stock',frame',act'⟩ := bridgeRun positive y z L out compact
+    (scratch 0).1 (scratch 0).2 (scratch 1).2
+  refine ⟨z',F',t+m',out',exec.seq step,last.trans user,?_,ready,stock',?_,?_,?_,?_⟩
+  · intro js nd
+    apply ((bill.seq localBill) js nd).trans
+    apply Nat.add_le_add_left
+    change cost p+16*(S.R (front (control cut))).length+price 0+price 1+((∑ j,idlePrice j)+1)+linear*V ≤
+      cost p+linear*V+16*(S.R (front (control cut))).length+price 0+price 1+((∑ j,idlePrice j)+1)
+    omega
   · intro j
-    exact quiet _ (fun i => front.injective.ne (fc _ _)) (fun k eq => Or.inr (Or.inl ⟨j,(front.injective eq).symm⟩))
+    have h := quiet _ (fun i => front.injective.ne (fc _ _)) (fun k eq => Or.inr (Or.inl ⟨j,(front.injective eq).symm⟩))
+    have k := frame' (front (control j)) (fun i => front.injective.ne (fc i j))
+    exact ⟨k.1.trans h.1,k.2.trans h.2⟩
   · intro j
-    exact quiet _ (fun i => front.injective.ne (fs _ _)) (fun k eq => Or.inr (Or.inr ⟨j,(front.injective eq).symm⟩))
+    have h := quiet _ (fun i => front.injective.ne (fs _ _)) (fun k eq => Or.inr (Or.inr ⟨j,(front.injective eq).symm⟩))
+    have k := frame' (front (seed j)) (fun i => front.injective.ne (fs i j))
+    exact ⟨k.1.trans h.1,k.2.trans h.2⟩
   · intro l f c s o b
-    apply quiet l (fun i => f _)
-    rintro k rfl
-    exact Or.inl ⟨fun i eq => f i (congrArg front eq),fun i eq => o i (congrArg front eq),
-      fun i eq => b i (congrArg front eq)⟩
+    have h := quiet l (fun i => f _) (by
+      rintro k rfl
+      exact Or.inl ⟨fun i eq => f i (congrArg front eq),fun i eq => o i (congrArg front eq),
+        fun i eq => b i (congrArg front eq)⟩)
+    exact ⟨(frame' l f).1.trans h.1,(frame' l f).2.trans h.2⟩
+  · intro j addr
+    simp only [nodeProgram,List.take_succ_cons,List.take_zero,runPieces,List.foldl_cons,List.foldl_nil]
+    rw [act' addr]
+    apply congrArg (Piece.bridge 0 1).run
+    simpa only [addr,V,W,M,CutoffNodeInput.cells,Fin.val_zero] using action j
 
 end IntegerMultBounds.MathlibTM2.M6.BitNode
