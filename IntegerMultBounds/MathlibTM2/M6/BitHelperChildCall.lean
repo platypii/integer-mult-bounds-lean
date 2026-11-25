@@ -566,6 +566,7 @@ theorem helperRecordCall_exec [M8.Machine.Net] {T Q : ℕ} {P U : Type}
     simpa only [child,scheduledChild,rankDescriptor,width,Nat.mul_div_cancel_left _ (by decide : 0 < 64)]
       using Nat.mul_lt_mul_of_pos_right ((nodeChildren5_le i).trans_lt (by decide : 42 < 64)) (Nat.succ_pos w)
   obtain ⟨z,F,n,y,run,cost,user,out,blank,frame,reads⟩ := worker smaller u S word ready free
+  change n ≤ budget i at cost
   refine ⟨z,F,_,Exec.call run,by omega,user,?_,blank,frame⟩
   convert out using 1
   funext k
