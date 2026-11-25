@@ -57,8 +57,10 @@ theorem installedBandMove {U K : Type} {T : ℕ} (blocks : ℕ)
     (∀ j, payload ≠ bank j) → payload ≠ count 2 → (∀ k, payload ≠ regs k) →
     [payload,tmp,count 0].Nodup → [payload,tmp,bank (Fin.succ 0)].Nodup →
     (let q := 7+(CyclicRowCycle.states 142080+5)+4; q+q ≤ Q) →
-    ∃ (dst : Fin (142081+2) ↪ Fin (T+N)) (code : Fin nodeChildren5.length → Prog), ∀ (wide : Prog) (workers : K → Prog), ∃ host : Label → Prog,
-    (∀ k, host (some (.inr k)) = workers k) ∧
+    ∃ (dst : Fin (142081+2) ↪ Fin (T+N)) (code : Fin nodeChildren5.length → Prog)
+      (band : Prog) (procedures : P → Prog), ∀ (host : Label → Prog) (wide : Prog),
+    host none = recursiveBandDispatch (moveComparePorts.trans regs) wide band →
+    (∀ f, host (some (.inl f)) = procedures f) →
     ∀ D R : ℝ, minLocal ≤ D → minLeaf ≤ R →
     HeaderRowClosure host none wide (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
       dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))
@@ -107,7 +109,7 @@ theorem installedBandMove {U K : Type} {T : ℕ} (blocks : ℕ)
   let localRegs := (Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers
   let headers := moveSeedHeaders localRegs directory (registers 38)
   let cmp := moveComparePorts.trans regs
-  obtain ⟨dst,away,table⟩ := install fan headers cmp
+  obtain ⟨dst,away,band,procedures,table⟩ := install fan headers cmp
   let saved : Fin 3 ↪ Fin (T+N) := ⟨![payload,bank (moveReturnPorts 1),bank (moveReturnPorts 2)],by
     intro a b eq
     fin_cases a <;> fin_cases b <;> first | rfl | exact False.elim (payloadBank _ eq) |
@@ -131,13 +133,12 @@ theorem installedBandMove {U K : Type} {T : ℕ} (blocks : ℕ)
   let scratch := List.finRange (intervalSplitTapes+1)
   let work := suffix ++ scratch.map bank
   let release : Prog := clearWorkTapes work
-  refine ⟨dst,fun i => ((((prep i).seq (.call none)).seq (merge i)).seq release).seq (clearWorkTapes reset),?_⟩
-  intro wide workers
-  obtain ⟨host,labels,run⟩ := table wide workers
+  refine ⟨dst,fun i => ((((prep i).seq (.call none)).seq (merge i)).seq release).seq (clearWorkTapes reset),band,procedures,?_⟩
+  intro host wide dispatch installed
+  have run := table host wide dispatch installed
   have ports : moveSeedHeaders r fields cut = fun j => caller (headers j) := by
     funext j
     fin_cases j <;> rfl
-  refine ⟨host,labels,?_⟩
   intro D R localRoom leafRoom
   refine ⟨?_,?_⟩
   · rw [ports]

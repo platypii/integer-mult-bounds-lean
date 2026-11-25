@@ -176,8 +176,10 @@ theorem installedBasisInterval {U K : Type} {T : ℕ} (blocks : ℕ)
   obtain ⟨N,P,minLocal,minLeaf,install⟩ := build room
   refine ⟨N,P,minLocal,minLeaf,?_⟩
   intro caller regs fields count bank payload tmp buf r cut place Label Prog fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity swapCapacity wide workers
-  obtain ⟨dst,host,children,labels,rates⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity wide workers
-  refine ⟨dst,host,labels,?_,children,rates⟩
+  obtain ⟨dst,children,band,procedures,table⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity
+  let host := moveProcedureTable (moveComparePorts.trans regs) wide band procedures workers
+  have rates := table host wide rfl (fun _ => rfl)
+  refine ⟨dst,host,fun _ => rfl,?_,children,rates⟩
   unfold BasisIntervalsOn
   intro _caller _regs _fields _count _bank _payload _tmp _buf _r _cut _place _Label
   intro H worker ports owner share table stage phase j spec src

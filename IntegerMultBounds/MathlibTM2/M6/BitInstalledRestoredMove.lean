@@ -8,6 +8,15 @@ open IntegerMultBounds.Machine IntegerMultBounds.Networks Stack Host Cover.Fallb
 open RecursiveInterchangeLayout
 open Shared50ModularControl (prime)
 
+noncomputable def moveProcedureTable {P K U : Type} {T Q : ℕ} (cmp : Fin 10 ↪ Fin T)
+    (wide band : Pr (Option (P ⊕ K)) T Q prime U)
+    (procedures : P → Pr (Option (P ⊕ K)) T Q prime U)
+    (workers : K → Pr (Option (P ⊕ K)) T Q prime U) :
+    Option (P ⊕ K) → Pr (Option (P ⊕ K)) T Q prime U
+  | none => recursiveBandDispatch cmp wide band
+  | some (.inl f) => procedures f
+  | some (.inr k) => workers k
+
 /-- Parent controls shared by every MOVE occurrence at a given node. -/
 structure MoveControls {T : ℕ} (p : CutoffNodeInput) (r : Fin 38 ↪ Fin T)
     (fields : Fin 6 → Fin T) (cut : Fin T) (count : Fin 9 ↪ Fin T) (tmp buf : Fin T)
@@ -117,8 +126,10 @@ theorem installedRestoredMove {U K : Type} {T : ℕ} (blocks : ℕ)
     (∀ j, payload ≠ bank j) → payload ≠ count 2 → (∀ k, payload ≠ regs k) →
     [payload,tmp,count 0].Nodup → [payload,tmp,bank (Fin.succ 0)].Nodup →
     (let q := 7+(CyclicRowCycle.states 142080+5)+4; q+q ≤ Q) →
-    ∀ (wide : Prog) (workers : K → Prog), ∃ (dst : Fin (142081+2) ↪ Fin (T+N)) (host : Label → Prog) (code : Fin nodeChildren5.length → Pr Label ((T+N)+10) Q prime U),
-    (∀ k, host (some (.inr k)) = workers k) ∧
+    ∃ (dst : Fin (142081+2) ↪ Fin (T+N)) (code : Fin nodeChildren5.length → Pr Label ((T+N)+10) Q prime U)
+      (band : Prog) (procedures : P → Prog), ∀ (host : Label → Prog) (wide : Prog),
+    host none = recursiveBandDispatch (moveComparePorts.trans regs) wide band →
+    (∀ f, host (some (.inl f)) = procedures f) →
     ∀ D R : ℝ, minLocal ≤ D → minLeaf ≤ R →
     HeaderRowClosure host none wide (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
       dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))
@@ -131,19 +142,18 @@ theorem installedRestoredMove {U K : Type} {T : ℕ} (blocks : ℕ)
   intro Q room
   obtain ⟨N,P,minLocal,minLeaf,install⟩ := build room
   refine ⟨N,P,minLocal,minLeaf,?_⟩
-  intro caller regs fields count bank payload tmp buf r cut reset place Label Prog fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity wide workers
-  obtain ⟨dst,raw,table⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity
-  obtain ⟨host,labels,rates⟩ := table wide workers
+  intro caller regs fields count bank payload tmp buf r cut reset place Label Prog fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity
+  obtain ⟨dst,raw,band,procedures,table⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity
   have mapped : slots.map caller = reset := by
     simp only [slots,reset,parentMoveReset,parentMoveScratch,List.map_append,List.map_ofFn,List.map_cons,List.map_nil]
     rfl
   have nd : reset.Nodup := mapped ▸ unique.map caller.injective
   have inject : Function.Injective (parentMoveHeaders r fields cut) :=
     List.nodup_ofFn.mp (List.nodup_append.mp nd).1
-  choose code run using fun i => scheduledMoveResetReturn host (raw i) r fields cut count tmp buf inject
-  refine ⟨dst,host,code,labels,?_⟩
-  intro D R localRoom leafRoom
-  obtain ⟨closure,execute⟩ := rates D R localRoom leafRoom
+  choose code run using fun i => scheduledMoveResetReturn (raw i) r fields cut count tmp buf inject
+  refine ⟨dst,code,band,procedures,?_⟩
+  intro host wide dispatch installed D R localRoom leafRoom
+  obtain ⟨closure,execute⟩ := table host wide dispatch installed D R localRoom leafRoom
   refine ⟨closure,?_⟩
   unfold RestoredChildPrograms
   intro caller regs fields count bank payload tmp buf r cut place
@@ -167,7 +177,7 @@ theorem installedRestoredMove {U K : Type} {T : ℕ} (blocks : ℕ)
     (∀ j, F.L (bank j) = [] ∧ F.R (bank j) = []) ∧
     ∀ j : Fin N, F.L (j.natAdd T) = [] ∧ F.R (j.natAdd T) = []
   obtain ⟨z,G,n,F,exec,user,⟨out,size,empty,free⟩,bill,kept,rest,last⟩ :=
-    run i p u initial price post clock radix middle (by simpa only [root,cutoff] using stop) inherited left vacant
+    run i host p u initial price post clock radix middle (by simpa only [root,cutoff] using stop) inherited left vacant
       (fun a same => by
         obtain ⟨b,F,t,step,bu,cost,out,size,clean,free,cleared⟩ := execute i p c child pos rows label root depth path cutoff active childCall x a S data bl br tmpBlank.1 tmpBlank.2 bufBlank.2 counts clock radix middle fresh inherited stop off suffix
         rw [mapped] at cost cleared

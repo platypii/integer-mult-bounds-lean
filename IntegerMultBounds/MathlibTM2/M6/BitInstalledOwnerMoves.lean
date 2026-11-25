@@ -161,9 +161,11 @@ theorem installedOwnerMoves {U K : Type} {T : ℕ} (blocks : ℕ)
   obtain ⟨N,P,D,R,install⟩ := build room
   refine ⟨N,P,D,R,?_⟩
   intro caller regs fields count bank payload tmp buf r cut reset place Label Prog fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity wide workers
-  obtain ⟨dst,host,code,labels,rates⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity wide workers
+  obtain ⟨dst,code,band,procedures,table⟩ := install fieldsOff countOff inheritedOff bankOff bankCount tmpOff bufOff distinct temps tmpCount bufCount payloadBank payloadCount payloadOff apart copyPorts capacity
+  let host := moveProcedureTable (moveComparePorts.trans regs) wide band procedures workers
+  have rates := table host wide rfl (fun _ => rfl)
   obtain ⟨closure,run⟩ := rates D R le_rfl le_rfl
-  refine ⟨dst,host,code,labels,closure,?_⟩
+  refine ⟨dst,host,code,fun _ => rfl,closure,?_⟩
   intro p pos rows label off eligible children stage phase edges steps stock order fits H select worker ports table program edgePrice ready
   let price := fun op : PhaseBandMove p stage phase eligible => edgePrice op.edge
   have resetMap : (parentMoveReset ((Fin.castLEEmb (by decide : 38 ≤ 39)).trans registers) directory

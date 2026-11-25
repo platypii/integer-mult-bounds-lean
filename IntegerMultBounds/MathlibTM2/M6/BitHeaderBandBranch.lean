@@ -68,9 +68,10 @@ theorem installedHeaderRowDispatch {U K : Type} {T : ℕ} (blocks : ℕ) :
     let Prog := Pr Label (T+N) Q prime U
     ∃ dst : Fin (142081+2) ↪ Fin (T+N),
     (∀ j : Fin T, (∀ i, fan i ≠ j) → ∀ k, dst k ≠ j.castAdd N) ∧
-    ∀ (wide : Prog) (workers : K → Prog),
-    ∃ host : Label → Prog,
-    (∀ k, host (some (.inr k)) = workers k) ∧
+    ∃ (band : Prog) (procedures : P → Prog),
+    ∀ (host : Label → Prog) (wide : Prog),
+    host none = recursiveBandDispatch cmp wide band →
+    (∀ f, host (some (.inl f)) = procedures f) →
     ∀ D R : ℝ, minLocal ≤ D → minLeaf ≤ R →
     let valid := fun p : CutoffNodeInput => p.root.Positive ∧ 142080^(p.depth+1) ∣ p.root.rows ∧
       p.root.beforeH = blocks*prime^(64*p.root.width) ∧ p.cutoff < p.node.width
@@ -100,20 +101,16 @@ theorem installedHeaderRowDispatch {U K : Type} {T : ℕ} (blocks : ℕ) :
       have h := congrArg Fin.val eq
       change T+(dst k).val = j.val at h
       omega
-  intro wide workers
-  let host : Label → Prog
-    | none => recursiveBandDispatch cmp wide band
-    | some (.inl f) => stateMapProg id id label (embProg place id (body f))
-    | some (.inr k) => workers k
+  refine ⟨band,fun f => stateMapProg id id label (embProg place id (body f)),?_⟩
+  intro host wide dispatch installed
   have ports : src.trans place = fan.trans (Fin.castAddEmb N) := by apply DFunLike.ext; intro i; exact shared i
-  refine ⟨host,fun _ => rfl,?_⟩
   intro D R localRoom leafRoom valid run budget
   have bandRun (c : CutoffNodeInput) (ok : valid c) (fits : 49*(c.w+1) ≤ 64*c.cutoff) :
       run band c (cutoffTreeBudget (D-1) R c.cutoff (c.depth-c.path.length) c.node) := by
     dsimp only [run]
     rw [← ports]
     intro data u S free rows words clock cut empty
-    obtain ⟨z,F,n,h,user,paid,out⟩ := base host (fun _ => rfl) cmp
+    obtain ⟨z,F,n,h,user,paid,out⟩ := base host installed cmp
       ⟨c,ok.1,ok.2.1,ok.2.2.1,ok.2.2.2,fits⟩ data u S free rows words clock cut empty
     refine ⟨z,F,n,h,user,?_,out⟩
     intro js nd
@@ -122,10 +119,10 @@ theorem installedHeaderRowDispatch {U K : Type} {T : ℕ} (blocks : ℕ) :
     let : M8.Machine.Net := BinaryRadixEqualShared.supplierNet
     exact (treeLocal_mono (sub_le_sub_right localRoom 1) minLeaf _ _ _).trans
       (cutoffTreeBudget_leaf_mono _ leafRoom _ _ _)
-  refine ⟨?_,fun step => headerRowDispatch host none _ _ _ cmp _ wide band rfl D R (room.trans localRoom)
+  refine ⟨?_,fun step => headerRowDispatch host none _ _ _ cmp _ wide band dispatch D R (room.trans localRoom)
     blocks bandRun step⟩
   intro c ok fits
-  exact headerRowDispatchAt host none _ _ _ cmp _ wide band rfl D R (room.trans localRoom) c ok.2.2.2
+  exact headerRowDispatchAt host none _ _ _ cmp _ wide band dispatch D R (room.trans localRoom) c ok.2.2.2
     (bandRun c ok) (fun large => (Nat.not_lt_of_ge fits large).elim)
 
 end IntegerMultBounds.MathlibTM2.M6.BitNode

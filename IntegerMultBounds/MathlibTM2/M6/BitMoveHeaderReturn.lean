@@ -99,13 +99,14 @@ the MOVE clears its working headers, copy the retained words back for the next
 occurrence. All payload and scratch stacks outside those headers keep their
 MOVE postcondition. -/
 theorem moveWithParentHeaders {P U : Type} {k T H Q : ℕ}
-    (body : P → Pr P T Q prime U) (move : Pr P T Q prime U)
+    (move : Pr P T Q prime U)
     (place : Fin T ↪ Fin H) (headers : Fin k ↪ Fin T) (archive : Fin k → Fin H)
     (tmp saved : Fin H) (outside : ∀ i j, place i ≠ archive j)
     (tmpOff : ∀ i, place i ≠ tmp) (savedOff : ∀ i, place i ≠ saved)
     (ports : ∀ i, [archive i,place (headers i),tmp,saved].Nodup) :
+    ∃ code : Pr P H Q prime U, ∀ body : P → Pr P T Q prime U,
     let host := fun p => embProg place id (body p)
-    ∃ code : Pr P H Q prime U, ∀ u S v F n price,
+    ∀ u S v F n price,
       Exec body move (mk (embDn place u) (embStk place S)) n (mk v F) →
       CleanupBound (embStk place S) F n price →
       (∀ i, F.R (headers i) = []) → S.R tmp = [] → S.R saved = [] →
@@ -115,11 +116,10 @@ theorem moveWithParentHeaders {P U : Type} {k T H Q : ℕ}
         (∀ j, G.L (place j) = F.L j) ∧
         (∀ j, (∀ i, headers i ≠ j) → G.R (place j) = F.R j) ∧
         ∀ j, (∀ i, place i ≠ j) → G.L j = S.L j ∧ G.R j = S.R j := by
-  intro host
-  obtain ⟨load,restore⟩ := installChildSeed host (headers.trans place) (Function.Embedding.refl _) archive tmp saved
+  obtain ⟨load,restore⟩ := installChildSeed (U := U) (Q := Q) (P := Empty) Empty.elim (headers.trans place) (Function.Embedding.refl _) archive tmp saved
     (fun i j => outside _ _) ports
-  refine ⟨(embProg place id move).seq load,?_⟩
-  intro u S v F n price run cost cleared tmpBlank savedBlank
+  refine ⟨(embProg place id move).seq (stateMapProg id id Empty.elim load),?_⟩
+  intro body host u S v F n price run cost cleared tmpBlank savedBlank
   obtain ⟨a,D,placed,_,same,view,frame⟩ := exec_emb (body' := host) place.injective
     (fun _ => rfl) run u rfl S rfl
   subst F
@@ -127,7 +127,8 @@ theorem moveWithParentHeaders {P U : Type} {k T H Q : ℕ}
   obtain ⟨z,R,m,exec,user,bill,loaded,off⟩ := restore seed a D
     (fun i => (frame _ (fun j => outside j i)).2) cleared
     ((frame _ tmpOff).2.trans tmpBlank) ((frame _ savedOff).2.trans savedBlank)
-  refine ⟨z,_,_,placed.seq exec,user.trans same,?_,?_,fun _ => rfl,?_,?_⟩
+  have reload := stateMap_exec id id (fun _ => rfl) Empty.elim (body' := host) (fun f => nomatch f) exec
+  refine ⟨z,_,_,placed.seq reload,user.trans same,?_,?_,fun _ => rfl,?_,?_⟩
   · apply (CleanupBound.place place frame cost).seq
     exact bill
   · intro i
@@ -141,13 +142,14 @@ theorem moveWithParentHeaders {P U : Type} {k T H Q : ℕ}
 worker sees exactly its original input, and the reload restores every saved
 header at twice the single-copy budget. -/
 theorem saveMoveHeaders {P U : Type} {k T H Q : ℕ}
-    (body : P → Pr P T Q prime U) (move : Pr P T Q prime U)
+    (move : Pr P T Q prime U)
     (place : Fin T ↪ Fin H) (headers : Fin k ↪ Fin T) (archive : Fin k ↪ Fin H)
     (tmp saved : Fin H) (outside : ∀ i j, place i ≠ archive j)
     (tmpOff : ∀ i, place i ≠ tmp) (savedOff : ∀ i, place i ≠ saved)
     (ports : ∀ i, [archive i,place (headers i),tmp,saved].Nodup) :
+    ∃ code : Pr P H Q prime U, ∀ body : P → Pr P T Q prime U,
     let host := fun p => embProg place id (body p)
-    ∃ code : Pr P H Q prime U, ∀ u S price (post : Stacks T prime → Prop),
+    ∀ u S price (post : Stacks T prime → Prop),
       (∀ a : HS T Q prime U, a.user = u.user → ∃ b F n, b.user = u.user ∧
         Exec body move (mk a (embStk place S)) n (mk b F) ∧
         CleanupBound (embStk place S) F n price ∧ (∀ i, F.R (headers i) = []) ∧ post F) →
@@ -159,16 +161,16 @@ theorem saveMoveHeaders {P U : Type} {k T H Q : ℕ}
         (∀ j, G.L (place j) = F.L j) ∧
         (∀ j, (∀ i, headers i ≠ j) → G.R (place j) = F.R j) ∧
         ∀ j, (∀ i, place i ≠ j) → G.L j = S.L j ∧ G.R j = S.R j := by
-  intro host
-  obtain ⟨back,restore⟩ := moveWithParentHeaders body move place headers archive tmp saved outside tmpOff savedOff ports
-  obtain ⟨save,copy⟩ := installChildSeed host archive (Function.Embedding.refl _) (place ∘ headers) tmp saved
+  obtain ⟨back,restore⟩ := moveWithParentHeaders move place headers archive tmp saved outside tmpOff savedOff ports
+  obtain ⟨save,copy⟩ := installChildSeed (U := U) (Q := Q) (P := Empty) Empty.elim archive (Function.Embedding.refl _) (place ∘ headers) tmp saved
     (fun i j => (outside _ _).symm) (fun i => List.Perm.nodup_iff (List.Perm.swap _ _ _ ) |>.mp (ports i))
   let slots := (List.finRange k).map archive
   have nd := (List.nodup_finRange k).map archive.injective
-  refine ⟨(save.seq back).seq (clearWorkTapes slots),?_⟩
-  intro u S price post worker vacant ht hs
+  refine ⟨((stateMapProg id id Empty.elim save).seq back).seq (clearWorkTapes slots),?_⟩
+  intro body host u S price post worker vacant ht hs
   let seed : Stacks k prime := ⟨[],[],fun _ => [],fun i => S.R (place (headers i))⟩
   obtain ⟨a,R,m,exec,same,bill,loaded,off⟩ := copy seed u S (fun _ => rfl) (fun i => (vacant i).2) ht hs
+  have snapshot := stateMap_exec id id (fun _ => rfl) Empty.elim (body' := host) (fun f => nomatch f) exec
   let D := {S with R := R}
   have view : embStk place D = embStk place S := by
     unfold embStk
@@ -183,7 +185,7 @@ theorem saveMoveHeaders {P U : Type} {k T H Q : ℕ}
     have h := (List.nodup_cons.mp (ports i)).1
     simp only [List.mem_cons,List.not_mem_nil,or_false,not_or] at h
     exact h.2
-  obtain ⟨z,G,t,ret,zu,paid,restored,left,right,frame⟩ := restore a D b F n price run cost cleared
+  obtain ⟨z,G,t,ret,zu,paid,restored,left,right,frame⟩ := restore body a D b F n price run cost cleared
     ((off _ (fun i => (scratch i).1)).trans ht) ((off _ (fun i => (scratch i).2)).trans hs)
   have both : CleanupBound S G (m+t) (price+2*seedLoadBill (fun i => S.R (place (headers i)))) := by
     intro js nd
@@ -206,7 +208,7 @@ theorem saveMoveHeaders {P U : Type} {k T H Q : ℕ}
     intro h
     obtain ⟨i,_,eq⟩ := List.mem_map.mp h
     exact outside j i eq.symm
-  refine ⟨last,E,_,F,(exec.seq ret).seq erase,unchanged.trans (zu.trans user),result,?_,?_,?_,?_,?_⟩
+  refine ⟨last,E,_,F,(snapshot.seq ret).seq erase,unchanged.trans (zu.trans user),result,?_,?_,?_,?_,?_⟩
   · rw [stock] at total
     exact total
   · intro i
@@ -229,13 +231,14 @@ theorem saveMoveHeaders {P U : Type} {k T H Q : ℕ}
 scheduled MOVE table. Every invocation restores its eight live parent words
 and releases the whole ten-tape suffix at a linear charge. -/
 theorem scheduledMoveHeaderReturn {P U : Type} {T Q : ℕ}
-    (body : P → Pr P T Q prime U) (move : Pr P T Q prime U)
+    (move : Pr P T Q prime U)
     (r : Fin 38 ↪ Fin T) (fields : Fin 6 → Fin T) (cut : Fin T)
     (distinct : Function.Injective (parentMoveHeaders r fields cut)) :
     let place := Fin.castAddEmb 10 (n := T)
     let headers := parentMoveHeaders r fields cut
+    ∃ code : Pr P (T+10) Q prime U, ∀ body : P → Pr P T Q prime U,
     let host := fun j => embProg place id (body j)
-    ∃ code : Pr P (T+10) Q prime U, ∀ (p : CutoffNodeInput) u S price (post : Stacks T prime → Prop),
+    ∀ (p : CutoffNodeInput) u S price (post : Stacks T prime → Prop),
       let B := embStk place S
       (B.R (r 0)).length = p.w →
       B.R (r 1) = binSyms (prime^(p.w+1)).size (prime^(p.w+1)) →
@@ -252,7 +255,7 @@ theorem scheduledMoveHeaderReturn {P U : Type} {T Q : ℕ}
         (∀ j, G.L (place j) = F.L j) ∧
         (∀ j, (∀ i, headers i ≠ j) → G.R (place j) = F.R j) ∧
         ∀ j : Fin 10, G.L (j.natAdd T) = [] ∧ G.R (j.natAdd T) = [] := by
-  intro place headers host
+  intro place headers
   let ext := Fin.natAddEmb T (m := 10)
   let archive := (Fin.castAddEmb 2 (n := 8)).trans ext
   have apart (i : Fin T) (j : Fin 10) : place i ≠ ext j := by
@@ -265,11 +268,11 @@ theorem scheduledMoveHeaderReturn {P U : Type} {T Q : ℕ}
     have b : archive i ≠ ext 9 := ext.injective.ne (fun e => by have := congrArg Fin.val e; change i.val = 9 at this; omega)
     have outside : archive i ≠ place (headers i) := (apart _ _).symm
     simp [a,b,apart,outside,show ext 8 ≠ ext 9 from ext.injective.ne (by decide)]
-  obtain ⟨code,run⟩ := saveMoveHeaders body move place ⟨headers,distinct⟩ archive (ext 8) (ext 9)
+  obtain ⟨code,run⟩ := saveMoveHeaders move place ⟨headers,distinct⟩ archive (ext 8) (ext 9)
     (fun i j => apart i _) (fun i => apart i _) (fun i => apart i _) ports
   refine ⟨code,?_⟩
-  intro p u S price post B clock radix middle cutoff inherited worker blank
-  obtain ⟨z,G,t,F,exec,user,result,bill,restored,left,right,off⟩ := run u S price post worker
+  intro body host p u S price post B clock radix middle cutoff inherited worker blank
+  obtain ⟨z,G,t,F,exec,user,result,bill,restored,left,right,off⟩ := run body u S price post worker
     (fun i => blank (i.castAdd 2)) (blank 8).2 (blank 9).2
   have bound := parentMoveHeaderBill p B r fields cut clock radix middle cutoff inherited
   change 2*seedLoadBill (fun i => B.R (headers i))+4*8+1 ≤ 600*p.cells at bound
@@ -286,15 +289,16 @@ theorem scheduledMoveHeaderReturn {P U : Type} {T Q : ℕ}
 The full reset bank now agrees with its entry state, while the payload and
 every other worker tape retain their computed result. -/
 theorem scheduledMoveResetReturn {P U : Type} {T Q : ℕ}
-    (body : P → Pr P T Q prime U) (move : Pr P T Q prime U)
+    (move : Pr P T Q prime U)
     (r : Fin 38 ↪ Fin T) (fields : Fin 6 → Fin T) (cut : Fin T)
     (count : Fin 9 ↪ Fin T) (tmp buf : Fin T)
     (distinct : Function.Injective (parentMoveHeaders r fields cut)) :
     let place := Fin.castAddEmb 10 (n := T)
     let headers := parentMoveHeaders r fields cut
     let reset := parentMoveReset r fields cut count tmp buf
+    ∃ code : Pr P (T+10) Q prime U, ∀ body : P → Pr P T Q prime U,
     let host := fun j => embProg place id (body j)
-    ∃ code : Pr P (T+10) Q prime U, ∀ (p : CutoffNodeInput) u S price (post : Stacks T prime → Prop),
+    ∀ (p : CutoffNodeInput) u S price (post : Stacks T prime → Prop),
       let B := embStk place S
       (B.R (r 0)).length = p.w →
       B.R (r 1) = binSyms (prime^(p.w+1)).size (prime^(p.w+1)) →
@@ -312,13 +316,13 @@ theorem scheduledMoveResetReturn {P U : Type} {T Q : ℕ}
         (∀ j ∈ reset, G.L (place j) = B.L j ∧ G.R (place j) = B.R j) ∧
         (∀ j, j ∉ reset → G.L (place j) = F.L j ∧ G.R (place j) = F.R j) ∧
         ∀ j : Fin 10, G.L (j.natAdd T) = [] ∧ G.R (j.natAdd T) = [] := by
-  intro place headers reset host
-  obtain ⟨code,run⟩ := scheduledMoveHeaderReturn body move r fields cut distinct
+  intro place headers reset
+  obtain ⟨code,run⟩ := scheduledMoveHeaderReturn move r fields cut distinct
   refine ⟨code,?_⟩
-  intro p u S price post B clock radix middle cutoff inherited left vacant worker blank
+  intro body host p u S price post B clock radix middle cutoff inherited left vacant worker blank
   have mem i : headers i ∈ reset := List.mem_append_left _ (List.mem_ofFn.mpr ⟨i,rfl⟩)
   obtain ⟨z,G,t,F,exec,user,⟨clear,result⟩,bill,restored,ls,rs,free⟩ :=
-    run p u S (price+tapeCharge cleanupWeight reset B)
+    run body p u S (price+tapeCharge cleanupWeight reset B)
       (fun F => (∀ j ∈ reset, F.L j = [] ∧ F.R j = []) ∧ post F)
       clock radix middle cutoff inherited (fun a same => by
         obtain ⟨b,F,n,zu,exec,bill,clear,result⟩ := worker a same
