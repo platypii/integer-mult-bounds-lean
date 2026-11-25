@@ -12,15 +12,15 @@ open Shared50ModularControl (prime)
 payload. Charge the extra stock at child entry to the first basis pass. -/
 theorem basisInterval (edge : ℕ × ℕ) (lo hi : ℕ) (ordered : lo ≤ hi) (fits : hi ≤ 8)
     (profile : IntervalBasisAction edge lo hi) :
-    ∃ (A B : List (FlatCoordinateSchedule.Op 16)), ∀ {P U : Type} {T Q : ℕ}
-      (body : P → Pr P T Q prime U) (middle : Pr P T Q prime U)
+    ∃ (A B : List (FlatCoordinateSchedule.Op 16)) (rate : ℕ), ∀ {P U : Type} {T Q : ℕ}
+      (middle : Pr P T Q prime U)
       (a : Fin (FlatCoordinateCleanSchedule.tapeCount A) ↪ Fin T)
       (b : Fin (FlatCoordinateCleanSchedule.tapeCount B) ↪ Fin T),
       a (segmentSource A) = b (segmentSource B) →
       (∀ j, j ≠ segmentSource B → ∀ i, a i ≠ b j) →
       ∀ (qa : stateCount (FlatCoordinateCleanSchedule.program A) ≤ Q)
         (qb : stateCount (FlatCoordinateCleanSchedule.program B) ≤ Q),
-      ∃ (code : Pr P T Q prime U) (rate : ℕ), ∀ w W [NeZero (prime^w)], 0 < W →
+      ∃ (code : Pr P T Q prime U), ∀ (body : P → Pr P T Q prime U) w W [NeZero (prime^w)], 0 < W →
       let V := (prime^w)^16*W
       let slot := a (segmentSource A)
       let work := fun stages (ports : Fin (FlatCoordinateCleanSchedule.tapeCount stages) ↪ Fin T)
@@ -34,6 +34,7 @@ theorem basisInterval (edge : ℕ × ℕ) (lo hi : ℕ) (ordered : lo ≤ hi) (f
       (∀ k, keep k → (∀ i, a i ≠ k) ∧ (∀ i, b i ≠ k)) → RecordPayload slot (fun _ => blank) 0 x S → work A a S → work B b S →
       (∀ loaded v D, RecordPayload slot (fun _ => blank) 0 loaded D →
         (∀ k, (∀ i, a i ≠ k) → D.L k = S.L k ∧ D.R k = S.R k) →
+        (∀ js, js.Nodup → tapeCharge cleanupWeight js D ≤ tapeCharge cleanupWeight js S+rate*V+78) →
         ∃ z F n, Exec body middle (mk v D) n (mk z F) ∧ z.user = v.user ∧
           CleanupBound D F n (price+3*cleanupWeight (D.L slot) (D.R slot)) ∧
           RecordPayload slot (fun _ => blank) 0 (fun h : Fin V =>
@@ -49,17 +50,22 @@ theorem basisInterval (edge : ℕ × ℕ) (lo hi : ℕ) (ordered : lo ≤ hi) (f
   obtain ⟨C,rev,fwd,basis⟩ := profile
   let A := description _ rev.good
   let B := description _ fwd.good
-  refine ⟨A,B,?_⟩
-  intro P U T Q body middle a b shared apart qa qb
   let coeff := fun (stages : List (FlatCoordinateSchedule.Op 16)) => 13*(FlatCoordinateCleanSchedule.constant stages*(FlatCoordinateCleanSchedule.tapeCount stages+5))
-  let enter := embProg a (Empty.elim : Empty → P) (foreign (U := U) (liftQ (FlatCoordinateCleanSchedule.program A) qa))
+  refine ⟨A,B,4*coeff A+coeff B,?_⟩
+  intro P U T Q middle a b shared apart qa qb
+  let enter : Pr P T Q prime U := embProg a (Empty.elim : Empty → P) (foreign (U := U) (liftQ (FlatCoordinateCleanSchedule.program A) qa))
   let leave := embProg b (Empty.elim : Empty → P) (foreign (U := U) (liftQ (FlatCoordinateCleanSchedule.program B) qb))
-  refine ⟨enter.seq (middle.seq leave),4*coeff A+coeff B,?_⟩
-  intro w W inst pos V slot work lane size x u S price keep outside word initial final worker
+  refine ⟨enter.seq (middle.seq leave),?_⟩
+  intro body w W inst pos V slot work lane size x u S price keep outside word initial final worker
   obtain ⟨loaded,y,first,last,action⟩ := basis w W pos x size
   obtain ⟨v,D,t,exec,user,cost,data,_,frame⟩ :=
     phaseBasisPayloadPass A a body qa x loaded first u S word initial
-  obtain ⟨q,E,m,run,same,paid,moved,kept,rest⟩ := worker loaded v D data frame
+  obtain ⟨q,E,m,run,same,paid,moved,kept,rest⟩ := worker loaded v D data frame (by
+    intro js nd
+    have paid := cost js nd
+    change t+tapeCharge cleanupWeight js D ≤ tapeCharge cleanupWeight js S+(coeff A*V+78) at paid
+    rw [Nat.add_mul,Nat.mul_assoc 4]
+    omega)
   rw [show slot = b (segmentSource B) from shared] at moved
   obtain ⟨z,F,n,back,zu,bill,out,_,after⟩ := phaseBasisPayloadPass B b body qb _ y last q E moved (by
     intro i h k
@@ -146,7 +152,7 @@ theorem placedBasisInterval (edge : ℕ × ℕ) (lo hi : ℕ) (ordered : lo ≤ 
         HelperFan fan (Function.update x owner y) F ∧
         ∀ s h, y (copyAddress.symm (AffineFieldProgram.run (selectedWord w edge) s,h)) =
           x owner (copyAddress.symm (s,h)) := by
-  obtain ⟨A,B,build⟩ := basisInterval edge lo hi ordered fits profile
+  obtain ⟨A,B,rate,build⟩ := basisInterval edge lo hi ordered fits profile
   refine ⟨A,B,?_⟩
   intro T src owner
   obtain ⟨H,place,fan,a,b,srcAt,enterAt,leaveAt,other,pre,post,ra,rb,pa,pb,ab,fa,fb,sameA,sameB⟩ := phaseMoveBanks src owner A B
@@ -188,7 +194,7 @@ theorem placedBasisInterval (edge : ℕ × ℕ) (lo hi : ℕ) (ordered : lo ≤ 
     · funext i
       simpa only [S,embStk,Function.comp_apply,Fin.castAddEmb_apply,Fin.addCases_left] using (rec i).2
   intro P U Q body interval qa qb host
-  obtain ⟨code,rate,run⟩ := build host (embProg place id interval) a b (enterAt.trans leaveAt.symm)
+  obtain ⟨code,run⟩ := build (embProg place id interval) a b (enterAt.trans leaveAt.symm)
     (fun i ne => (post i ne).1) qa qb
   refine ⟨code,rate,?_⟩
   intro w W inst pos V lane size work x u S price live initial final child
@@ -197,9 +203,9 @@ theorem placedBasisInterval (edge : ℕ × ℕ) (lo hi : ℕ) (ordered : lo ≤ 
     rw [enterAt]
     exact fun h => fanPayload live owner h
   have shared := enterAt.trans srcAt.symm
-  obtain ⟨z,F,n,y,exec,user,cost,out,kept,action⟩ := run w W pos (x owner) u S price keep
+  obtain ⟨z,F,n,y,exec,user,cost,out,kept,action⟩ := run host w W pos (x owner) u S price keep
     (by rintro _ ⟨i,ne,rfl⟩; exact (other i ne).2) payload initial final (by
-      intro loaded v D word same
+      intro loaded v D word same _
       rw [shared] at word
       obtain ⟨q,E,m,runI,qu,bill,returned⟩ := child loaded (embDn place v) (embStk place D) word
         (fun k ne => same _ (pre k ne))

@@ -106,6 +106,31 @@ def SiteIntervalRun {P U : Type} {T Q : ℕ} (host : P → Pr P T Q prime U) (co
       clean F ∧ ∀ j, j ∉ Set.range ports → j ∉ Set.range base → j ∉ Set.range out →
         F.L j = S.L j ∧ F.R j = S.R j
 
+/-- A local coordinate pass may change the shared word. The site's other
+private tapes are outside the pass, while each saved tape absorbs its growth. -/
+theorem SiteMoveReady.afterPass {T m p rate base fixed out returned aux slots S parent}
+    (initial : @SiteMoveReady T base fixed out returned aux slots p rate S parent)
+    (ports : Fin m ↪ Fin T) (E : Stacks T prime) (extra : ℕ)
+    (growth : ∀ j, cleanupWeight (E.L j) (E.R j) ≤ cleanupWeight (S.L j) (S.R j)+extra*p.cells)
+    (frame : ∀ j, j ∉ Set.range ports → E.L j = S.L j ∧ E.R j = S.R j)
+    (privateBase : ∀ j, j ≠ rowSource → base j ∉ Set.range ports)
+    (freeFixed : ∀ j, fixed j ∉ Set.range ports) (freeReturn : ∀ j, returned j ∉ Set.range ports)
+    (freeOut : ∀ j, out j ∉ Set.range ports) (freeAux : ∀ j, aux j ∉ Set.range ports) :
+    SiteMoveReady base fixed out returned aux slots p (rate+extra) E parent := by
+  have grow j (h : cleanupWeight (S.L j) (S.R j) ≤ rate*p.cells) :
+      cleanupWeight (E.L j) (E.R j) ≤ (rate+extra)*p.cells := by
+    rw [Nat.add_mul]
+    exact (growth j).trans (Nat.add_le_add_right h _)
+  have blankAt {j} (off : j ∉ Set.range ports) (h : S.L j = [] ∧ S.R j = []) :=
+    And.intro ((frame j off).1.trans h.1) ((frame j off).2.trans h.2)
+  exact ⟨initial.controls,initial.empty,fun j ne =>
+    ⟨(frame _ (privateBase j ne)).1.trans (initial.loaded j ne).1,
+     (frame _ (privateBase j ne)).2.trans (initial.loaded j ne).2⟩,
+    grow _ initial.payload,fun j hj off => grow j (initial.exterior j hj off),
+    fun j => blankAt (freeFixed j) (initial.fixedFree j),fun j => blankAt (freeReturn j) (initial.returnedFree j),
+    fun j => blankAt (freeOut j) (initial.outFree j),(frame _ (freeAux 0)).2.trans initial.tmp,
+    (frame _ (freeAux 1)).2.trans initial.saved⟩
+
 /-- Both coordinate passes and the installed MOVE execute on the dispatcher's
 tapes. Only the source word is shared between the record and the child site. -/
 theorem installedSiteInterval {P U : Type} {T Q : ℕ} (worker : Pr P T Q prime U)
@@ -166,28 +191,13 @@ theorem installedSiteInterval {P U : Type} {T Q : ℕ} (worker : Pr P T Q prime 
     exact ⟨h.1.trans (post j off hb ho).1,h.2.trans (post j off hb ho).2⟩
   · intro x a E words scratch pre
     have extra := growth p W width cells S E pre.1
-    have grow j (h : cleanupWeight (S.L j) (S.R j) ≤ rate*p.cells) :
-        cleanupWeight (E.L j) (E.R j) ≤ r*p.cells := by
-      dsimp [r]
-      rw [Nat.add_mul]
-      exact (extra j).trans (Nat.add_le_add_right h _)
-    have blankAt {j} (off : j ∉ Set.range ports) (h : S.L j = [] ∧ S.R j = []) :=
-      And.intro ((pre.2 j off).1.trans h.1) ((pre.2 j off).2.trans h.2)
     have site : SiteMoveReady base fixed out returned aux slots p r E parent := by
-      refine ⟨initial.controls,initial.empty,?_,grow _ initial.payload,
-        fun j hj off => grow j (initial.exterior j hj off),
-        fun j => blankAt (freeFixed j) (initial.fixedFree j),
-        fun j => blankAt (freeReturn j) (initial.returnedFree j),
-        fun j => blankAt (freeOut j) (initial.outFree j),
-        (pre.2 _ (freeAux 0)).2.trans initial.tmp,(pre.2 _ (freeAux 1)).2.trans initial.saved⟩
-      intro j ne
-      have off : base j ∉ Set.range ports := by
-        rintro ⟨k,eq⟩
-        by_cases src : k.val = 24
-        · have same : ports k = (scheduledRecordPorts ports) 24 := congrArg ports (Fin.ext src)
-          exact ne (base.injective (eq.symm.trans (same.trans shared)))
-        · exact (privatePort k src) ⟨j,eq.symm⟩
-      exact ⟨(pre.2 _ off).1.trans (initial.loaded j ne).1,(pre.2 _ off).2.trans (initial.loaded j ne).2⟩
+      apply initial.afterPass ports E _ extra pre.2 _ freeFixed freeReturn freeOut freeAux
+      rintro j ne ⟨k,eq⟩
+      by_cases src : k.val = 24
+      · have same : ports k = (scheduledRecordPorts ports) 24 := congrArg ports (Fin.ext src)
+        exact ne (base.injective (eq.symm.trans (same.trans shared)))
+      · exact privatePort k src ⟨j,eq.symm⟩
     have data : RecordPayload (base rowSource) (fun _ => blank) 0 x E := by
       apply castPayload cells
       intro j
@@ -239,7 +249,7 @@ theorem installScheduledIntervals {W U : Type} {L T Q : ℕ}
     (base : Fin rowT ↪ Fin L) (out : Fin (142081+2) ↪ Fin L) (separate : ∀ j k, base j ≠ out k)
     (place : NodeIntervalSite → Fin ((rowSwapBlock.tapes+35)+L) ↪ Fin T)
     (capacity : let q := 7+(CyclicRowCycle.states 142080+5)+4; q+q ≤ Q)
-    (swapRoom : rowSwapBlock.states ≤ Q) (rate : ℕ) (large : 600 ≤ rate) :
+    (swapRoom : rowSwapBlock.states ≤ Q) (rate : NodeIntervalSite → ℕ) (large : ∀ i, 600 ≤ rate i) :
     let N := rowSwapBlock.tapes+35
     let owner := (scheduledRecordPorts (Function.Embedding.refl (Fin N))) 24
     let share := Record.payloadBank owner (base rowSource)
@@ -263,7 +273,7 @@ theorem installScheduledIntervals {W U : Type} {L T Q : ℕ}
     let host : Label → Prog := fun l => l.elim (recursiveBandDispatch (rowCompare.trans fixed) wide band)
       (Sum.elim (Sum.elim routes workers) (frameProcedure framePorts frame child))
     ∀ i, SiteIntervalRun host (intervals i) none ((ports i).trans caller) ((site i).trans caller)
-      fixed ((result i).trans caller) returned aux slots (nodeInterval i).index rate (nodeInterval i).lo (nodeInterval i).hi (nodeInterval i).axes
+      fixed ((result i).trans caller) returned aux slots (nodeInterval i).index (rate i) (nodeInterval i).lo (nodeInterval i).hi (nodeInterval i).axes
       (setup i) (swaps i) (nodeInterval i).ordered (nodeInterval i).fits := by
   intro N owner share ports site result B caller privateBank fixed rest returned aux
   have apart i j k : site i j ≠ result i k := (place i).injective.ne (share.injective.ne (separate j k))
@@ -287,7 +297,7 @@ theorem installScheduledIntervals {W U : Type} {L T Q : ℕ}
       exact (layout i).freeOut j ⟨l,caller.injective eq⟩
   choose intervals setup swaps execute using fun i => installedSiteInterval (moves i)
     ((ports i).trans caller) ((site i).trans caller) fixed ((result i).trans caller) returned aux slots none
-    (nodeInterval i).index rate large (placed i) (fun _ => off _ i) (fun _ => off _ i) (fun _ => off _ i)
+    (nodeInterval i).index (rate i) (large i) (placed i) (fun _ => off _ i) (fun _ => off _ i) (fun _ => off _ i)
     swapRoom (nodeInterval i).lo (nodeInterval i).hi (nodeInterval i).axes
     (nodeInterval i).ordered (nodeInterval i).fits (nodeInterval i).positive (nodeInterval i).rank
   exact ⟨routes,intervals,setup,swaps,fun wide band workers i => execute i _ (run wide band workers i)⟩
