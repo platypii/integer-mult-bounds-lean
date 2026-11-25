@@ -124,26 +124,8 @@ theorem installedHeaderRowDispatch {U K : Type} {T : ℕ} (blocks : ℕ) :
       (cutoffTreeBudget_leaf_mono _ leafRoom _ _ _)
   refine ⟨?_,fun step => headerRowDispatch host none _ _ _ cmp _ wide band rfl D R (room.trans localRoom)
     blocks bandRun step⟩
-  intro c ok fits data u S free rows words clock cut empty
-  let price := cutoffTreeBudget (D-1) R c.cutoff (c.depth-c.path.length) c.node
-  obtain ⟨z,F,n,exec,user,paid,out⟩ := dispatchRecursiveBand host cmp wide band c u S clock cut empty
-    (fun F => ∃ y, ParentStageWords (fun i => (dst.trans place) (i.castAdd 2)) (dst.trans place) c.cells y F ∧
-      packedChildOutput (c.w+1) c.cells data y) price (by
-      intro v same
-      rw [ite_eq_left fits]
-      obtain ⟨z,F,n,h,user,paid,out⟩ := bandRun c ok fits data v S free rows words clock cut empty
-      exact ⟨z,F,n,h,user.trans same,paid,out⟩)
-  refine ⟨z,F,n+2,Exec.call (f := none) exec,user,?_,out⟩
-  intro js nd
-  have h := paid js nd
-  let : M8.Machine.Net := BinaryRadixEqualShared.supplierNet
-  have root := recursiveDispatch_localCharge c (room.trans localRoom)
-  have children := Finset.sum_le_sum (s := Finset.univ) (fun (i : Fin nodeChildren5.length) _ => treeLocal_mono
-    (sub_le_self D zero_le_one) R c.cutoff (c.depth-(c.path.length+1)) (scheduledChild prime c.node i))
-  dsimp only [price] at h
-  dsimp only [budget]
-  rw [c.remainingDepth_eq ok.2.2.2,cutoffTreeBudget,ite_eq_left ok.2.2.2] at h ⊢
-  omega
-
+  intro c ok fits
+  exact headerRowDispatchAt host none _ _ _ cmp _ wide band rfl D R (room.trans localRoom) c ok.2.2.2
+    (bandRun c ok) (fun large => (Nat.not_lt_of_ge fits large).elim)
 
 end IntegerMultBounds.MathlibTM2.M6.BitNode

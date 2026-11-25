@@ -60,6 +60,46 @@ abbrev HeaderRowClosure {P U : Type} {T Q : ℕ} (host : P → Pr P T Q prime U)
   let run := fun code => HeaderRowRun host code src dst headers cmp privateTape
   RecursiveRowClosure (run (.call entry)) (run wide) blocks D R
 
+theorem headerRowDispatchAt {P U : Type} {T Q : ℕ} (host : P → Pr P T Q prime U) (entry : P)
+    (src dst : Fin (142081+2) ↪ Fin T) (headers : Fin 12 → Fin T) (cmp : Fin 10 ↪ Fin T) (privateTape : Fin T → Prop)
+    (wide band : Pr P T Q prime U) (installed : host entry = recursiveBandDispatch cmp wide band)
+    (D R : ℝ) (room : 1 ≤ D) :
+    let price := fun c : CutoffNodeInput => cutoffTreeBudget D R c.cutoff (c.depth-c.path.length) c.node
+    let run := fun code => HeaderRowRun host code src dst headers cmp privateTape
+    let work := fun p : CutoffNodeInput =>
+      ⌊(D-1)*((volume prime p.node : ℝ)*(p.node.width : ℝ)^M8.Machine.BudgetBound.tau)⌋₊ +
+      ∑ i : Fin nodeChildren5.length, cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1))
+        (scheduledChild prime p.node i)
+    ∀ p : CutoffNodeInput, p.cutoff < p.node.width →
+    (49*(p.w+1) ≤ 64*p.cutoff → run band p (cutoffTreeBudget (D-1) R p.cutoff (p.depth-p.path.length) p.node)) →
+    (64*p.cutoff < 49*(p.w+1) → run wide p (work p)) →
+    run (.call entry) p (price p) := by
+  intro price run work p active base step x u S vacant rows words clock cut free
+  obtain ⟨z,F,n,exec,user,paid,out⟩ := dispatchRecursiveBand host cmp wide band p u S clock cut free
+    (fun F => ∃ y, ParentStageWords (fun j => dst (j.castAdd 2)) dst p.cells y F ∧ packedChildOutput (p.w+1) p.cells x y)
+    (work p) (by
+      intro v same
+      split
+      · rename_i fits
+        obtain ⟨z,F,n,h,user,bill,out⟩ := base fits x v S vacant rows words clock cut free
+        refine ⟨z,F,n,h,user.trans same,fun js nd => ?_,out⟩
+        apply (bill js nd).trans
+        apply Nat.add_le_add_left
+        dsimp only [work]
+        rw [p.remainingDepth_eq active,cutoffTreeBudget,ite_eq_left active]
+        exact Nat.add_le_add_left (Finset.sum_le_sum (fun i _ =>
+          treeLocal_mono (sub_le_self D zero_le_one) R _ _ (scheduledChild prime p.node i))) _
+      · rename_i above
+        obtain ⟨z,F,n,h,user,bill,out⟩ := step (Nat.lt_of_not_ge above) x v S vacant rows words clock cut free
+        exact ⟨z,F,n,h,user.trans same,bill,out⟩)
+  refine ⟨z,F,n+2,Exec.call (installed ▸ exec),user,fun js nd => ?_,out⟩
+  have bill := paid js nd
+  have allowance := recursiveDispatch_localCharge p room
+  dsimp only [work] at bill
+  dsimp only [price]
+  rw [p.remainingDepth_eq active,cutoffTreeBudget,ite_eq_left active]
+  omega
+
 theorem headerRowDispatch {P U : Type} {T Q : ℕ} (host : P → Pr P T Q prime U) (entry : P)
     (src dst : Fin (142081+2) ↪ Fin T) (headers : Fin 12 → Fin T) (cmp : Fin 10 ↪ Fin T) (privateTape : Fin T → Prop)
     (wide band : Pr P T Q prime U) (installed : host entry = recursiveBandDispatch cmp wide band)
@@ -78,56 +118,20 @@ theorem headerRowDispatch {P U : Type} {T Q : ℕ} (host : P → Pr P T Q prime 
       (∀ i, ScheduledChildCall (run (.call entry)) D R p i) →
       run wide p (work p)) →
     ∀ c, valid c → run (.call entry) c (price c) := by
-  intro price valid run work base step
-  have budget (p : CutoffNodeInput) (ok : valid p) : work p+(10000*p.cells+2) ≤ price p := by
-    let : M8.Machine.Net := BinaryRadixEqualShared.supplierNet
-    have charge := recursiveDispatch_localCharge p room
-    dsimp only [price,work]
-    rw [p.remainingDepth_eq ok.2.2.2,cutoffTreeBudget,ite_eq_left ok.2.2.2]
-    omega
-  have extend {code} {p : CutoffNodeInput} (ok : valid p) (exec : run code p (work p)) :
-      run code p (price p-(10000*p.cells+2)) := by
-    intro x u S vacant rows words clock cut free
-    obtain ⟨z,F,n,h,same,paid,out⟩ := exec x u S vacant rows words clock cut free
-    refine ⟨z,F,n,h,same,?_,out⟩
-    intro js nd
-    exact (paid js nd).trans (Nat.add_le_add_left (Nat.le_sub_of_add_le (budget p ok)) _)
-  let Job := Σ c : {p : CutoffNodeInput // valid p}, Fin 142081 → Fin c.val.cells → ZMod 2
-  let ready := fun (a : Job) (S : Stacks T prime) =>
-    (∀ j, privateTape j → S.L j = [] ∧ S.R j = []) ∧
-    ParentStageWords (fun j => src (j.castAdd 2)) src a.1.val.cells a.2 S ∧
-    (∀ j, S.R (headers j) = nodeSeedWords a.1 j) ∧
-    (S.R (cmp 0)).length = a.1.val.w ∧ S.R (cmp 1) = binSyms a.1.val.root.width.size a.1.val.cutoff ∧
-    ∀ j : Fin 10, 2 ≤ j.val → S.R (cmp j) = []
-  let result := fun (a : Job) (_ F : Stacks T prime) => ∃ y,
-    ParentStageWords (fun j => dst (j.castAdd 2)) dst a.1.val.cells y F ∧ packedChildOutput (a.1.val.w+1) a.1.val.cells a.2 y
-  have dispatch := recursiveDispatchCalls cmp host entry wide band installed (fun a : Job => a.1.val)
-    ready result (fun a => price a.1) (fun a => (Nat.le_add_left ..).trans (budget a.1 a.1.property)) (fun _ _ valid => valid.2.2.2)
-    (by
-      rintro a fits u S ⟨vacant,rows,words,clock,cut,free⟩
-      apply extend a.1.property _ a.2 u S vacant rows words clock cut free
-      intro x v E fresh input directory width cutoff empty
-      obtain ⟨z,F,n,exec,user,paid,out⟩ := base a.1 a.1.property fits x v E fresh input directory width cutoff empty
-      refine ⟨z,F,n,exec,user,?_,out⟩
-      intro js nd
-      apply (paid js nd).trans
-      apply Nat.add_le_add_left
-      dsimp only [work]
-      rw [a.1.val.remainingDepth_eq a.1.property.2.2.2,cutoffTreeBudget,ite_eq_left a.1.property.2.2.2]
-      exact Nat.add_le_add_left (Finset.sum_le_sum (fun i _ =>
-        treeLocal_mono (sub_le_self D zero_le_one) R _ _ (scheduledChild prime a.1.val.node i))) _)
-    (by
-      rintro a above children u S ⟨vacant,rows,words,clock,cut,free⟩
-      apply extend a.1.property (step a.1 a.1.property above _) a.2 u S vacant rows words clock cut free
-      intro i c child root depth path cut live x v S fresh input directory width cutoff empty
-      have parent := a.1.property
-      have ok : valid c := ⟨root ▸ parent.1,by simpa only [root,depth] using parent.2.1,
-        root ▸ parent.2.2.1,live⟩
-      have h := children i ⟨⟨c,ok⟩,x⟩ child v S ⟨fresh,input,directory,width,cutoff,empty⟩
-      have cost : price c = cutoffTreeBudget D R a.1.val.cutoff (a.1.val.depth-(a.1.val.path.length+1))
-          (scheduledChild prime a.1.val.node i) := by simp [price,cut,depth,path,child]
-      simpa only [← cost] using h)
-  intro c ok x u S vacant rows words clock cut free
-  exact dispatch ⟨⟨c,ok⟩,x⟩ u S ⟨vacant,rows,words,clock,cut,free⟩
+  intro price valid run work base step p ok
+  generalize eq : p.node.width = width
+  induction width using Nat.strong_induction_on generalizing p with
+  | h width ih =>
+    apply headerRowDispatchAt host entry src dst headers cmp privateTape wide band installed D R room p ok.2.2.2 (base p ok)
+    intro above
+    apply step p ok above
+    intro i c child root depth path cut live
+    have shrink := scheduledPath_width_le prime p.node [i]
+    change (scheduledChild prime p.node i).width*64 ≤ p.node.width*42 at shrink
+    have positive := p.width
+    have smaller : c.node.width < width := by rw [child]; omega
+    have validChild : valid c := ⟨root ▸ ok.1,by simpa only [root,depth] using ok.2.1,root ▸ ok.2.2.1,live⟩
+    have result := ih c.node.width smaller c validChild rfl
+    simpa only [price,cut,depth,path,List.length_append,List.length_singleton,child] using result
 
 end IntegerMultBounds.MathlibTM2.M6.BitNode

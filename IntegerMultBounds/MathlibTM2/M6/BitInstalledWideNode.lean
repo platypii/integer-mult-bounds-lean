@@ -63,7 +63,7 @@ theorem installedWideNode {U K : Type} {T : ℕ} (blocks : ℕ)
       ∀ (p : CutoffNodeInput), p.root.Positive → 142080^(p.depth+1) ∣ p.root.rows →
         p.root.beforeH = blocks*prime^(64*p.root.width) →
         (∀ k j, bank k ≠ moveSeedHeaders r fields cut j) → 64*p.cutoff < 49*(p.w+1) →
-        (∀ i, ScheduledChildCall (HeaderRowRun host (.call none)
+        (∀ i : Fin nodeChildren5.length, 4096*p.cutoff < 49*(nodeChildren5[i.val]*(p.w+1)) → ScheduledChildCall (HeaderRowRun host (.call none)
           (((withHelperPort (intervalOwners 142080)).trans split).trans caller) dst
           (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))) D R p i) →
         let fuel := p.depth-(p.path.length+1)
@@ -164,7 +164,7 @@ theorem installedWideNode {U K : Type} {T : ℕ} (blocks : ℕ)
   intro x u S words ready loaded free
   let time := fun i : ℕ => if h : i < nodeChildren5.length then
     cutoffTreeBudget D R p.cutoff fuel (scheduledChild prime p.node ⟨i,h⟩) else 0
-  have exec := run D R localRoom leafRoom p pos rows align off wide (fun _ _ _ _ _ => children _) (fun _ _ _ => children _)
+  have exec := run D R localRoom leafRoom p pos rows align off wide (fun _ _ _ _ above => children _ above) (fun _ _ above => children _ above)
   have result := pack p _ ready _ exec
   have bill : (nodeProgram.map (wideChildBill time)).sum =
       ∑ i : Fin nodeChildren5.length, cutoffTreeBudget D R p.cutoff fuel (scheduledChild prime p.node i) := by
@@ -213,9 +213,16 @@ theorem installedRecursiveRows {U K : Type} {T B : ℕ} (blocks : ℕ)
       let child := HeaderRowRun host (.call none) (((withHelperPort (intervalOwners 142080)).trans split).trans caller)
         dst (moveSeedHeaders r fields cut) (moveComparePorts.trans regs) (Set.range (Fin.natAddEmb T (m := N)))
       (∀ k j, bank k ≠ moveSeedHeaders r fields cut j) →
-      (∀ p, valid p → 64*p.cutoff < 49*(p.w+1) → ∀ i, ScheduledChildCall actual D R p i →
-        ScheduledChildCall child D R p i) →
-      ∀ p, valid p → actual p (cutoffTreeBudget D R p.cutoff (p.depth-p.path.length) p.node) := by
+      let price := fun p : CutoffNodeInput => cutoffTreeBudget D R p.cutoff (p.depth-p.path.length) p.node
+      (∀ p, valid p → ∀ lam : ℝ, M8.Machine.BudgetBound.tau ≤ lam → 1-Layer.SelectedMoments.bitSaving < lam →
+        (price p : ℝ) ≤
+          (2*D/(1-((42 : ℝ)/64)^(lam-(1-Layer.SelectedMoments.bitSaving)))*(p.node.width : ℝ)^lam+
+            R*(p.node.width : ℝ)^(1-Layer.SelectedMoments.bitSaving)*
+              (p.cutoff : ℝ)^(1-(1-Layer.SelectedMoments.bitSaving)))*volume prime p.node) ∧
+      (∀ p, valid p → 49*(42*(p.w+1)) ≤ 4096*p.cutoff → actual p (price p)) ∧
+      ((∀ p, valid p → 64*p.cutoff < 49*(p.w+1) → ∀ i : Fin nodeChildren5.length, 4096*p.cutoff < 49*(nodeChildren5[i.val]*(p.w+1)) →
+        ScheduledChildCall actual D R p i → ScheduledChildCall child D R p i) →
+        ∀ p, valid p → actual p (price p)) := by
   obtain ⟨q,build⟩ := installedWideNode (U := U) (K := K) blocks registers directory counters split source temp buffer unique sourceOff
   obtain ⟨s,first⟩ := firstBandCommonRows (U := U) (T := B) blocks
   refine ⟨max q s,?_⟩
@@ -239,21 +246,42 @@ theorem installedRecursiveRows {U K : Type} {T B : ℕ} (blocks : ℕ)
   obtain ⟨outer,branch,dispatch,installed,rates⟩ := make (A := J) ((compare.trans front).trans work)
     stop (fun f => embProg ext embed (body f))
   let D := max (max minLocal minWide) (max 1 bandLocal)
-  let R := max minLeaf bandLeaf
-  obtain ⟨_,step⟩ := rates D R (le_max_left ..) (le_max_left ..)
+  let R := max (max minLeaf bandLeaf) 0
+  obtain ⟨_,step⟩ := rates D R (le_max_left ..) ((le_max_left ..).trans (le_max_left ..))
   refine ⟨dst,host,labels,_,L,outer,none,base,out,D,R,?_⟩
-  intro valid actual child off transport
-  apply headerRowDispatch outer none (inputFan.trans base) out (base ∘ inputFields) (compare.trans base)
-    (fun j => B ≤ j.val) branch stop dispatch D R ((le_max_left ..).trans (le_max_right ..)) blocks
-  · intro p ok fits x u S empty rows words clock cutoff clear
+  intro valid actual child off price
+  let runs := fun code => HeaderRowRun outer code (inputFan.trans base) out (base ∘ inputFields)
+    (compare.trans base) (fun j => B ≤ j.val)
+  have baseRun (p : CutoffNodeInput) (ok : valid p) (fits : 49*(p.w+1) ≤ 64*p.cutoff) :
+      runs stop p (cutoffTreeBudget (D-1) R p.cutoff (p.depth-p.path.length) p.node) := by
+    intro x u S empty rows words clock cutoff clear
     obtain ⟨z,G,n,h,user,paid,y,rowsOut,effect⟩ := stopping outer installed p ok.1 ok.2.1 ok.2.2.1 ok.2.2.2 fits
       x u S empty rows words clock cutoff clear
     refine ⟨z,G,n,h,user,fun js nd => ?_,y,rowsOut,effect⟩
     have hd : bandLocal ≤ D := (le_max_right ..).trans (le_max_right ..)
     exact (paid js nd).trans (Nat.add_le_add_left ((treeLocal_mono (sub_le_sub_right hd 1) bandLeaf _ _ _).trans
-      (cutoffTreeBudget_leaf_mono _ (show bandLeaf ≤ R from le_max_right ..) _ _ _)) _)
-  · intro p ok large children x u S empty rows words clock cutoff clear
-    apply step p ok.1 ok.2.1 ok.2.2.1 off large (fun i => transport p ok large i (children i)) x u S
+      (cutoffTreeBudget_leaf_mono _ (show bandLeaf ≤ R from (le_max_right ..).trans (le_max_left ..)) _ _ _)) _)
+  have wideRun (p : CutoffNodeInput) (ok : valid p) (large : 64*p.cutoff < 49*(p.w+1))
+      (children : ∀ i : Fin nodeChildren5.length, 4096*p.cutoff < 49*(nodeChildren5[i.val]*(p.w+1)) → ScheduledChildCall child D R p i) :
+      runs branch p (⌊(D-1)*((volume prime p.node : ℝ)*(p.node.width : ℝ)^M8.Machine.BudgetBound.tau)⌋₊+
+        ∑ i : Fin nodeChildren5.length, cutoffTreeBudget D R p.cutoff (p.depth-(p.path.length+1)) (scheduledChild prime p.node i)) := by
+    intro x u S empty rows words clock cutoff clear
+    apply step p ok.1 ok.2.1 ok.2.2.1 off large children x u S
       (fun j hj => empty j (by change B+M ≤ j.val at hj; omega)) rows words clock cutoff clear
+  have roomD : 1 ≤ D := (le_max_left ..).trans (le_max_right ..)
+  refine ⟨fun p ok lam exponent gap => cutoffNodeBudget_closed p ok.2.2.2 ok.2.1 D R lam
+    (zero_le_one.trans roomD) (le_max_right ..) exponent gap,?_⟩
+  constructor
+  · intro p ok fits
+    apply headerRowDispatchAt outer none _ _ _ _ _ branch stop dispatch D R roomD p ok.2.2.2 (baseRun p ok)
+    intro large
+    apply wideRun p ok large
+    intro i above
+    have limit := Nat.mul_le_mul_right (p.w+1) (nodeChildren5_le i)
+    omega
+  · intro transport
+    apply headerRowDispatch outer none _ _ _ _ _ branch stop dispatch D R roomD blocks baseRun
+    intro p ok large children
+    exact wideRun p ok large (fun i above => transport p ok large i above (children i))
 
 end IntegerMultBounds.MathlibTM2.M6.BitNode
