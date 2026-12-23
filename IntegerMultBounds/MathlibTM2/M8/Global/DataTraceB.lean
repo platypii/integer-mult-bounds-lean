@@ -58,6 +58,22 @@ theorem fseq_centreBlockAt_x (slots : Fin 23 → Nat) (reads : Fin 23 → List N
   intro t _
   simp [mem_touched_add]
 
+-- Abstract all list blocks before constructing the equality proof.
+private theorem stage_source_trace_chunks (n : Nat)
+    (R1 A S1 C R2 B S2 O U : List (List (FGate LW 23)))
+    (hr1 : fseq (.inl (.x n)) R1.flatten = [])
+    (hs1 : fseq (.inl (.x n)) S1.flatten = [])
+    (hc : fseq (.inl (.x n)) C.flatten = [])
+    (hr2 : fseq (.inl (.x n)) R2.flatten = [])
+    (hs2 : fseq (.inl (.x n)) S2.flatten = [])
+    (ho : fseq (.inl (.x n)) O.flatten = []) :
+    fseq (.inl (.x n)) ((R1 ++ A ++ S1) ++ C ++
+      (R2 ++ B ++ S2 ++ O ++ U)).flatten =
+      fseq (.inl (.x n)) A.flatten ++ fseq (.inl (.x n)) B.flatten ++
+        fseq (.inl (.x n)) U.flatten := by
+  simp only [List.flatten_append, fseq_append, hr1, hs1, hc, hr2, hs2, ho,
+    List.nil_append, List.append_nil, List.append_assoc]
+
 /-- The actual source trace, retaining the plan's source order and repeated frames. -/
 theorem stage_source_trace (F : FrameAssignment) (n : Nat) :
     fseq (.inl (.x n)) (stage F) =
@@ -79,9 +95,16 @@ theorem stage_source_trace (F : FrameAssignment) (n : Nat) :
     rw [fseq_flatten, List.flatMap_map, List.flatMap_eq_nil_iff]
     intro c _
     exact fseq_centreBlockAt_x _ _ c n
-  simp only [stage, blocks, preBlocks, postBlocks, List.flatten_append, fseq_append,
-    fseq_readBlocks_x, hfirst, hrest, fseq_outBlocks_x, hc, List.nil_append,
-    List.append_assoc]
+  exact stage_source_trace_chunks n
+    (readBlocks F nowSlots) (opBlocks (dagB.vNow planB) F.source)
+    (opBlocks (dagB.opsFirst planB) F.side)
+    ((List.finRange 23).map (centreBlockAt centreSlots centreTargets))
+    (readBlocks F (lateSlots F.readoutOrder)) (opBlocks (dagB.vLate planB) F.source)
+    (opBlocks (dagB.opsRest planB) F.side) (outBlocks F)
+    (opBlocks (dagB.vNow planB ++ dagB.vLate planB ++ dagB.opsFirst planB ++
+      dagB.opsRest planB).reverse (fun _ => 1))
+    (fseq_readBlocks_x F nowSlots n) hfirst hc
+    (fseq_readBlocks_x F (lateSlots F.readoutOrder) n) hrest (fseq_outBlocks_x F n)
 
 end
 end IntegerMultBounds.MathlibTM2.M8.Global.DesignB
